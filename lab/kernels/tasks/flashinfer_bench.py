@@ -27,7 +27,7 @@ DATA = Path(__file__).resolve().parents[3] / "local" / "flashinfer_bench"
 ATOL = RTOL = 1e-2                # the default evaluator's at EVALUATOR_COMMIT
 INT_RANGES = {torch.int8: (-128, 128), torch.int16: (-1024, 1024), torch.int32: (-1024, 1024),
               torch.int64: (-1024, 1024)}
-AUTHOR = "blamegraph"
+AUTHOR = "whetstone"
 SCORE_TIMEOUT_S = 3600.0
 
 

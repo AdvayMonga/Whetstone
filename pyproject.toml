@@ -1,5 +1,5 @@
 [project]
-name = "blamegraph"
+name = "whetstone"
 version = "0.1.0"
 description = "The environment for autoresearch loops that optimize LLM inference: lab, workloads, load regimes, gates and referee"
 requires-python = ">=3.11"

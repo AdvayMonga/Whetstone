@@ -1,4 +1,4 @@
-# BlameGraph
+# Whetstone
 
 The environment for autoresearch loops that optimize LLM inference: an agent loop with its tools, sandbox and GPU
 VMs; the data it reads; the load and correctness measurements; the referee; and the kernel generator. The engine under
@@ -15,7 +15,7 @@ optimization is a separate repo, github.com/AdvayMonga/inference-server, found v
   measurement of it waits for a reflection on the last (`lab/experiments.py`).
 - **The GPU:** nothing is measured while another process holds it; a VM is never left running (`lab vm stop`).
 - **Engine changes** (performance work) belong in inference-server; everything that runs, measures or judges it is here.
-- **Decisions** live only in `~/Desktop/BlameGraph-notes/DECISIONS.md` (private, not in git). Read the entries that
+- **Decisions** live only in `~/Desktop/Whetstone-notes/DECISIONS.md` (private, not in git). Read the entries that
   cover what you are changing; change a decision only with the user; add new ones there, never to this repo.
 - **Runs go in the ledger**, never a file: tool runs record themselves; a hand-made run is imported (`lab import-runs
   --run manual-<date> --commit SHA DIR...`), then `lab store push`. There is no status file: the code, merged PRs and

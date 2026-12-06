@@ -142,7 +142,7 @@ def test_the_worker_builds_its_own_workbench_with_the_tunnelled_proxy(remote, tm
 
 @pytest.mark.parametrize("said,unpaused", [(b"paused\n", True), (b"\n", False)])
 def test_remote_pause_thaws_only_what_it_froze(said, unpaused):
-    r = worker.Remote(["ssh", "host"], "~/BlameGraph", "python", {})
+    r = worker.Remote(["ssh", "host"], "~/Whetstone", "python", {})
     calls = []
     r._run = lambda command, stdin=b"": calls.append(command) or (said if command.startswith("pause") else b"")
     with r.paused("lab-workbench-r1-s1"):
@@ -215,7 +215,7 @@ def test_a_capture_for_a_task_adds_the_tasks_own_env(tmp_path, monkeypatch):
 
 
 def test_a_job_whose_vm_stopped_runs_again_on_the_vm_brought_back(tmp_path, monkeypatch):
-    r = worker.Remote(["ssh", "old"], "~/BlameGraph", "python", {}, rsh="ssh -i k")
+    r = worker.Remote(["ssh", "old"], "~/Whetstone", "python", {}, rsh="ssh -i k")
     monkeypatch.setattr(worker.subprocess, "run", lambda argv, **kw: subprocess.CompletedProcess(argv, 255, b"", b"closed"))
     with pytest.raises(worker.WorkerLost):                          # ssh's own exit code: the host is gone
         r._run("root")
@@ -227,7 +227,7 @@ def test_a_job_whose_vm_stopped_runs_again_on_the_vm_brought_back(tmp_path, monk
             raise worker.WorkerLost("closed")
         return {"ok": True}
     r._call = job
-    monkeypatch.setattr(worker, "recovered", lambda: worker.Remote(["ssh", "new"], "~/BlameGraph", "python", {}, rsh="ssh -i k2"))
+    monkeypatch.setattr(worker, "recovered", lambda: worker.Remote(["ssh", "new"], "~/Whetstone", "python", {}, rsh="ssh -i k2"))
     assert r.call("measure", {}, {}, tmp_path) == {"ok": True}
     assert seen == ["old", "new"] and r.rsh == "ssh -i k2"
     seen.clear()
