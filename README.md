@@ -1,4 +1,4 @@
-# BlameGraph
+# Whetstone
 
 The environment for autoresearch loops that optimize LLM inference. Point it at your inference system.
 

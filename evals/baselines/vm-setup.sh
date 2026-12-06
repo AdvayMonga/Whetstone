@@ -3,9 +3,9 @@
 # Container Toolkit): the three engines' images and both checkpoints, pulled once. Idempotent. From the laptop:
 #   LAB_VM_PROVIDER=nebius LAB_TARGET=evals/targets/inference-server.toml lab vm start
 #   lab vm setup                                  # engine venv + docker (lab/infra/cloud/vm-setup.sh)
-#   rsync local/equiv/ref to ~/BlameGraph/data/equiv/ref       # equiv's reference outputs (gitignored)
-#   ssh: bash ~/BlameGraph/compare/vm-setup.sh
-#   ssh: cd ~/BlameGraph && ulimit -n 65536 && setsid nohup ~/inference-server/.venv/bin/python -m evals.baselines.run \
+#   rsync local/equiv/ref to ~/Whetstone/data/equiv/ref       # equiv's reference outputs (gitignored)
+#   ssh: bash ~/Whetstone/compare/vm-setup.sh
+#   ssh: cd ~/Whetstone && ulimit -n 65536 && setsid nohup ~/inference-server/.venv/bin/python -m evals.baselines.run \
 #        --out ~/compare > ~/compare.log 2>&1 < /dev/null &
 #   fetch ~/compare, then: lab compare report DIR --gpu-usd-per-hour <price>
 set -euo pipefail

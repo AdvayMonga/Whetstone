@@ -34,7 +34,7 @@ class VM:
     name: str = env_field("LAB_VM", "lab-gpu")
     keyfile: str = env_field("LAB_VM_KEYFILE", "~/.ssh/lab_ed25519.pub")   # must be passphrase-free
     remote_dir: str = env_field("LAB_VM_DIR", "~/inference-server")       # the engine, with its venv
-    env_dir: str = env_field("LAB_VM_ENV_DIR", "~/BlameGraph")             # this environment
+    env_dir: str = env_field("LAB_VM_ENV_DIR", "~/Whetstone")             # this environment
     provider: Provider = field(default_factory=lambda: providers.load(os.environ.get("LAB_VM_PROVIDER", "nebius")))
 
     @property
