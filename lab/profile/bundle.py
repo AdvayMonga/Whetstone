@@ -28,9 +28,9 @@ def write_json(path: Path, obj: Any) -> None:
 
 
 def git_sha() -> str | None:
-    """LAB_GIT_SHA if set, else git's HEAD here, else None."""
-    if os.environ.get("LAB_GIT_SHA"):
-        return os.environ["LAB_GIT_SHA"]
+    """ENGINE_GIT_SHA if set, else git's HEAD here, else None."""
+    if os.environ.get("ENGINE_GIT_SHA"):
+        return os.environ["ENGINE_GIT_SHA"]
     try:
         out = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True)
     except OSError:
