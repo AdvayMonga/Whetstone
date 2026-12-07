@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import io
 import json
-import types
 
 from lab.infra.cloud import vm as labvm
 from lab.infra.cloud.providers import ProviderError
@@ -59,8 +58,8 @@ def test_setup_does_not_ask_for_the_account_when_the_login_fails(tmp_path, monke
 
 def _status(tmp_path, monkeypatch, state, vm_state):
     remote, p, deleted = DirRemote(tmp_path / "store"), FakeProvider(vm_state), []
-    record.record(remote, "run-1", {"state": state, "stage": "turn", "turn": 2, "wins": 1, "spent_usd": 12.5},
-                  tmp_path / "ledger")
+    record.record(remote, "run-1", {"state": state, "stage": "turn", "turn": 2, "wins": 1, "spent_usd": 12.5,
+                                    "vm": "lab-gpu"}, tmp_path / "ledger")
     monkeypatch.setattr(labvm, "stop", lambda v, keep_disk=False: deleted.append(v.name) or setattr(p, "state", None))
     monkeypatch.setattr(labvm, "left_s", lambda v: 0.0)
     return remote, _vm(p), deleted
@@ -87,8 +86,15 @@ def test_status_deletes_the_vm_of_a_run_that_ended_or_lost_it_and_prints_the_rep
     assert len(status.status(remote, v)) == 1 and deleted == []
 
 
-def _job(tmp_path, monkeypatch, run):
-    remote, p = DirRemote(tmp_path / "store"), FakeProvider()
+def test_status_leaves_a_vm_the_run_was_not_on(tmp_path, monkeypatch):
+    remote, v, deleted = _status(tmp_path, monkeypatch, "done", "running")
+    other = labvm.VM(name="kgen-vm", provider=v.provider)
+    assert not status.tidy(other, record.status(remote, "run-1")) and deleted == []
+    assert not status.tidy(v, {"state": "done"}) and deleted == []        # a status without its VM
+
+
+def _job(tmp_path, monkeypatch, run, prepared=None):
+    remote, p, prepared = DirRemote(tmp_path / "store"), FakeProvider(), [] if prepared is None else prepared
     monkeypatch.setattr("lab.records.remote.open_remote", lambda: remote)
     monkeypatch.setattr("lab.infra.cloud.providers.load", lambda name: p)
     monkeypatch.setattr("lab.kernels.run.job.detach", lambda log: False)
@@ -96,7 +102,7 @@ def _job(tmp_path, monkeypatch, run):
     monkeypatch.setattr(job.engine, "repo", lambda: tmp_path)
     monkeypatch.setattr(job.engine, "python", lambda: "python")
     monkeypatch.setattr(job.sync, "pull_ledger", lambda root, r: 0)
-    monkeypatch.setattr(job.subprocess, "run", lambda *a, **k: types.SimpleNamespace(stdout="main\n"))
+    monkeypatch.setattr(job, "prepare", lambda *a: prepared.append(a))
     monkeypatch.setattr(job, "parts", lambda provider, instance: "parts")
     monkeypatch.setattr("lab.budget.gpu_rate", lambda: (3.0, True))
     monkeypatch.setattr("evals.targets.target.load", lambda: "target")
@@ -105,7 +111,8 @@ def _job(tmp_path, monkeypatch, run):
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"LAB_TARGET": "t.toml", "ANTHROPIC_API_KEY": "sk-test"})))
     monkeypatch.setenv("LAB_TARGET", "t.toml")
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    return remote, p, ["--run", "run-1", "--task", "lab/tasks/t.toml", "--vm", "lab-gpu", "--instance", "ci-1",
+    return remote, p, ["--run", "run-1", "--task", "lab/tasks/t.toml", "--commit", "abc", "--onto", "main",
+                       "--origin", "https://github.com/o/r.git", "--vm", "lab-gpu", "--instance", "ci-1",
                        "--deadline", "4e9"]
 
 
@@ -115,9 +122,11 @@ def test_the_job_hands_the_loop_its_plan_the_task_and_the_engines_branch(tmp_pat
 
     def run(plan, task, t, wk, parts, remote, work, onto):
         seen.update(plan=plan, task=task, onto=onto, work=work, key=os.environ.get("ANTHROPIC_API_KEY"))
-    remote, p, argv = _job(tmp_path, monkeypatch, run)
+    prepared = []
+    remote, p, argv = _job(tmp_path, monkeypatch, run, prepared)
     assert job.main([*argv, "--n", "loop", "--budget", "40"]) == 0
-    assert seen["plan"] == loop.Plan("run-1", None, 40.0, 3.0) and seen["task"] == "task t.toml"
+    assert prepared == [(tmp_path, "https://github.com/o/r.git", "main", "abc")]
+    assert seen["plan"] == loop.Plan("run-1", None, 40.0, 3.0, "lab-gpu") and seen["task"] == "task t.toml"
     assert seen["onto"] == "main" and seen["work"] == tmp_path / "local" / "runs" / "loop" / "run-1"
     assert seen["key"] == "sk-test" and p.stopped == []          # the loop's own finish stops the VM
 
@@ -127,11 +136,38 @@ def test_a_job_that_cannot_start_its_loop_records_the_failure_and_stops_the_vm(t
     assert job.main([*argv, "--n", "loop"]) == 0                 # --n loop without a budget
     st = record.status(remote, "run-1")
     assert st["state"] == "failed" and "--n loop needs --budget" in st["reason"] and p.stopped == ["ci-1"]
+    assert st["vm"] == "lab-gpu"
 
 
-def test_no_way_is_wired():
-    from lab.budget import Budget
-    from lab.loop.types import Candidate, Gap
-    import pytest
-    with pytest.raises(NotImplementedError, match="no way is wired for the kernels gap"):
-        job.WAYS["kernels"](Gap("kernels", 1, None, 1), Candidate(job.engine.ENV_ROOT), job.engine.ENV_ROOT, Budget(1))
+def test_no_way_is_wired_so_no_gap_is_open(monkeypatch):
+    from lab.loop.types import Gap
+    monkeypatch.setattr("lab.kernels.search.llm.Claude", lambda: None)
+    assert job.WAYS == {} and not job.parts(FakeProvider(), "ci-1").wired(Gap("kernels", 1, None, 1))
+
+
+def test_prepare_makes_the_pushed_tree_the_commit_on_its_branch(tmp_path):
+    import subprocess
+    run = lambda *a, cwd=None: subprocess.run(a, cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "a.py").write_text("x = 1\n")
+    run("git", "init", "-q", "-b", "main", cwd=src)
+    run("git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "one", "--allow-empty", cwd=src)
+    run("git", "add", "a.py", cwd=src)
+    run("git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "two", cwd=src)
+    sha = run("git", "rev-parse", "HEAD", cwd=src)
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "a.py").write_text("x = 1\n")
+    (tree / ".git").mkdir()                                  # a stale one from an earlier run
+    job.prepare(tree, str(src), "main", sha)
+    assert run("git", "rev-parse", "HEAD", cwd=tree) == sha and run("git", "status", "--porcelain", cwd=tree) == ""
+    assert run("git", "rev-parse", "--abbrev-ref", "HEAD", cwd=tree) == "main"
+    assert run("git", "remote", "get-url", "origin", cwd=tree) == str(src)
+
+
+def test_git_env_sets_the_author_and_github_auth_without_argv():
+    env = job.git_env("tok")
+    keys = {env[f"GIT_CONFIG_KEY_{i}"]: env[f"GIT_CONFIG_VALUE_{i}"] for i in range(int(env["GIT_CONFIG_COUNT"]))}
+    assert keys["user.name"] == "perf" and keys["http.https://github.com/.extraheader"].startswith("AUTHORIZATION: basic ")
+    assert job.git_env(None)["GIT_CONFIG_COUNT"] == "2"

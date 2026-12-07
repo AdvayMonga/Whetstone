@@ -25,9 +25,11 @@ def billing(v: vm.VM) -> str:
 
 
 def tidy(v: vm.VM, st: dict | None) -> bool:
-    """Delete the VM once the run on it no longer runs: it ended, or its VM is not running; True when deleted."""
+    """Delete `v` once the run on it no longer runs (it ended, or its VM is not running); True when deleted."""
+    if st is None or st.get("vm") != v.name:
+        return False
     r = v.provider.get(v.name)
-    if st is None or r is None or (st["state"] == "running" and r.state == "running"):
+    if r is None or (st["state"] == "running" and r.state == "running"):
         return False
     vm.stop(v)
     return True

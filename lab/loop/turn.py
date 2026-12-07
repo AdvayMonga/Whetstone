@@ -11,7 +11,11 @@ Way = Callable[[Gap, Candidate, Path, Budget], "Candidate | None"]
 KERNEL, CHANGE = "kernels", "change"
 
 
+def way(layer: str) -> str:
+    """The way for a gap in `layer`: KERNEL for the kernels layer, CHANGE for any other."""
+    return KERNEL if layer == KERNEL else CHANGE
+
+
 def turn(gap: Gap, best: Candidate, work: Path, budget: Budget, ways: dict[str, Way]) -> Candidate | None:
-    """A candidate built on `best` in `work`: `ways[KERNEL]` for the kernels layer's gap, `ways[CHANGE]` for any
-    other; None when the way made none. A way adds the model dollars it spent to `budget`."""
-    return ways[KERNEL if gap.layer == KERNEL else CHANGE](gap, best, work, budget)
+    """A candidate built on `best` in `work` by the gap's way, or None; the way charges its model dollars to `budget`."""
+    return ways[way(gap.layer)](gap, best, work, budget)

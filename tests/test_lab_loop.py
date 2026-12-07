@@ -12,7 +12,7 @@ from lab.budget import Budget
 from lab.loop import calibrate as C
 from lab.loop import loop, record
 from lab.loop.pick import pick
-from lab.loop.push import push
+from lab.loop.push import push, slug
 from lab.loop.turn import CHANGE, KERNEL, turn
 from lab.loop.types import Candidate, Gap, Measurement, Pushed
 from lab.records import ledger
@@ -31,6 +31,7 @@ class Run:
 
     def __init__(self, tmp_path, monkeypatch, made, values=None, failing=(), **plan):
         self.tmp, self.made, self.pushed, self.stopped, self.gaps = tmp_path, list(made), [], 0, []
+        self.wired = lambda g: True
         self.wk = FakeWorker(values, failing)
         self.t = make_target(tmp_path, make_repo(tmp_path))
         self.remote, self.root = DirRemote(tmp_path / "store"), tmp_path / "ledger"
@@ -61,7 +62,7 @@ class Run:
         self.stopped += 1
 
     def go(self):
-        parts = loop.Parts(self._pick, self._turn, self._push, self._stop)
+        parts = loop.Parts(self._pick, self._turn, self._push, self._stop, self.wired)
         return loop.run(self.plan, TASK, self.t, self.wk, parts, self.remote, self.tmp / "work", "main", self.root)
 
 
@@ -132,6 +133,32 @@ def test_a_run_that_fails_is_finished_and_its_vm_stopped(tmp_path, monkeypatch):
     assert r.stopped == 1
 
 
+def test_the_run_stops_when_no_gap_has_a_way_or_turns_keep_failing(tmp_path, monkeypatch):
+    r = Run(tmp_path, monkeypatch, [], n="loop", budget=50.0)
+    r.wired = lambda g: False
+    assert len(r.go()) == 1 and r.stopped == 1
+    st = record.status(r.remote, "run-1")
+    assert st["state"] == "done" and st["stopped"] == "no measured gap has a way to make a candidate"
+    r = Run(tmp_path / "b", monkeypatch, ["boom"] * 10, n="loop", budget=50.0)
+    assert len(r.go()) == 1 + loop.MAX_FAILED_TURNS
+    assert record.status(r.remote, "run-1")["stopped"] == f"{loop.MAX_FAILED_TURNS} turns in a row failed"
+    r = Run(tmp_path / "c", monkeypatch, ["boom", "boom", "a", "boom", "boom", "a"], n="6")
+    assert len(r.go()) == 1 + 6                             # a turn that makes a candidate resets the count
+
+
+def test_the_run_stops_when_the_profile_measured_no_gaps(tmp_path, monkeypatch):
+    r = Run(tmp_path, monkeypatch, ["a"], n="2")
+    monkeypatch.setattr(loop, "gaps", lambda m: ())
+    assert len(r.go()) == 1 and record.status(r.remote, "run-1")["stopped"] == "the profile measured no gaps"
+
+
+def test_the_run_records_its_vm(tmp_path, monkeypatch):
+    r = Run(tmp_path, monkeypatch, ["a"])
+    r.plan = loop.plan("run-1", None, None, 0.0, "lab-gpu")
+    r.go()
+    assert record.status(r.remote, "run-1")["vm"] == "lab-gpu"
+
+
 def test_turn_takes_the_kernel_way_for_the_kernels_gap_and_the_change_way_otherwise(tmp_path):
     ways = {KERNEL: lambda g, b, w, bu: Candidate(w, note="kernel"), CHANGE: lambda g, b, w, bu: Candidate(w, note="change")}
     base, budget = Candidate(tmp_path), Budget(1.0)
@@ -158,22 +185,27 @@ def test_push_commits_the_patch_on_a_branch_from_the_last_win_and_opens_a_labell
     (repo / "src/inference_server/engine.py").write_text("def speed():\n    return 2\n")
     patch = subprocess.run(git + ["diff"], capture_output=True, text=True, check=True).stdout
     subprocess.run(git + ["checkout", "-q", "."], check=True)
+    subprocess.run(git + ["remote", "add", "origin", "https://github.com/o/r.git"], check=True)
     calls = []
 
+    def api(method, path, data):
+        calls.append((method, path, data))
+        return {"number": 7, "html_url": "https://github.com/o/r/pull/7"} if path.endswith("/pulls") else {}
+
     def sh(argv, cwd, stdin=None):
-        calls.append(argv)
-        if argv[0] == "gh":
-            return "https://github.com/o/r/pull/7"
         if argv[:2] == ["git", "push"]:
             return ""
         return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
                                *argv[1:]], cwd=cwd, input=stdin, text=True, capture_output=True, check=True).stdout
-    got = push(Candidate(tmp_path, patch, "speed 2"), "body", repo, "perf/run-1-1", "main", tmp_path / "ledger", sh)
+    got = push(Candidate(tmp_path, patch, "speed 2"), "body", repo, "perf/run-1-1", "main", tmp_path / "ledger", sh,
+               api)
     assert got.branch == "perf/run-1-1" and got.url.endswith("/pull/7")
     assert (tmp_path / "ledger" / got.patch).read_text() == patch
     shown = subprocess.run(git + ["show", "perf/run-1-1:src/inference_server/engine.py"], capture_output=True, text=True)
     assert "return 2" in shown.stdout
     head = subprocess.run(git + ["rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True).stdout.strip()
     assert head == "main" and "worktree" not in subprocess.run(git + ["worktree", "list"], capture_output=True, text=True).stdout.split("\n", 1)[1]
-    gh = next(c for c in calls if c[0] == "gh")
-    assert gh[gh.index("--base") + 1] == "main" and gh[gh.index("--label") + 1] == "perf" and "merge" not in gh
+    assert calls == [("POST", "/repos/o/r/pulls", {"title": "speed 2", "head": "perf/run-1-1", "base": "main",
+                                                   "body": "body"}),
+                     ("POST", "/repos/o/r/issues/7/labels", {"labels": ["perf"]})]
+    assert slug("git@github.com:o/r.git") == "o/r" and slug("https://github.com/o/r") == "o/r"

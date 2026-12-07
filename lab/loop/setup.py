@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -16,9 +17,27 @@ class Problem:
     fix: str
 
 
+def engine_ref(repo: Path) -> tuple[dict, tuple[Problem, ...]]:
+    """The engine's commit, branch and origin URL, and the problems when it is not committed and pushed."""
+    def git(*a):
+        return subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True)
+    sha, out = engine.commit(repo, clean=True), []
+    branch = git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+    origin = git("remote", "get-url", "origin").stdout.strip()
+    if sha is None:
+        out.append(Problem(f"the engine repo {repo} has uncommitted changes", "commit them, or stash them"))
+    if branch in ("", "HEAD"):
+        out.append(Problem("the engine repo is not on a branch",
+                           "check out the branch the run's pull requests should target"))
+    elif sha and git("merge-base", "--is-ancestor", sha, f"origin/{branch}").returncode:
+        out.append(Problem(f"the engine's {branch} is not pushed", f"git push the engine's {branch}"))
+    if not origin:
+        out.append(Problem("the engine repo has no origin", "add its GitHub remote as origin"))
+    return {"commit": sha, "onto": branch, "origin": origin}, tuple(out)
+
+
 def setup(v: vm.VM, env=os.environ) -> tuple[Problem, ...]:
-    """The problems found: the target, the model key, the GitHub token, the store, the cloud login, the VM's account.
-    The account is asked for only when the login works."""
+    """The problems with the target, model key, GitHub token, store, cloud login and the VM's account."""
     from lab.records.remote import NoRemote, open_remote
     out = []
     spec = env.get("LAB_TARGET")
