@@ -87,6 +87,9 @@ def test_board_keeps_judged_programs_and_posts():
         got = board.rows(j.s.work)
         assert got[0]["metrics"]["combined_score"] == 1.1 and got[1]["text"] == "hello"
         assert (j.s.work / "programs" / row["program"]).read_text() == code
+        assert row["best"] and board.best(j.s.work)["program"] == row["program"]
+        again = board.judged(j, code + "//=== kernels/new.cu\nvoid n() {}\n", "a2", "no faster")
+        assert "best" not in again and board.best(j.s.work)["program"] == row["program"]
 
 
 if __name__ == "__main__":

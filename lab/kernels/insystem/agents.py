@@ -23,6 +23,8 @@ its model is `{model}`. Other agents work on the same task in their own checkout
 `./judge NOTE` builds your `{model}` into the engine, checks its outputs and times it, and prints the result. Every
 result goes on the board with your note. The GPU runs one job at a time and is used only through `./judge`.
 `./board read` prints the board; `./board post TEXT` adds a message; `./board show ID` prints a judged program.
+The best program is the fastest judged one that is faster than the start beyond noise and passes the full check;
+`./board take` replaces your `{model}` with it and prints its result.
 The work ends when your budget of ${budget:.0f} is spent."""
 
 
@@ -54,9 +56,8 @@ async def agent(name: str, ws: Path, system: str, budget: float) -> float:
 
 
 def best(judge: Judge, rows: list[dict]) -> dict | None:
-    """The fastest judged program whose interval lies above 1 and that passes the winner's check."""
-    wins = [r for r in rows if (r.get("metrics") or {}).get("ci95_low", 0) > 1]
-    for r in sorted(wins, key=lambda r: -r["metrics"]["combined_score"]):
+    """The fastest program that became the best and passes the winner's check."""
+    for r in sorted((r for r in rows if r.get("best")), key=lambda r: -r["metrics"]["combined_score"]):
         code = (judge.s.work / "programs" / r["program"]).read_text()
         if judge.stage(code, WINNER)["metrics"].get("correct") == 1.0:
             return r
