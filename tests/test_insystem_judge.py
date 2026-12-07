@@ -31,7 +31,7 @@ def _judge(root: Path, calls: list, fail: str = "") -> Judge:
         if argv[1:2] == ["check"]:
             return (1, "logprob diff") if fail == "check" else (0, '{"pass":true}')
         if argv[1:2] == ["bench"]:
-            return 0, "log\n" + json.dumps({"ab": {"speedup": 1.1, "ci95": [1.05, 1.15], "steps": 90, "buckets": {}}})
+            return 0, json.dumps({"ab": {"speedup": 1.1, "ci95": [1.05, 1.15], "steps": 90, "buckets": {}}})
         return 0, ""
     repo = _repo(root)
     return Judge(Settings(repo, root / "work", root / "w", root / "ref.json", root / "req.jsonl"), run)

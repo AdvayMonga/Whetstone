@@ -39,9 +39,10 @@ class Settings:
 
 
 def shell(argv: list, cwd: Path, env: dict) -> tuple[int, str]:
+    """The exit code, and stdout; with stderr after it when the command failed."""
     import os
     r = subprocess.run([str(a) for a in argv], cwd=cwd, env={**os.environ, **env}, capture_output=True, text=True)
-    return r.returncode, r.stdout + r.stderr
+    return r.returncode, r.stdout + r.stderr if r.returncode else r.stdout
 
 
 class Judge:
@@ -98,10 +99,11 @@ class Judge:
         """The bench's result on the corpus."""
         rc, text = self.run([binary, "bench", "--model", self.s.weights, "--device", "cuda", "--kernels", kernels,
                              "--requests", self.s.requests, "--concurrency", self.s.concurrency,
-                             "--limit", self.s.limit, *more], self.s.repo, {})
+                             "--limit", self.s.limit, "--max-model-len", "8192",
+                             "--max-output-tokens", "200", *more], self.s.repo, {})
         if rc:
             raise ValueError(text[-3000:])
-        return json.loads(next(x for x in reversed(text.splitlines()) if x.startswith("{")))
+        return json.loads(text)
 
     def baseline(self) -> dict:
         """The base's time per op of a decode step, by phase."""
