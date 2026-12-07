@@ -1,5 +1,4 @@
-"""What a run measures once before its turns: the reference answers, each regime's noise band, the GPU's peaks, and
-the base commit's measurement, which is the first noise run."""
+"""What a run measures once before its turns: reference answers, noise bands, the GPU's peaks and the baseline."""
 from __future__ import annotations
 
 import time
@@ -19,8 +18,7 @@ NOISE_RUNS = 3
 
 def calibrate(t: target.Target, regimes: tuple[str, ...], wk, work: Path, root: Path = ledger.ROOT,
               peaks_dir: Path | None = None) -> Calibration:
-    """The engine's HEAD commit benchmarked NOISE_RUNS times (seeds 0..), judged and profiled; a `noise` record a
-    regime. Raises when a band or the GPU's peaks are missing."""
+    """HEAD benchmarked NOISE_RUNS times, judged and profiled; raises when a band or the GPU's peaks are missing."""
     from lab.gate.correctness import hf
     from lab.infra.sandbox import grader
     t0 = time.monotonic()

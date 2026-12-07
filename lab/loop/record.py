@@ -1,13 +1,10 @@
-"""What a run keeps: `record` after the calibration and after every turn, `finish` once at its end.
-
-  runs/loop/<run>/<n>.json   the run's status after its n-th record, in the store
-  runs/loop/<run>/report.md  the report `finish` writes
-"""
+"""What a run keeps in the store: runs/loop/<run>/<n>.json, its n-th status, and report.md at its end."""
 from __future__ import annotations
 
 import json
 import re
 import tempfile
+import threading
 import time
 import traceback
 from dataclasses import asdict
@@ -21,6 +18,7 @@ from lab.records.remote import Remote
 
 PREFIX = "runs/loop"
 STATUS = re.compile(r"/(\d+)\.json$")
+_LOCK = threading.Lock()            # the loop and the deadline's thread both write statuses
 
 
 def _put(remote: Remote, key: str, text: str) -> None:
@@ -67,9 +65,10 @@ def turn(run: str, n: int, result: dict, usd: float, seconds: float, root: Path)
 
 def record(remote: Remote, run: str, state: dict, root: Path = ledger.ROOT) -> None:
     """The ledger's new lines and the run's next status into the store."""
-    sync.push_ledger(root, remote)
-    n = len([k for k in remote.keys(f"{PREFIX}/{run}/") if STATUS.search(k)])
-    _put(remote, f"{PREFIX}/{run}/{n:05d}.json", json.dumps({**state, "run": run, "updated": time.time()}))
+    with _LOCK:
+        sync.push_ledger(root, remote)
+        n = len([k for k in remote.keys(f"{PREFIX}/{run}/") if STATUS.search(k)])
+        _put(remote, f"{PREFIX}/{run}/{n:05d}.json", json.dumps({**state, "run": run, "updated": time.time()}))
 
 
 def report(run: str, records: list[dict]) -> str:
@@ -97,8 +96,7 @@ def report(run: str, records: list[dict]) -> str:
 
 def finish(remote: Remote, run: str, state: dict, records: list[dict], stop: Callable[[], None],
            root: Path = ledger.ROOT) -> None:
-    """The report and the whole ledger into the store with the final status, then `stop` (this VM stops itself);
-    `stop` runs even when an upload fails."""
+    """The report, the ledger and the final status into the store, then `stop`, which runs even when an upload fails."""
     try:
         _put(remote, f"{PREFIX}/{run}/report.md", report(run, records))
         sync.push(root, remote)
