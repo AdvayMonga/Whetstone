@@ -244,7 +244,7 @@ def collect(vm: VM, record: Record) -> None:
 
 
 def local_sha() -> str | None:
-    """The engine working tree's HEAD, shipped to the VM as LAB_GIT_SHA."""
+    """The engine working tree's HEAD, shipped to the VM as ENGINE_GIT_SHA."""
     try:
         out = subprocess.run(["git", "rev-parse", "HEAD"], cwd=engine.repo(), capture_output=True, text=True)
     except OSError:
@@ -299,7 +299,7 @@ def run(vm: VM, command: str, *, fetch_dir: str | None = None, local: Path | Non
     if push_tree:
         push(vm, record)
     sha = local_sha()
-    env = f"LAB_GIT_SHA={sha} " if sha else ""
+    env = f"ENGINE_GIT_SHA={sha} " if sha else ""
     t0 = time.monotonic()
     cwd = vm.env_dir if where == "env" else vm.remote_dir
     venv_bin = vm.remote_dir.replace("~", "$HOME", 1) + "/.venv/bin"      # no tilde expansion inside quotes
