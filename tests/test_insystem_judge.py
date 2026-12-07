@@ -1,0 +1,82 @@
+"""The insystem judge with a fake engine: pack/unpack, build once, check then time, a failed build or check."""
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from lab.kernels.insystem.judge import Judge, Settings  # noqa: E402
+from lab.kernels.insystem.program import pack, unpack  # noqa: E402
+from lab.kernels.search.evaluate import CHECK, PRECHECK, TIMED, Evaluator  # noqa: E402
+
+
+def _repo(root: Path) -> Path:
+    repo = root / "repo"
+    (repo / "models/gpt_oss/kernels").mkdir(parents=True)
+    (repo / "models/gpt_oss/forward.rs").write_text("fn forward() {}\n")
+    (repo / "models/gpt_oss/kernels/moe.cu").write_text("void k() {}\n")
+    return repo
+
+
+def _judge(root: Path, calls: list, fail: str = "") -> Judge:
+    def run(argv, cwd, env):
+        argv = [str(a) for a in argv]
+        calls.append(argv)
+        if argv[0] == "cargo":
+            (cwd / "target/release").mkdir(parents=True, exist_ok=True)
+            (cwd / "target/release/insystem").write_text("bin")
+            return (1, "error[E0308]") if "BROKEN" in (cwd / "models/gpt_oss/forward.rs").read_text() else (0, "")
+        if argv[1:2] == ["check"]:
+            return (1, "logprob diff") if fail == "check" else (0, '{"pass":true}')
+        if argv[1:2] == ["bench"]:
+            return 0, "log\n" + json.dumps({"ab": {"speedup": 1.1, "ci95": [1.05, 1.15], "steps": 90, "buckets": {}}})
+        return 0, ""
+    repo = _repo(root)
+    return Judge(Settings(repo, root / "work", root / "w", root / "ref.json", root / "req.jsonl"), run)
+
+
+def test_pack_round_trips():
+    with tempfile.TemporaryDirectory() as d:
+        model = _repo(Path(d)) / "models/gpt_oss"
+        code = pack(model)
+        (model / "kernels/moe.cu").write_text("changed")
+        (model / "kernels/extra.cu").write_text("x")
+        unpack(code, model)
+        assert pack(model) == code and not (model / "kernels/extra.cu").exists()
+        try:
+            unpack("//=== ../x.rs\nfn x() {}\n", model)
+            raise AssertionError("a path outside the model was written")
+        except ValueError:
+            pass
+
+
+def test_stages():
+    with tempfile.TemporaryDirectory() as d:
+        calls = []
+        j = _judge(Path(d), calls)
+        code = pack(j.s.repo / "models/gpt_oss")
+        assert j.stage(code, PRECHECK)["metrics"] == {"correct": 1.0}
+        r = j.stage(code, TIMED)
+        assert r["metrics"]["combined_score"] == 1.1 and r["metrics"]["ci95_low"] == 1.05
+        assert sum(c[0] == "cargo" for c in calls) == 1
+        assert sum(c[1:2] == ["check"] for c in calls) == 1
+        assert j.stage(code, CHECK)["metrics"] == {"correct": 1.0}
+        assert sum(c[1:2] == ["check"] for c in calls) == 7
+        bad = j.stage(code.replace("fn forward() {}", "BROKEN"), PRECHECK)
+        assert bad["metrics"]["correct"] == 0.0 and "E0308" in bad["artifacts"]["precheck"]
+
+
+def test_evaluator_refuses_a_failed_check():
+    with tempfile.TemporaryDirectory() as d:
+        j = _judge(Path(d), [], fail="check")
+        code = pack(j.s.repo / "models/gpt_oss")
+        r = Evaluator(j.stage).evaluate([code])[0]
+        assert not r.examined and r.fate == "failed correctness"
+
+
+if __name__ == "__main__":
+    test_pack_round_trips()
+    test_stages()
+    test_evaluator_refuses_a_failed_check()
+    print("ok")
