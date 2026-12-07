@@ -45,7 +45,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--gpu", default="NVIDIA H200")
     a = ap.parse_args(argv)
-    s = Settings(a.repo.resolve(), a.out.resolve() / "judge", a.weights, a.reference, a.requests)
+    s = Settings(a.repo.resolve(), a.out.resolve() / "judge", a.weights.resolve(), a.reference.resolve(), a.requests.resolve())
     judge, calls = Judge(s), Calls(a.out)
     evaluator = Evaluator(judge.stage)
     population, cost = search(pack(s.repo / MODEL), setting(s, a.gpu, judge.baseline()), Claude(NAMER, EFFORT),

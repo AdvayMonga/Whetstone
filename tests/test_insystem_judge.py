@@ -6,6 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from lab.kernels.insystem import board  # noqa: E402
 from lab.kernels.insystem.judge import Judge, Settings  # noqa: E402
 from lab.kernels.insystem.program import pack, unpack  # noqa: E402
 from lab.kernels.search.evaluate import CHECK, PRECHECK, TIMED, Evaluator  # noqa: E402
@@ -75,7 +76,21 @@ def test_evaluator_refuses_a_failed_check():
         assert not r.examined and r.fate == "failed correctness"
 
 
+def test_board_keeps_judged_programs_and_posts():
+    with tempfile.TemporaryDirectory() as d:
+        j = _judge(Path(d), [])
+        board.save(j.s)
+        assert board.load(j.s.work) == j.s
+        code = pack(j.s.repo / "models/gpt_oss")
+        row = board.judged(j, code, "a1", "the start")
+        board.add(j.s.work, {"agent": "a2", "text": "hello"})
+        got = board.rows(j.s.work)
+        assert got[0]["metrics"]["combined_score"] == 1.1 and got[1]["text"] == "hello"
+        assert (j.s.work / "programs" / row["program"]).read_text() == code
+
+
 if __name__ == "__main__":
+    test_board_keeps_judged_programs_and_posts()
     test_pack_round_trips()
     test_stages()
     test_evaluator_refuses_a_failed_check()
