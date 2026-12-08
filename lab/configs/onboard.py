@@ -24,7 +24,8 @@ from lab.targets import engine
 
 CUSTOMERS = Path("local/customers")
 SPACES = Path("lab/configs/spaces")
-LAUNCH_OWNED = ("host", "port", "served-model-name", "api-key")     # the search's launch sets these itself
+LAUNCH_OWNED = ("host", "port", "addr", "served-model-name", "api-key")     # the search's launch sets these itself
+KEPT_ON_INSYSTEM = ("max-model-len", "served-model-name", "api-key")   # all another engine's command keeps on insystem
 DEFAULT_MAX_MODEL_LEN = 32768
 
 TARGET = """\
@@ -60,6 +61,7 @@ class Serving:
     model: str
     env: dict[str, str] = field(default_factory=dict)
     flags: list[tuple[str, str | bool]] = field(default_factory=list)   # (name, value); True/False for bare flags
+    engine: str = ""                                                    # the word before `serve`
 
 
 def parse_serve(cmd: str) -> Serving:
@@ -89,7 +91,16 @@ def parse_serve(cmd: str) -> Serving:
     model = model or next((str(v) for k, v in flags if k == "model"), None)
     if not model:
         raise ValueError("the serve command names no model")
-    return Serving(model, env, [(k, v) for k, v in flags if k != "model"])
+    i = toks.index("serve")
+    return Serving(model, env, [(k, v) for k, v in flags if k != "model"], toks[i - 1] if i else "")
+
+
+def to_insystem(serving: Serving) -> Serving:
+    """Another engine's serving moved onto insystem: its model, limits and names, insystem's defaults for the rest."""
+    f = dict(serving.flags)
+    addr = f"{f.get('host', '0.0.0.0')}:{f.get('port', 8000)}"
+    return Serving(serving.model, {}, [(k, v) for k, v in serving.flags if k in KEPT_ON_INSYSTEM] + [("addr", addr)],
+                   "insystem")
 
 
 def _coerce(knob: S.Knob, v):
@@ -144,6 +155,11 @@ def onboard(a, root: Path = engine.ENV_ROOT) -> Path:
     space_path = SPACES / f"{a.space}.toml"
     space = S.load(root / space_path)
     serving = parse_serve(a.serve)
+    if space.name == "insystem" and serving.engine != "insystem":
+        dropped = [k for k, _ in [*serving.flags, *serving.env.items()] if k not in KEPT_ON_INSYSTEM]
+        print(f"onboard: from {serving.engine or 'their'} command onto insystem's defaults; dropped: {dropped}",
+              file=sys.stderr)
+        serving = to_insystem(serving)
     base, values, fixed, owned, max_len = split(serving, space)
     space.with_values(values).normalize(base)
     d = CUSTOMERS / a.name
