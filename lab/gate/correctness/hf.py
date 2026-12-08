@@ -45,6 +45,17 @@ def load(model: str):
     return lm.cuda().eval()
 
 
+FINAL = "<|channel|>final<|message|>"
+
+
+def answer(tok, ids: list[int]) -> str:
+    """The text a server returns as `content`: for gpt-oss (harmony) only the final channel, else everything."""
+    raw = tok.decode(ids)
+    if "<|channel|>" in raw:
+        return raw.rsplit(FINAL, 1)[1] if FINAL in raw else ""
+    return tok.decode(ids, skip_special_tokens=True)
+
+
 def build(ref_dir: Path, tasks: tuple[str, ...], wk, seconds: float = 600.0) -> None:
     """The reference in `ref_dir` completed by `reference` jobs on worker `wk`, each continuing the last."""
     ref_dir.mkdir(parents=True, exist_ok=True)
@@ -93,7 +104,7 @@ def reference(model: str, out_dir: str | Path, items: list[dict], chat_kwargs: d
             for (it, _), row in zip(batch, y[:, width:].tolist()):
                 stop = next((i for i, t in enumerate(row) if t in eos), None)
                 kept = row if stop is None else row[:stop]
-                r = {"id": it["id"], "text": tok.decode(kept, skip_special_tokens=True),
+                r = {"id": it["id"], "text": answer(tok, kept),
                      "completion_tokens": len(kept) + (stop is not None),
                      "finish_reason": "length" if stop is None else "stop"}
                 f.write(json.dumps(r) + "\n"); f.flush(); outputs[r["id"]] = r

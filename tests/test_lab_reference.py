@@ -86,3 +86,18 @@ def test_a_model_without_sdpa_is_loaded_with_flex_attention(monkeypatch):
     assert asked == ["sdpa", "sdpa", "flex_attention"]
     registered["flex_attention"]("module", "q", "k", "v", None, scaling=0.1)       # with the tiles that compile
     assert called == [{"kernel_options": hf.FLEX_TILES, "scaling": 0.1}]
+
+
+class Tok:
+    """Decodes ids as the pieces they index; special pieces are dropped with skip_special_tokens."""
+    PIECES = ["<|channel|>", "analysis", "<|message|>", "think", "<|end|>", "<|start|>assistant", "final", "4", "Hi"]
+
+    def decode(self, ids, skip_special_tokens=False):
+        return "".join(p for p in (self.PIECES[i] for i in ids) if not (skip_special_tokens and p.startswith("<|")))
+
+
+def test_the_reference_answer_is_what_a_server_returns_as_content():
+    reasoning = [0, 1, 2, 3, 4, 5]                                     # analysis channel, then a new message
+    assert hf.answer(Tok(), reasoning + [0, 6, 2, 7]) == "4"          # gpt-oss: the final channel only
+    assert hf.answer(Tok(), reasoning) == ""                          # cut off before answering
+    assert hf.answer(Tok(), [8]) == "Hi"                              # no channels: everything
