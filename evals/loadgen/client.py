@@ -22,6 +22,7 @@ class Request:
     turn_index: int | None = None
     ignore_eos: bool = False          # the server runs to max_tokens past its stop token
     prompt_ids: list[int] | None = None   # token ids sent as a text completion's prompt, in place of `messages`
+    tools: list[dict] | None = None       # the chat request's tool definitions
 
 
 @dataclass
@@ -61,6 +62,8 @@ def _encode(model: str, req: Request, chat_kwargs: dict | None, trace_prefix: st
         body["prompt"] = req.prompt_ids
     else:
         body["messages"] = req.messages
+        if req.tools:
+            body["tools"] = req.tools
     if chat_kwargs and req.prompt_ids is None:
         body["chat_template_kwargs"] = dict(chat_kwargs)
     if req.ignore_eos:            # special tokens kept in the text

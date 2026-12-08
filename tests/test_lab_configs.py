@@ -74,7 +74,9 @@ def test_branches_groups_and_task_values(space):
 
 def test_task_and_objective(tmp_path):
     t = Task.parse(task_file(tmp_path, "cost", '[benchmark]\ncmd = "x"\nscore = "acc"\nmax_drop = 1\n'), ROOT)
-    assert t.base == {"max-num-seqs": 256} and t.benchmark.score == "acc"
+    assert t.base == {"max-num-seqs": 256} and t.benchmark.score == "acc" and t.traffic is None
+    assert Task.parse(task_file(tmp_path, extra='[traffic]\ndir = "local/customers/acme"\n'), ROOT).traffic \
+        == ROOT / "local/customers/acme"
     o = t.objective
     r = {"valid": True, "value": 2.0, "summary": {"output_tok_per_s": 1000.0}}
     assert o.value(r, 2) == pytest.approx(2.0 * 2 / 3.6e6 * 1e6)

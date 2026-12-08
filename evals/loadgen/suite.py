@@ -52,6 +52,7 @@ class Ctx:
     model: str
     corpus: str | None = None          # an evals/regimes/ dir; None = synthetic prompts
     workload: str | None = None        # an evals/public/ JSONL file instead of the corpus
+    arrivals: str | None = None        # an arrivals.json fitted to the workload's own timing; None = the default model
     split: str = "seen"
     synthetic: bool = False            # every pool generated fresh from the corpus's seen split
     tier: str = "min"
@@ -97,6 +98,9 @@ class Ctx:
                 classes = [cls] if cls else W.corpus_classes(self.corpus)
                 self._pools[cls] = [r for c in classes for r in W.corpus(self.corpus, c, self.split)]
         return self._pools[cls]
+
+    def arrival_model(self) -> Model:
+        return Model.load(self.arrivals) if self.arrivals else arrivals()
 
     def duration(self, rate: float, final: bool) -> float:
         """Tier length, stretched to hold `min_requests` at `rate` but never past `MAX_STRETCH` x."""
@@ -292,7 +296,7 @@ def realistic(ctx: Ctx) -> dict:
     rate whose requests meet the limits."""
     pool = ctx.pool(None)
     _warmup(ctx, pool)
-    m = arrivals()
+    m = ctx.arrival_model()
     build = lambda rate, dur: W.realistic(pool, rate, dur, ctx.seed, m)
     r = _goodput_regime(ctx, "realistic", "goodput_req_per_s", build, ctx.conversational, m.turns_mean)
     return {**r, "sittings_per_s": r["value"], "value": r["summary"]["good_req_per_s"] if r["value"] else None}
@@ -329,7 +333,7 @@ def bursty(ctx: Ctx) -> dict:
 def long_prompt_short_output(ctx: Ctx) -> dict:
     pool = ctx.pool("long_context")
     _warmup(ctx, pool)
-    m = arrivals()
+    m = ctx.arrival_model()
     build = lambda rate, dur: W.realistic(pool, rate, dur, ctx.seed, m, max_tokens=64)
     r = _goodput_regime(ctx, "long_prompt_short_output", "goodput_req_per_s", build, ctx.conversational, m.turns_mean)
     return {**r, "sittings_per_s": r["value"], "value": r["summary"]["good_req_per_s"] if r["value"] else None}
@@ -360,7 +364,7 @@ def shared_prefix_multi_turn(ctx: Ctx) -> dict:
     if not W.conversations(pool, 2):
         return {**_result("shared_prefix_multi_turn", "goodput_sittings_per_s", None, "higher", None),
                 "invalid_reasons": ["no multi-turn conversations in the workload"]}
-    m = arrivals()
+    m = ctx.arrival_model()
     build = lambda rate, dur: W.realistic(pool, rate, dur, ctx.seed, m, system=system)
     return _goodput_regime(ctx, "shared_prefix_multi_turn", "goodput_sittings_per_s", build, ctx.conversational,
                            m.turns_mean)
@@ -371,7 +375,7 @@ def overload(ctx: Ctx, factor: float = 2.0, rate: float | None = None) -> dict:
     Valid only if every request either completes or is explicitly rejected."""
     pool = ctx.pool(None)
     _warmup(ctx, pool)
-    m = arrivals()
+    m = ctx.arrival_model()
     build = lambda r, dur: W.realistic(pool, r, dur, ctx.seed, m)
     settle = _settle_s(build(ctx.min_requests / (ctx.probe_s * m.turns_mean), ctx.probe_s), ctx.conversational)
 

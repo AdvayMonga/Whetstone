@@ -36,7 +36,8 @@ def main(argv: list[str] | None = None) -> int:
     from lab.configs import search
     from lab.configs.bench import Bench
     from lab.configs.propose import Proposer
-    from lab.configs.task import Task
+    from lab.configs.run import traffic_key
+    from lab.configs.task import TRAFFIC_FILES, Task
     from lab.infra.cloud import providers
     from lab.kernels.run.job import detach
     from lab.loop.loop import plan
@@ -61,6 +62,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         sync.pull_ledger(ledger.ROOT, remote)
         t, task = target.load(), Task.parse(engine.ENV_ROOT / a.task, engine.ENV_ROOT)
+        if task.traffic is not None:                 # the customer's workload travels by the store, never by git
+            for f in TRAFFIC_FILES:
+                remote.get(traffic_key(a.run, f), task.traffic / f)
         if not target.reference_complete(t.reference_dir):
             from lab.gate.correctness import hf
             from lab.infra.runner import worker

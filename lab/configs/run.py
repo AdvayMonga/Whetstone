@@ -17,13 +17,18 @@ from lab.targets import engine
 JOB = "lab.configs.job"
 
 
+def traffic_key(run: str, name: str) -> str:
+    """Where a run's customer workload file is in the store."""
+    return f"runs/configs/{run}/traffic/{name}"
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="lab configs run", description=__doc__.split("\n")[0])
     ap.add_argument("--task", required=True, help="config task TOML inside this repo (lab/configs/tasks/)")
     ap.add_argument("--n", help="turns: a number, or `loop` (until the budget is spent)")
     ap.add_argument("--budget", type=float, help="dollars; the run stops before the turn after they are spent")
     a = ap.parse_args(argv)
-    from lab.configs.task import Task
+    from lab.configs.task import TRAFFIC_FILES, Task
     from lab.infra.cloud import vm
     from lab.kernels.run import launch
     from lab.loop import loop, record, status
@@ -32,7 +37,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         loop.plan(run, a.n, a.budget)
         task = Path(a.task).resolve().relative_to(engine.ENV_ROOT).as_posix()
-        Task.parse(engine.ENV_ROOT / task, engine.ENV_ROOT)
+        parsed = Task.parse(engine.ENV_ROOT / task, engine.ENV_ROOT)
+        traffic = [parsed.traffic / f for f in TRAFFIC_FILES] if parsed.traffic else []
+        if missing := [str(p) for p in traffic if not p.is_file()]:
+            raise OSError(f"no {', '.join(missing)}: `lab traffic import` writes them")
     except (ValueError, OSError, KeyError) as e:
         print(f"lab configs run: nothing was started. {e}", file=sys.stderr)
         return 2
@@ -52,6 +60,8 @@ def main(argv: list[str] | None = None) -> int:
               "`lab vm stop` deletes it.", file=sys.stderr)
         print(status.billing(v))
         return 2
+    for p in traffic:
+        remote.put(traffic_key(run, p.name), p)
     launch.go(v, run, [JOB, "--task", task, *(["--n", a.n] if a.n else []),
                        *(["--budget", f"{a.budget:g}"] if a.budget is not None else [])])
     print(f"{run}: running on {v.name}; `lab status` reads it, `lab configs graph` draws it. The VM stops itself at "
