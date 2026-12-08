@@ -3,8 +3,8 @@
 
 [server]
 launch = """docker run --rm --init --name lab-configs --gpus '"device={devices}"' --network host --ipc host {env} \
-  -v $HOME/.cache/huggingface:/root/.cache/huggingface ghcr.io/advaymonga/insystem:latest-cuda \
-  serve {model} --served-model-name {served} --host 127.0.0.1 --port {port} --max-model-len {max_model_len} \
+  --user "$(id -u):$(id -g)" -e HF_HOME=/hf -v $HOME/.cache/huggingface:/hf \
+  --entrypoint vllm ghcr.io/advaymonga/insystem:latest-cuda serve {model} --served-model-name {served} --host 127.0.0.1 --port {port} --max-model-len {max_model_len} \
   --adapt-every-s 0 {args}"""
 stop = "docker rm -f lab-configs"
 health = "/ready"
