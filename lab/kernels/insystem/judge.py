@@ -5,9 +5,9 @@ from __future__ import annotations
 import fcntl
 import hashlib
 import json
-import queue
 import shutil
 import subprocess
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -61,20 +61,38 @@ def shell(argv: list, cwd: Path, env: dict) -> tuple[int, str]:
 
 class Judge:
     def __init__(self, s: Settings, run: Run = shell):
-        self.s, self.run, self.free = s, run, queue.Queue()
+        self.s, self.run = s, run
         self.base = s.repo / "kernels" / "build" / s.arch
-        for i in range(s.slots):
-            self.free.put(s.work / "slots" / str(i))
+
+    @contextmanager
+    def slot(self):
+        """A build slot no other thread or process holds."""
+        root = self.s.work / "slots"
+        root.mkdir(parents=True, exist_ok=True)
+        while True:
+            for i in range(self.s.slots):
+                f = open(root / f"{i}.lock", "w")
+                try:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    f.close()
+                    continue
+                try:
+                    yield root / str(i)
+                finally:
+                    f.close()
+                return
+            time.sleep(1)
 
     def build(self, code: str) -> Path:
         """The directory holding the program's binary and kernel package; built once per program."""
-        out = self.s.work / "built" / hashlib.sha256(code.encode()).hexdigest()[:16]
+        out = self.s.work / "built" / ("b-" + hashlib.sha256(code.encode()).hexdigest()[:16])
         if (out / "ok").exists():
             return out
-        slot = self.free.get()
-        try:
+        with self.slot() as slot:
+            if (out / "ok").exists():
+                return out
             if not slot.exists():
-                slot.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copytree(self.s.repo, slot, symlinks=True)
             unpack(code, slot / MODEL)
             shutil.rmtree(out, ignore_errors=True)
@@ -88,8 +106,6 @@ class Judge:
             shutil.copy2(slot / BIN, out / "insystem")
             (out / "ok").touch()
             return out
-        finally:
-            self.free.put(slot)
 
     @contextmanager
     def gpu(self):
