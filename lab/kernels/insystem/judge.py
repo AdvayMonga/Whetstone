@@ -23,7 +23,7 @@ QUICK = [[]]                                     # the check a timed program tak
 FULL = [["--no-cuda-graphs", "--pipeline-depth", "1"], ["--pipeline-depth", "1"], ["--no-cuda-graphs"], [],
         ["--kv-cache-gb", "2", "--max-num-batched-tokens", "64", "--repeat", "2"],
         ["--num-speculative-tokens", "4", "--max-num-seqs", "8"]]
-SKIP, COUNT = 4000, 400                          # the launches ncu passes over, then profiles: one decode step
+SKIP, COUNT = 4000, 430                          # the launches ncu passes over, then profiles: one decode step
 PROFILED = ("--no-cuda-graphs", "--pipeline-depth", "1", "--concurrency", "1", "--limit", "1",
             "--max-output-tokens", "40")
 Run = Callable[[list, Path, dict], tuple[int, str]]
@@ -113,7 +113,7 @@ class Judge:
     def counters(self, binary: Path, kernels: Path) -> dict:
         """{ncu: the kernels of one decode step, longest first, each with its launches, total time and the counters
         of its longest launch}, or {ncu_error}."""
-        flags = [f for f in ncu.flags() if f not in ("--profile-from-start", "off")]
+        flags = [f for f in ncu.flags() if f not in ("--profile-from-start", "off")] + ["--replay-mode", "application"]
         with self.gpu():
             rc, text = self.run([*self.s.ncu, *flags, "--launch-skip", SKIP, "--launch-count", COUNT, binary, "bench",
                                  "--model", self.s.weights, "--device", "cuda", "--kernels", kernels, "--requests",
