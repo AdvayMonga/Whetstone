@@ -28,6 +28,28 @@ def batches(todo: list[tuple[dict, list[int]]]) -> list[list[tuple[dict, list[in
     return out
 
 
+def generate(lm, batch: list[tuple[dict, list[int]]], pad: int) -> list[list[int]]:
+    """Each prompt's greedy new tokens; a batch the GPU has no room for is split in half (some models, such as
+    gpt-oss in transformers, run every expert on every prefill token)."""
+    import torch
+    width, new = max(len(ids) for _, ids in batch), batch[0][0].get("max_tokens", 2048)
+    x = torch.full((len(batch), width), pad, dtype=torch.long)
+    mask = torch.zeros_like(x)
+    for k, (_, ids) in enumerate(batch):
+        x[k, width - len(ids):] = torch.tensor(ids)
+        mask[k, width - len(ids):] = 1
+    try:
+        y = lm.generate(input_ids=x.cuda(), attention_mask=mask.cuda(), max_new_tokens=new, do_sample=False,
+                        temperature=None, top_p=None, top_k=None, pad_token_id=pad)
+    except torch.cuda.OutOfMemoryError:
+        if len(batch) == 1:
+            raise
+        torch.cuda.empty_cache()
+        half = len(batch) // 2
+        return generate(lm, batch[:half], pad) + generate(lm, batch[half:], pad)
+    return y[:, width:].tolist()
+
+
 def build(ref_dir: Path, tasks: tuple[str, ...], wk, seconds: float = 600.0) -> None:
     """The reference in `ref_dir` completed by `reference` jobs on worker `wk`, each continuing the last."""
     ref_dir.mkdir(parents=True, exist_ok=True)
@@ -66,15 +88,7 @@ def reference(model: str, out_dir: str | Path, items: list[dict], chat_kwargs: d
         for batch in batches(todo):
             if seconds is not None and time.monotonic() - t0 > seconds:
                 return None
-            width, new = max(len(ids) for _, ids in batch), batch[0][0].get("max_tokens", 2048)
-            x = torch.full((len(batch), width), pad, dtype=torch.long)
-            mask = torch.zeros_like(x)
-            for k, (_, ids) in enumerate(batch):
-                x[k, width - len(ids):] = torch.tensor(ids)
-                mask[k, width - len(ids):] = 1
-            y = lm.generate(input_ids=x.cuda(), attention_mask=mask.cuda(), max_new_tokens=new, do_sample=False,
-                            temperature=None, top_p=None, top_k=None, pad_token_id=pad)
-            for (it, _), row in zip(batch, y[:, width:].tolist()):
+            for (it, _), row in zip(batch, generate(lm, batch, pad)):
                 stop = next((i for i, t in enumerate(row) if t in eos), None)
                 kept = row if stop is None else row[:stop]
                 r = {"id": it["id"], "text": tok.decode(kept, skip_special_tokens=True),
