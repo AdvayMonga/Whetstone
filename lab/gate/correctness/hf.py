@@ -39,15 +39,14 @@ def generate(lm, batch: list[tuple[dict, list[int]]], pad: int) -> list[list[int
         x[k, width - len(ids):] = torch.tensor(ids)
         mask[k, width - len(ids):] = 1
     try:
-        y = lm.generate(input_ids=x.cuda(), attention_mask=mask.cuda(), max_new_tokens=new, do_sample=False,
-                        temperature=None, top_p=None, top_k=None, pad_token_id=pad)
+        return lm.generate(input_ids=x.cuda(), attention_mask=mask.cuda(), max_new_tokens=new, do_sample=False,
+                           temperature=None, top_p=None, top_k=None, pad_token_id=pad)[:, width:].tolist()
     except torch.cuda.OutOfMemoryError:
         if len(batch) == 1:
             raise
-        torch.cuda.empty_cache()
-        half = len(batch) // 2
-        return generate(lm, batch[:half], pad) + generate(lm, batch[half:], pad)
-    return y[:, width:].tolist()
+    torch.cuda.empty_cache()        # outside the except: its traceback no longer holds the failed attempt's tensors
+    half = len(batch) // 2
+    return generate(lm, batch[:half], pad) + generate(lm, batch[half:], pad)
 
 
 def build(ref_dir: Path, tasks: tuple[str, ...], wk, seconds: float = 600.0) -> None:
