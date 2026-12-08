@@ -19,7 +19,7 @@ def _spec(slots: dict[str, int]) -> dict:
     spec["common"]["engine_cpus"] = spec["common"]["client_cpus"] = "0"
     spec["common"]["tokenizer"] = None
     spec["engines"] = {name: {"kind": "venv", "version": "fake", "api": "none", "health": "/health",
-                              "cmd": f"{sys.executable} {FAKE} --port {{port}} --slots {n} --token-s 0.002 {{env}}",
+                              "cmd": f"{sys.executable} {FAKE} --port {{port}} --slots {n} --token-s 0.0002 {{env}}",
                               "precision": {"bf16": "", "fp8": ""}, "checkpoint": "fake"} for name, n in slots.items()}
     return spec
 
