@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -64,6 +65,9 @@ def main(argv: list[str] | None = None) -> int:
         for key in remote.keys(inputs_prefix(a.run)):            # the task, target and traffic, by the store
             remote.get(key, engine.ENV_ROOT / key.removeprefix(inputs_prefix(a.run)))
         t, task = target.load(), Task.parse(engine.ENV_ROOT / a.task, engine.ENV_ROOT)
+        if (task.image or task.space.image).startswith("ghcr.io/") and os.environ.get("GH_TOKEN"):   # a private image
+            subprocess.run(["docker", "login", "ghcr.io", "-u", "token", "--password-stdin"],
+                           input=os.environ["GH_TOKEN"], text=True, check=True, capture_output=True)
         ref = f"references/{t.reference_dir.name}/"     # built once per model, then kept in the store
         if not target.reference_complete(t.reference_dir):
             for key in sorted(remote.keys(ref), key=lambda k: k.endswith("meta.json")):     # meta.json last: complete
