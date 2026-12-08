@@ -29,6 +29,7 @@ COMMANDS = {
     "cheat-proxy": "evals.agent.canaries", "canary": "evals.agent.canaries.canary",
     "compare": {"run": "evals.baselines.run", "report": "evals.baselines.report",
                 "profile": "evals.baselines.profile", "gap": "evals.baselines.gap"},
+    "configs": {"run": "lab.configs.run", "graph": "lab.configs.graph"},
     "kernels": {"run": "lab.kernels.run", "status": "lab.kernels.run.status",
                 "search": "lab.kernels.search", "ab": "lab.kernels.search.ab",
                 "evolve": "lab.kernels.evolve", "library": "lab.kernels.library",

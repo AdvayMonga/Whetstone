@@ -1,0 +1,101 @@
+# vLLM's search space (lab/configs/space.py): the version a customer serves, the knobs that matter for serving cost,
+# and how they group. A task (lab/configs/tasks/) sets the config served today and may replace a knob's values.
+
+[server]
+launch = """docker run --rm --init --name lab-configs --gpus '"device={devices}"' --network host --ipc host {env} \
+  -v $HOME/.cache/huggingface:/root/.cache/huggingface vllm/vllm-openai:v0.32.0 \
+  {model} --served-model-name {served} --host 127.0.0.1 --port {port} --max-model-len {max_model_len} {args}"""
+stop = "docker rm -f lab-configs"
+health = "/health"
+metrics = "/metrics"
+metrics_prefix = "vllm:"
+api = "vllm"
+startup_timeout_s = 1800
+
+# Branch groups: each choice is its own branch, re-tuned before branches are compared.
+[groups.speculation]
+branch = true
+hint = "decode share of step time x (accepted tokens per step - 1) / (1 + draft cost); from the profile's decode share and the drafter's acceptance on this traffic"
+
+[groups.weights]
+branch = true
+hint = "weight-read share of decode time x (1 - quantized bytes / original bytes), plus the KV room freed; capped by the eval drop allowed"
+
+[groups.parallel]
+branch = true
+hint = "per-GPU goodput: more GPUs a replica buy KV room and lower latency but split the work; gains where latency limits or KV capacity bind today"
+
+# Tuned within a branch, one group a turn.
+[groups.cache]
+hint = "the share of prompt tokens already cached by an earlier turn of the same conversation x prefill's share of step time"
+
+[groups.memory]
+hint = "how often requests wait or are preempted for KV space (num_requests_waiting, num_preemptions) x the batch that space would add"
+
+[groups.prefill]
+hint = "how much TTFT or decode stalls from long prefills limit goodput; from the latency percentiles at the goodput load"
+
+[groups.runtime]
+hint = "host time between GPU steps as a share of step time"
+
+[knobs."speculative-config"]
+kind = "arg"
+group = "speculation"
+values = ['{"method": "ngram", "num_speculative_tokens": 4, "prompt_lookup_max": 4}',
+          '{"method": "ngram", "num_speculative_tokens": 8, "prompt_lookup_max": 5}']
+
+[knobs.model]
+kind = "model"
+group = "weights"
+values = []                                  # the customer's quantized checkpoints, set by the task
+
+[knobs."tensor-parallel-size"]
+kind = "arg"
+group = "parallel"
+values = [1, 2, 4, 8]
+gpus = true
+
+[knobs."enable-prefix-caching"]
+kind = "arg"
+group = "cache"
+values = [true, false]
+
+[knobs."gpu-memory-utilization"]
+kind = "arg"
+group = "memory"
+values = [0.85, 0.90, 0.92, 0.95]
+
+[knobs."kv-cache-dtype"]
+kind = "arg"
+group = "memory"
+values = ["auto", "fp8"]
+
+[knobs."max-num-seqs"]
+kind = "arg"
+group = "memory"
+values = [64, 128, 256, 512, 1024]
+
+[knobs."block-size"]
+kind = "arg"
+group = "memory"
+values = [16, 32]
+
+[knobs."enable-chunked-prefill"]
+kind = "arg"
+group = "prefill"
+values = [true, false]
+
+[knobs."max-num-batched-tokens"]
+kind = "arg"
+group = "prefill"
+values = [2048, 4096, 8192, 16384, 32768]
+
+[knobs."async-scheduling"]
+kind = "arg"
+group = "runtime"
+values = [true, false]
+
+[knobs.VLLM_USE_FLASHINFER_SAMPLER]
+kind = "env"
+group = "runtime"
+values = [true, false]
