@@ -13,6 +13,8 @@ from .run import HFEncoder, _jsonl_read, _jsonl_write, sequences
 
 ROWS = 64            # most prompts in one generate call
 TOKENS = 160_000     # most prompt + new tokens in one generate call
+# flex attention's tiles: torch 2.14 picks BLOCK_M=1024 for batched short-prompt decode and fails to compile it
+FLEX_TILES = {"fwd_BLOCK_M": 32, "fwd_BLOCK_N": 64, "fwd_num_stages": 1, "fwd_num_warps": 4}
 
 
 def batches(todo: list[tuple[dict, list[int]]]) -> list[list[tuple[dict, list[int]]]]:
@@ -35,6 +37,10 @@ def load(model: str):
     try:
         lm = AutoModelForCausalLM.from_pretrained(model, torch_dtype="auto", attn_implementation="sdpa")
     except ValueError:
+        from transformers import AttentionInterface
+        from transformers.integrations.flex_attention import flex_attention_forward
+        AttentionInterface.register("flex_attention", lambda *a, **kw: flex_attention_forward(
+            *a, **{"kernel_options": FLEX_TILES, **kw}))
         lm = AutoModelForCausalLM.from_pretrained(model, torch_dtype="auto", attn_implementation="flex_attention")
     return lm.cuda().eval()
 
