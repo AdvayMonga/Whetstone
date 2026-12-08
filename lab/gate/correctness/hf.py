@@ -28,25 +28,15 @@ def batches(todo: list[tuple[dict, list[int]]]) -> list[list[tuple[dict, list[in
     return out
 
 
-def generate(lm, batch: list[tuple[dict, list[int]]], pad: int) -> list[list[int]]:
-    """Each prompt's greedy new tokens; a batch the GPU has no room for is split in half (some models, such as
-    gpt-oss in transformers, run every expert on every prefill token)."""
-    import torch
-    width, new = max(len(ids) for _, ids in batch), batch[0][0].get("max_tokens", 2048)
-    x = torch.full((len(batch), width), pad, dtype=torch.long)
-    mask = torch.zeros_like(x)
-    for k, (_, ids) in enumerate(batch):
-        x[k, width - len(ids):] = torch.tensor(ids)
-        mask[k, width - len(ids):] = 1
+def load(model: str):
+    """The model in transformers with attention that never builds a prompt-by-prompt score matrix: SDPA, else flex
+    attention (gpt-oss has no SDPA, and its eager attention asks 51 GiB for a 20k-token prompt)."""
+    from transformers import AutoModelForCausalLM
     try:
-        return lm.generate(input_ids=x.cuda(), attention_mask=mask.cuda(), max_new_tokens=new, do_sample=False,
-                           temperature=None, top_p=None, top_k=None, pad_token_id=pad)[:, width:].tolist()
-    except torch.cuda.OutOfMemoryError:
-        if len(batch) == 1:
-            raise
-    torch.cuda.empty_cache()        # outside the except: its traceback no longer holds the failed attempt's tensors
-    half = len(batch) // 2
-    return generate(lm, batch[:half], pad) + generate(lm, batch[half:], pad)
+        lm = AutoModelForCausalLM.from_pretrained(model, torch_dtype="auto", attn_implementation="sdpa")
+    except ValueError:
+        lm = AutoModelForCausalLM.from_pretrained(model, torch_dtype="auto", attn_implementation="flex_attention")
+    return lm.cuda().eval()
 
 
 def build(ref_dir: Path, tasks: tuple[str, ...], wk, seconds: float = 600.0) -> None:
@@ -70,13 +60,12 @@ def reference(model: str, out_dir: str | Path, items: list[dict], chat_kwargs: d
     generation stops after the batch that passes it and None is returned while items are left."""
     import torch
     import transformers
-    from transformers import AutoModelForCausalLM
     from transformers.utils import cached_file
     out = Path(out_dir); out.mkdir(parents=True, exist_ok=True)
     _jsonl_write(out / "items.jsonl", items)
     enc = HFEncoder(model, chat_kwargs)
     tok = enc.tok
-    lm = AutoModelForCausalLM.from_pretrained(model, torch_dtype="auto").cuda().eval()
+    lm = load(model)
     eos = lm.generation_config.eos_token_id
     eos = set(eos if isinstance(eos, list) else [eos])
     pad = tok.pad_token_id if tok.pad_token_id is not None else min(eos)
@@ -87,7 +76,15 @@ def reference(model: str, out_dir: str | Path, items: list[dict], chat_kwargs: d
         for batch in batches(todo):
             if seconds is not None and time.monotonic() - t0 > seconds:
                 return None
-            for (it, _), row in zip(batch, generate(lm, batch, pad)):
+            width, new = max(len(ids) for _, ids in batch), batch[0][0].get("max_tokens", 2048)
+            x = torch.full((len(batch), width), pad, dtype=torch.long)
+            mask = torch.zeros_like(x)
+            for k, (_, ids) in enumerate(batch):
+                x[k, width - len(ids):] = torch.tensor(ids)
+                mask[k, width - len(ids):] = 1
+            y = lm.generate(input_ids=x.cuda(), attention_mask=mask.cuda(), max_new_tokens=new, do_sample=False,
+                            temperature=None, top_p=None, top_k=None, pad_token_id=pad)
+            for (it, _), row in zip(batch, y[:, width:].tolist()):
                 stop = next((i for i, t in enumerate(row) if t in eos), None)
                 kept = row if stop is None else row[:stop]
                 r = {"id": it["id"], "text": tok.decode(kept, skip_special_tokens=True),

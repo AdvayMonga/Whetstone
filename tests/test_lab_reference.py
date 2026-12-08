@@ -56,48 +56,27 @@ def test_the_reference_job_continues_the_prior_dir(tmp_path, monkeypatch):
     assert seen["items"] == [{"id": "a"}, {"id": "b"}] and seen["model"]
 
 
-class Rows(list):
-    """Just enough of a 2-D tensor for `hf.generate`: rows[k, a:] = values, rows[:, a:], cuda(), tolist()."""
-
-    def __setitem__(self, key, value):
-        k, cols = key
-        n = len(self[k][cols])
-        self[k][cols] = [value] * n if isinstance(value, int) else list(value)
-
-    def __getitem__(self, key):
-        if isinstance(key, tuple):
-            return Rows(r[key[1]] for r in self)
-        return list.__getitem__(self, key)
-
-    def cuda(self):
-        return self
-
-    def tolist(self):
-        return [list(r) for r in self]
-
-
-def test_a_batch_the_gpu_has_no_room_for_is_split_in_half(monkeypatch):
+def test_a_model_without_sdpa_is_loaded_with_flex_attention(monkeypatch):
     import sys
     import types
 
-    class OOM(RuntimeError):
-        pass
-
-    monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(
-        long=int, full=lambda shape, v, dtype: Rows([v] * shape[1] for _ in range(shape[0])),
-        zeros_like=lambda x: Rows([0] * len(x[0]) for _ in x), tensor=list,
-        cuda=types.SimpleNamespace(OutOfMemoryError=OOM, empty_cache=lambda: None)))
+    asked = []
 
     class LM:
-        sizes = []
+        def cuda(self):
+            return self
 
-        def generate(self, input_ids, attention_mask, max_new_tokens, **kw):
-            self.sizes.append(len(input_ids))
-            if len(input_ids) > 2:
-                raise OOM
-            return Rows(r + [r[-1] + 100] * max_new_tokens for r in input_ids.tolist())
+        def eval(self):
+            return self
 
-    batch = [({"id": k, "max_tokens": 2}, [k] * (k + 1)) for k in range(5)]
-    lm = LM()
-    assert hf.generate(lm, batch, pad=0) == [[k + 100, k + 100] for k in range(5)]
-    assert lm.sizes == [5, 2, 3, 1, 2]
+    def from_pretrained(model, torch_dtype, attn_implementation):
+        asked.append(attn_implementation)
+        if attn_implementation == "sdpa" and model == "openai/gpt-oss-20b":
+            raise ValueError("GptOssForCausalLM does not support an attention implementation through sdpa")
+        return LM()
+
+    monkeypatch.setitem(sys.modules, "transformers", types.SimpleNamespace(
+        AutoModelForCausalLM=types.SimpleNamespace(from_pretrained=from_pretrained)))
+    hf.load("Qwen/Qwen3-30B-A3B")
+    hf.load("openai/gpt-oss-20b")
+    assert asked == ["sdpa", "sdpa", "flex_attention"]
