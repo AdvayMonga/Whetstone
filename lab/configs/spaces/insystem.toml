@@ -15,6 +15,7 @@ metrics_prefix = "insystem_"
 api = "vllm"
 startup_timeout_s = 1800
 
+# Knob values leave out insystem's own defaults (0.9, 64, 16, 512, 512, depth 2): DEFAULT covers them.
 # --adapt-every-s 0 above: the engine's own re-planning would move a searched speculation depth under the search.
 [groups.speculation]
 branch = true
@@ -50,32 +51,32 @@ values = [16, 64]
 [knobs.gpu-memory-utilization]
 kind = "arg"
 group = "memory"
-values = [0.85, 0.90, 0.92, 0.95]
+values = [0.85, 0.92, 0.95]
 
 [knobs.max-num-seqs]
 kind = "arg"
 group = "memory"
-values = [32, 64, 128, 256]
+values = [32, 128, 256]
 
 [knobs.block-size]
 kind = "arg"
 group = "memory"
-values = [16, 32]
+values = [32]
 
 [knobs.decode-reserve-tokens]
 kind = "arg"
 group = "memory"
-values = [128, 256, 512, 1024]
+values = [128, 256, 1024]
 
 [knobs.max-num-batched-tokens]
 kind = "arg"
 group = "prefill"
-values = [512, 1024, 2048, 4096, 8192]
+values = [1024, 2048, 4096, 8192]
 
 [knobs.pipeline-depth]
 kind = "arg"
 group = "runtime"
-values = [1, 2]
+values = [1]
 
 [knobs.no-cuda-graphs]
 kind = "arg"
