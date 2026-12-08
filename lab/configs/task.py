@@ -1,7 +1,9 @@
 """A config search's task: the space, the config served today, the objective under the latency limits, and the gates.
 
 A task TOML has [search] space, base, objective (goodput | cost), regime, gpu_usd_per_hour (cost only), cost_weight
-and optional values ({knob: [values]}), an optional [benchmark] cmd, score, max_drop and timeout_s, and an optional
+and optional values ({knob: [values]}), target (its target spec, else LAB_TARGET), image (the engine version served
+today, else the space's), fixed (flags served as they are, never searched) and deploy (flags the search's launch sets
+itself, kept only in the exported command), an optional [benchmark] cmd, score, max_drop and timeout_s, and an optional
 [traffic] dir: a customer's own workload from `lab traffic import`, replayed in place of the corpus.
 """
 from __future__ import annotations
@@ -67,6 +69,10 @@ class Task:
     cost_weight: float          # the gain in % one GPU-hour of trial must be worth (the score's lambda)
     benchmark: Benchmark | None
     traffic: Path | None = None     # a `lab traffic import` dir: requests.jsonl and arrivals.json
+    target: Path | None = None      # the target spec the task is for; None: LAB_TARGET
+    image: str | None = None        # the engine image served today; None: the space's
+    fixed: tuple[str, ...] = ()     # the serve command's flags outside the space, passed as they are
+    deploy: tuple[str, ...] = ()    # their flags the search's launch sets itself (host, port...): export keeps them
 
     @classmethod
     def parse(cls, path: str | Path, root: Path) -> "Task":
@@ -87,4 +93,6 @@ class Task:
                    float(s.get("cost_weight", 1.0)),
                    Benchmark(b["cmd"], b["score"], float(b["max_drop"]), float(b.get("timeout_s", 3600)))
                    if b else None,
-                   root / raw["traffic"]["dir"] if raw.get("traffic") else None)
+                   root / raw["traffic"]["dir"] if raw.get("traffic") else None,
+                   root / s["target"] if s.get("target") else None, s.get("image"), tuple(s.get("fixed") or ()),
+                   tuple(s.get("deploy") or ()))

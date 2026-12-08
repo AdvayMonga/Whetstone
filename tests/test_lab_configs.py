@@ -1,13 +1,14 @@
 """The config search: its space, task, score, proposals, bench helpers, the search over fakes, and the graph."""
 from __future__ import annotations
 
+import argparse
 import json
 from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 
-from lab.configs import graph, score, search
+from lab.configs import export, graph, onboard, score, search
 from lab.configs import space as S
 from lab.configs.bench import Measured, ServeError, benchmark_score, engine_change, parse_metrics
 from lab.configs.propose import ProposalError, Proposer, reply
@@ -58,7 +59,41 @@ def test_insystem_space_renders_ablations_as_its_no_flags():
     assert s.args(c) == ["--max-num-seqs", "128", "--no-prefix-caching"]
     cmd = s.command(c, "openai/gpt-oss-20b", 8100, 32768)
     assert "serve openai/gpt-oss-20b" in cmd and "--adapt-every-s 0" in cmd and "--port 8100" in cmd
-    Task.parse(ROOT / "lab/configs/tasks/agents-insystem.toml", ROOT)
+
+
+def test_onboarding_splits_a_serve_command_into_base_values_fixed_and_deploy_flags(tmp_path):
+    cmd = ("VLLM_USE_FLASHINFER_SAMPLER=1 vllm serve org/m --max-num-seqs 384 --enable-prefix-caching "
+           "--gpu-memory-utilization=0.9 --trust-remote-code --port 9000 --api-key k --max-model-len 16384")
+    sv = onboard.parse_serve(cmd)
+    assert sv.model == "org/m" and sv.env == {"VLLM_USE_FLASHINFER_SAMPLER": "1"}
+    base, values, fixed, owned, n = onboard.split(sv, S.load(VLLM))
+    assert base == {"max-num-seqs": 384, "enable-prefix-caching": True, "gpu-memory-utilization": 0.9,
+                    "VLLM_USE_FLASHINFER_SAMPLER": True}
+    assert values == {"max-num-seqs": [64, 128, 256, 512, 1024, 384]} and n == 16384
+    assert fixed == ["--trust-remote-code"] and owned == ["--port", "9000", "--api-key", "k"]
+    assert onboard.parse_serve("python -m vllm.entrypoints.openai.api_server serve --model x --no-x").flags \
+        == [("x", False)]
+    with pytest.raises(ValueError):
+        onboard.parse_serve("vllm serve")
+
+
+def test_onboarding_writes_a_task_and_target_the_search_reads(tmp_path, monkeypatch):
+    import shutil
+    shutil.copytree(ROOT / "lab/configs/spaces", tmp_path / "lab/configs/spaces")
+    a = argparse.Namespace(
+        name="acme", serve="vllm serve org/m --max-num-seqs 384 --trust-remote-code --port 1", gpu_usd_per_hour=2.5,
+        space="vllm", image=None, log=None, objective="cost", regime=None, ttft_s=2.0, tpot_s=0.1, chat_kwargs=None,
+        eval="ev --url {url}", eval_score="acc", eval_max_drop=0.5)
+    task = Task.parse(tmp_path / onboard.onboard(a, tmp_path), tmp_path)
+    assert task.base == {"max-num-seqs": 384} and task.fixed == ("--trust-remote-code",)
+    assert task.deploy == ("--port", "1") and task.image == "vllm/vllm-openai:v0.32.0"
+    assert task.benchmark.score == "acc" and task.target == tmp_path / "local/customers/acme/target.toml"
+    from evals.targets import target
+    monkeypatch.setenv("LAB_ENGINE_REPO", str(tmp_path))
+    t = target.parse(task.target)
+    assert t.model == "org/m" and t.max_model_len == 32768 and t.reference_dir.name == "ref-org-m"
+    launch = task.space.command(task.base, t.model, 8100, t.max_model_len, task.image, task.fixed)
+    assert "--max-model-len 32768 --max-num-seqs 384 --trust-remote-code" in launch and "--port 1 " not in launch
 
 
 def test_branches_groups_and_task_values(space):
@@ -234,6 +269,11 @@ def test_search_seeds_branches_tunes_and_records(tmp_path, space):
     assert "new best" in report and "did not serve" in report
     svg = graph.svg(recs)
     assert svg.startswith("<svg") and svg.count("<circle") == 3 and 'class="best"' in svg
+    task = Task.parse(task_file(tmp_path), ROOT)
+    cmd, text = export.report("configs-1", recs, task, "org/m", 8192)
+    assert cmd == f"vllm serve org/m --max-model-len 8192 --max-num-seqs 512 --speculative-config '{SPEC}'"
+    assert [r["config"]["turn"] for r in export.lineage(recs, 2)] == [0, 1, 2]
+    assert "+39.3%" in text and "turn 2, memory" in text and "3 configs tried" in text
 
 
 def test_search_stops_when_proposals_keep_failing_and_when_converged(tmp_path, space):
