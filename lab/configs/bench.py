@@ -87,7 +87,7 @@ class Bench:
         work.mkdir(parents=True, exist_ok=True)
         if not gpu_free():
             raise RuntimeError("the GPU is still held by another process")
-        cmd = self.space.command(config, self.t.model, port, self.t.max_model_len)
+        cmd = self.space.command(config, self.t.model, port, self.t.max_model_len, self.task.image, self.task.fixed)
         (work / "launch.sh").write_text(cmd + "\n")
         url = f"http://127.0.0.1:{port}"
         with open(work / "serve.log", "a") as log:

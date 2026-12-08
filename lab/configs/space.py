@@ -1,6 +1,6 @@
 """An engine's search space: how to serve it, the knobs it can be served with, and the groups they are tuned in.
 
-A space TOML has [server] (launch, stop, health, metrics, metrics_prefix, api, startup_timeout_s), [groups.<name>]
+A space TOML has [server] (image, launch, serve, stop, health, metrics, metrics_prefix, api, startup_timeout_s), [groups.<name>]
 (branch, hint) and [knobs."<name>"] (kind, group, values, gpus). A config is {knob: value}; a knob it leaves out, or
 sets to DEFAULT, is the engine's own default and is not passed.
 """
@@ -40,7 +40,9 @@ class Group:
 @dataclass(frozen=True)
 class Space:
     path: Path
-    launch: str             # shell command; {model} {port} {devices} {args} {env} {max_model_len} {served}
+    image: str              # the engine's container image, unless a task names its own
+    launch: str             # shell command; {image} {model} {port} {devices} {args} {env} {max_model_len} {served}
+    serve: str              # the customer's own serve command; {model} {max_model_len} {args}
     stop: str               # shell command run after the launch's process group is killed
     health: str
     metrics: str            # GET path of the engine's Prometheus metrics
@@ -95,13 +97,30 @@ class Space:
         return {k: (str(int(v)) if isinstance(v, bool) else str(v))
                 for k, v in config.items() if self.knobs[k].kind == "env"}
 
-    def command(self, config: Config, model: str, port: int, max_model_len: int | None) -> str:
-        """The launch command for `config`; {env} is `-e NAME` for each of its variables (set in the launch's env)."""
-        served = next((str(v) for k, v in config.items() if self.knobs[k].kind == "model"), model)
-        return self.launch.format(model=shlex.quote(served), served=shlex.quote(model), port=port,
+    def checkpoint(self, config: Config, model: str) -> str:
+        """The checkpoint `config` serves: its model knob, else the target's model."""
+        return next((str(v) for k, v in config.items() if self.knobs[k].kind == "model"), model)
+
+    def command(self, config: Config, model: str, port: int, max_model_len: int | None, image: str | None = None,
+                fixed: tuple[str, ...] = ()) -> str:
+        """The launch command for `config` and a task's `fixed` flags; {env} is `-e NAME` for each of its variables
+        (set in the launch's env)."""
+        return self.launch.format(image=image or self.image, model=shlex.quote(self.checkpoint(config, model)),
+                                  served=shlex.quote(model), port=port,
                                   devices=",".join(map(str, range(self.gpus(config)))),
-                                  args=shlex.join(self.args(config)), max_model_len=max_model_len or "",
+                                  args=shlex.join([*self.args(config), *fixed]), max_model_len=_max_len(max_model_len),
                                   env=" ".join(f"-e {k}" for k in self.env(config)))
+
+    def serve_command(self, config: Config, model: str, max_model_len: int | None, fixed: tuple[str, ...] = ()) -> str:
+        """`config` as the customer's own serve command, its variables in front."""
+        env = [f"{k}={shlex.quote(v)}" for k, v in self.env(config).items()]
+        return " ".join(env + [self.serve.format(model=shlex.quote(self.checkpoint(config, model)),
+                                                 max_model_len=_max_len(max_model_len),
+                                                 args=shlex.join([*self.args(config), *fixed]))]).replace("  ", " ").strip()
+
+
+def _max_len(n: int | None) -> str:
+    return f"--max-model-len {n}" if n else ""
 
 
 def load(path: str | Path) -> Space:
@@ -116,6 +135,6 @@ def load(path: str | Path) -> Space:
         if d["group"] not in groups:
             raise ConfigError(f"{path}: knob {k} is in no group of {sorted(groups)}")
         knobs[k] = Knob(k, d["kind"], d["group"], tuple(d.get("values") or ()), bool(d.get("gpus", False)))
-    return Space(path, s["launch"], s.get("stop", ""), s.get("health", "/health"), s.get("metrics", "/metrics"),
+    return Space(path, s["image"], s["launch"], s["serve"], s.get("stop", ""), s.get("health", "/health"), s.get("metrics", "/metrics"),
                  s.get("metrics_prefix", ""), s.get("api", "vllm"), float(s.get("startup_timeout_s", 1800)),
                  groups, knobs)
