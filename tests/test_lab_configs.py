@@ -290,6 +290,21 @@ def test_search_seeds_branches_tunes_and_records(tmp_path, space):
     assert "+39.3%" in text and "turn 2, memory" in text and "3 configs tried" in text
 
 
+def test_the_autotune_grid_is_measured_against_the_baseline_without_the_proposer(tmp_path):
+    task, grid = search.autotune(Task.parse(task_file(tmp_path), ROOT))
+    assert len(grid) == 8 and {"max-num-seqs": 128, "max-num-batched-tokens": 512} in grid
+    k = FakeBench.key
+    values = {k({"max-num-seqs": 256}): 10.0, **{k(c): 10.0 + c["max-num-batched-tokens"] / 1024 for c in grid}}
+    prop = Proposer(lambda s, u: pytest.fail("the grid asks no model"), task.space, {})
+    recs = search.run(plan("configs-1", None, None), task, search.Parts(FakeBench(values), prop, lambda: None),
+                      DirRemote(tmp_path / "store"), tmp_path / "work", tmp_path / "ledger", grid=grid)
+    assert [r["config"]["turn"] for r in recs] == list(range(9))
+    assert {r["config"]["group"] for r in recs[1:]} == {"auto_tune"} and recs[1]["config"]["parent"] == 0
+    assert [r["result"]["settings"] for r in recs[1:]] == grid
+    assert export.best(recs)["result"]["settings"]["max-num-batched-tokens"] == 4096        # +40%, the grid's best
+    assert "--max-num-batched-tokens 512" in task.space.serve_command(grid[0], "m", None)
+
+
 def test_search_stops_when_proposals_keep_failing_and_when_converged(tmp_path, space):
     k = FakeBench.key
     values = {k({"max-num-seqs": 256}): 10.0}
