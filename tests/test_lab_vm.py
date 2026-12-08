@@ -9,6 +9,7 @@ import stat
 
 import pytest
 
+from evals.targets import target
 from lab.infra.cloud import vm as labvm
 from lab.infra.cloud.providers import ProviderError, nebius
 from test_lab_nebius import FAKE as FAKE_NEBIUS
@@ -113,6 +114,7 @@ def test_cli_stop_deletes_unless_keep_disk(fake, monkeypatch, capsys):
 
 def test_run_pushes_runs_in_repo_dir_and_fetches(fake, monkeypatch):
     monkeypatch.setenv("LAB_ENGINE_REPO", str(labvm.engine.ENV_ROOT))     # its sha ships as ENGINE_GIT_SHA
+    monkeypatch.setattr(target, "_cache", {})                                # a target loaded earlier ignores it
     vm = labvm.VM(name="t4", remote_dir="~/repo")
     local = fake / "out"
     assert labvm.run(vm, "python -m lab.profile.profile", fetch_dir="lab/runs", local=local) == 0
