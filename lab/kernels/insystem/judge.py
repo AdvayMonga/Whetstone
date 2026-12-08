@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
+from lab.kernels.eval import ncu
 from lab.kernels.insystem.program import unpack
 from lab.kernels.search.evaluate import CHECK, COUNTERS, PRECHECK, TIMED, WINNER
 
@@ -22,6 +23,9 @@ QUICK = [[]]                                     # the check a timed program tak
 FULL = [["--no-cuda-graphs", "--pipeline-depth", "1"], ["--pipeline-depth", "1"], ["--no-cuda-graphs"], [],
         ["--kv-cache-gb", "2", "--max-num-batched-tokens", "64", "--repeat", "2"],
         ["--num-speculative-tokens", "4", "--max-num-seqs", "8"]]
+SKIP, COUNT = 4000, 400                          # the launches ncu passes over, then profiles: one decode step
+PROFILED = ("--no-cuda-graphs", "--pipeline-depth", "1", "--concurrency", "1", "--limit", "1",
+            "--max-output-tokens", "40")
 Run = Callable[[list, Path, dict], tuple[int, str]]
 
 
@@ -36,6 +40,7 @@ class Settings:
     concurrency: int = 4
     limit: int = 4
     slots: int = 4
+    ncu: tuple = ("ncu",)
 
 
 def shell(argv: list, cwd: Path, env: dict) -> tuple[int, str]:
@@ -105,6 +110,24 @@ class Judge:
             raise ValueError(text[-3000:])
         return json.loads(text)
 
+    def counters(self, binary: Path, kernels: Path) -> dict:
+        """{ncu: the kernels of one decode step, longest first, each with its launches, total time and the counters
+        of its longest launch}, or {ncu_error}."""
+        flags = [f for f in ncu.flags() if f not in ("--profile-from-start", "off")]
+        with self.gpu():
+            rc, text = self.run([*self.s.ncu, *flags, "--launch-skip", SKIP, "--launch-count", COUNT, binary, "bench",
+                                 "--model", self.s.weights, "--device", "cuda", "--kernels", kernels, "--requests",
+                                 self.s.requests, "--max-model-len", "8192", *PROFILED], self.s.repo, {})
+        rows = ncu.parse(text, top=COUNT)["kernels"]
+        if rc or not rows:
+            return {"ncu_error": text[-1500:] or "ncu printed no metrics"}
+        by = {}
+        for r in rows:                           # longest first
+            k = by.setdefault(r["name"], {**r, "launches": 0, "total_ns": 0.0})
+            k["launches"] += 1
+            k["total_ns"] += r["gpu__time_duration.sum"]
+        return {"ncu": json.dumps({"kernels": sorted(by.values(), key=lambda k: -k["total_ns"])[:8]})}
+
     def baseline(self) -> dict:
         """The base's time per op of a decode step, by phase."""
         with self.gpu():
@@ -112,14 +135,14 @@ class Judge:
 
     def stage(self, code: str, stage: int) -> dict:
         """{metrics, artifacts} of one of the search's stages."""
-        if stage == COUNTERS:
-            return {"metrics": {}, "artifacts": {"ncu_missing": "no counters are collected"}}
         try:
             built = self.build(code)
         except ValueError as e:
             return {"metrics": {"correct": 0.0}, "artifacts": {"precheck": str(e), "error": str(e)}}
         if stage == PRECHECK:
             return {"metrics": {"correct": 1.0}, "artifacts": {}}
+        if stage == COUNTERS:
+            return {"metrics": {}, "artifacts": self.counters(built / "insystem", built / "kernels")}
         with self.gpu():
             why = self.check(built, FULL if stage in (CHECK, WINNER) else QUICK)
             if why:

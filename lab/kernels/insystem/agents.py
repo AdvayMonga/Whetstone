@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 from lab.kernels.insystem import board
-from lab.kernels.insystem.__main__ import setting
+from lab.kernels.insystem.__main__ import facts
 from lab.kernels.insystem.finish import DETECTOR, finish
 from lab.kernels.insystem.judge import MODEL, Judge, Settings
 
@@ -21,7 +21,8 @@ ASK = """Make this engine's decode step faster. You work in your own checkout of
 its model is `{model}`. Other agents work on the same task in their own checkouts.
 
 `./judge NOTE` builds your `{model}` into the engine, checks its outputs and times it, and prints the result. Every
-result goes on the board with your note. The GPU runs one job at a time and is used only through `./judge`.
+result goes on the board with your note. `./board profile` builds it and prints its kernels' ncu counters over one
+decode step. The GPU runs one job at a time and is used only through these two commands.
 `./board read` prints the board; `./board post TEXT` adds a message; `./board show ID` prints a judged program.
 The best program is the fastest judged one that is faster than the start beyond noise and passes the full check;
 `./board take` replaces your `{model}` with it and prints its result.
@@ -67,7 +68,7 @@ def main(argv: list[str] | None = None) -> int:
     s = Settings(a.repo.resolve(), out / "judge", a.weights.resolve(), a.reference.resolve(), a.requests.resolve())
     board.save(s)
     judge = Judge(s)
-    system = setting(s, a.gpu, judge.baseline())
+    system = facts(s, judge, a.gpu)
     names = [f"a{i}" for i in range(1, a.n + 1)]
 
     async def run() -> list[float]:

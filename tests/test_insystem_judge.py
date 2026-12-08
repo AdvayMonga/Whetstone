@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lab.kernels.insystem import board, finish  # noqa: E402
 from lab.kernels.insystem.judge import Judge, Settings  # noqa: E402
 from lab.kernels.insystem.program import pack, unpack  # noqa: E402
-from lab.kernels.search.evaluate import CHECK, PRECHECK, TIMED, Evaluator  # noqa: E402
+from lab.kernels.search.evaluate import CHECK, COUNTERS, PRECHECK, TIMED, Evaluator  # noqa: E402
 
 
 def _repo(root: Path) -> Path:
@@ -28,6 +28,9 @@ def _judge(root: Path, calls: list, fail: str = "") -> Judge:
             (cwd / "target/release").mkdir(parents=True, exist_ok=True)
             (cwd / "target/release/insystem").write_text("bin")
             return (1, "error[E0308]") if "BROKEN" in (cwd / "models/gpt_oss/forward.rs").read_text() else (0, "")
+        if argv[0] == "ncu":
+            head = '"ID","Kernel Name","gpu__time_duration.sum"'
+            return 0, "\n".join([head, '"0","moe_down","5"', '"1","moe_gate_up","9"', '"2","moe_gate_up","8"'])
         if argv[1:2] == ["check"]:
             return (1, "logprob diff") if fail == "check" else (0, '{"pass":true}')
         if argv[1:2] == ["bench"]:
@@ -64,6 +67,8 @@ def test_stages():
         assert sum(c[1:2] == ["check"] for c in calls) == 1
         assert j.stage(code, CHECK)["metrics"] == {"correct": 1.0}
         assert sum(c[1:2] == ["check"] for c in calls) == 7
+        top = json.loads(j.stage(code, COUNTERS)["artifacts"]["ncu"])["kernels"]
+        assert [(k["name"], k["launches"], k["total_ns"]) for k in top] == [("moe_gate_up", 2, 17.0), ("moe_down", 1, 5.0)]
         bad = j.stage(code.replace("fn forward() {}", "BROKEN"), PRECHECK)
         assert bad["metrics"]["correct"] == 0.0 and "E0308" in bad["artifacts"]["precheck"]
 

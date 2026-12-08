@@ -4,6 +4,7 @@
   python -m lab.kernels.insystem.board --work DIR --agent NAME post TEXT
   python -m lab.kernels.insystem.board --work DIR read | show ID
   python -m lab.kernels.insystem.board --work DIR take      (the best program into this checkout)
+  python -m lab.kernels.insystem.board --work DIR profile   (ncu counters of this checkout's program)
 """
 from __future__ import annotations
 
@@ -18,7 +19,7 @@ from pathlib import Path
 
 from lab.kernels.insystem.judge import MODEL, Judge, Settings
 from lab.kernels.insystem.program import pack, unpack
-from lab.kernels.search.evaluate import CHECK, TIMED
+from lab.kernels.search.evaluate import CHECK, COUNTERS, TIMED
 
 ROWS, SETTINGS, BEST = "board.jsonl", "settings.json", "best.json"
 
@@ -30,7 +31,8 @@ def save(s: Settings) -> None:
 
 def load(work: Path) -> Settings:
     d = json.loads((work / SETTINGS).read_text())
-    return Settings(**{k: Path(v) if isinstance(v, str) and k != "arch" else v for k, v in d.items()})
+    return Settings(**{k: Path(v) if isinstance(v, str) and k != "arch" else tuple(v) if k == "ncu" else v
+                       for k, v in d.items()})
 
 
 def rows(work: Path) -> list[dict]:
@@ -80,7 +82,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m lab.kernels.insystem.board")
     ap.add_argument("--work", required=True, type=Path)
     ap.add_argument("--agent", default="")
-    ap.add_argument("command", choices=["judge", "post", "read", "show", "take"])
+    ap.add_argument("command", choices=["judge", "post", "read", "show", "take", "profile"])
     ap.add_argument("text", nargs="?", default="")
     a = ap.parse_args(argv)
     if a.command == "judge":
@@ -89,6 +91,8 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(add(a.work, {"agent": a.agent, "text": a.text})))
     elif a.command == "read":
         print("\n".join(json.dumps(r) for r in rows(a.work)))
+    elif a.command == "profile":
+        print(json.dumps(Judge(load(a.work)).stage(pack(Path.cwd() / MODEL), COUNTERS)["artifacts"]))
     elif a.command == "show":
         print((a.work / "programs" / a.text).read_text())
     else:

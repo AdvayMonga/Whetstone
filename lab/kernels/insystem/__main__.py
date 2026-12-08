@@ -27,7 +27,7 @@ GOAL = ("The program is the model directory of an LLM inference engine: every fi
         "program the search started from.")
 
 
-def setting(s: Settings, gpu: str, times: dict) -> str:
+def setting(s: Settings, gpu: str, times: dict, counters: dict) -> str:
     """The facts a program is judged under."""
     return "\n".join([
         GOAL, "# The setting (facts)",
@@ -37,7 +37,15 @@ def setting(s: Settings, gpu: str, times: dict) -> str:
         "the program's; `ci95_low` and `ci95_high` are its 95% interval over steps.",
         "Before it is timed a program's outputs are checked against the reference model's log-probabilities; a "
         "program picked to build on is checked in six engine modes.",
-        f"The start's time per op of a step: {json.dumps(times)}"])
+        f"The start's time per op of a step: {json.dumps(times)}",
+        "The start's kernels over one decode step of one request, by total time, each with its launches and the ncu "
+        f"counters of its longest launch: {counters.get('ncu') or counters.get('ncu_error')}"])
+
+
+def facts(s: Settings, judge: Judge, gpu: str) -> str:
+    """The setting, from the start measured now."""
+    from lab.kernels.insystem.judge import BIN
+    return setting(s, gpu, judge.baseline(), judge.counters(s.repo / BIN, judge.base))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -52,8 +60,8 @@ def main(argv: list[str] | None = None) -> int:
     board.save(s)
     judge, calls = Judge(s), Calls(a.out)
     from lab.records import ledger
-    population, _ = search(pack(s.repo / MODEL), setting(s, a.gpu, judge.baseline()), Claude(NAMER, EFFORT),
-                           Claude(WRITER, EFFORT), Evaluator(judge.stage), Novelty(), Similar(_embedder(ledger.ROOT)),
+    population, _ = search(pack(s.repo / MODEL), facts(s, judge, a.gpu), Claude(NAMER, EFFORT),
+                           Claude(WRITER, EFFORT), Evaluator(judge.stage, counters=True), Novelty(), Similar(_embedder(ledger.ROOT)),
                            a.out, Config(generations=a.generations, seed=a.seed), calls=calls)
     reader = Claude(DETECTOR, EFFORT)
     gaming = detect.detector(lambda sy, u: calls(reader, "detect", None, sy, u)[0])
