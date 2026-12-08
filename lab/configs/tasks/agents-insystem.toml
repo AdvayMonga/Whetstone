@@ -1,0 +1,10 @@
+# The agents task on insystem's image: multi-turn agent traffic on gpt-oss-20b
+# (LAB_TARGET=evals/targets/gpt-oss-20b.toml), tuned for cost under the conversational latency limits.
+
+[search]
+space = "lab/configs/spaces/insystem.toml"
+objective = "cost"
+regime = "shared_prefix_multi_turn"
+gpu_usd_per_hour = 3.50
+cost_weight = 1.0
+base = {}

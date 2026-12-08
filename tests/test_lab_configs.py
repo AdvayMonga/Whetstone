@@ -52,6 +52,15 @@ def test_space_normalizes_checks_and_renders(space):
         space.normalize({"no-such-flag": 1})
 
 
+def test_insystem_space_renders_ablations_as_its_no_flags():
+    s = S.load(ROOT / "lab/configs/spaces/insystem.toml")
+    c = s.normalize({"no-prefix-caching": True, "max-num-seqs": 128})
+    assert s.args(c) == ["--max-num-seqs", "128", "--no-prefix-caching"]
+    cmd = s.command(c, "openai/gpt-oss-20b", 8100, 32768)
+    assert "serve openai/gpt-oss-20b" in cmd and "--adapt-every-s 0" in cmd and "--port 8100" in cmd
+    Task.parse(ROOT / "lab/configs/tasks/agents-insystem.toml", ROOT)
+
+
 def test_branches_groups_and_task_values(space):
     a, b = {"max-num-seqs": 256}, {"max-num-seqs": 512, "speculative-config": SPEC}
     assert space.branch(a) == () and space.branch(b) == (("speculative-config", SPEC),)
