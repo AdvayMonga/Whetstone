@@ -1,0 +1,39 @@
+name: corpus
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "0 7 * * 1"        # Mondays 07:00 UTC: corpus provenance, which nothing else exercises
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Provenance of evals/regimes/: rebuilds it from the pinned raw traces and asserts the committed bytes.
+  corpus:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, 'corpus')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install pytest pytest-asyncio "pyarrow>=17" transformers jinja2
+      - name: Cache raw traces
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/inference-server/traces
+          key: traces-${{ hashFiles('evals/regimes/fetch_traces.py') }}
+      - name: Fetch and verify raw traces
+        run: python evals/regimes/fetch_traces.py
+      - name: Corpus provenance tests
+        env:
+          CORPUS_REQUIRE_RAW: "1"
+        run: pytest -q tests/test_lab_corpus.py
