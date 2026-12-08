@@ -142,8 +142,11 @@ class Bench:
         from evals.loadgen import suite
         from lab.evaltools import BENCH_TIER
         name, sp = self.task.objective.regime, self.space
+        tr = self.task.traffic
         ctx = suite.Ctx.from_target(self.t, url, tier=BENCH_TIER, seed=seed, hints=hints or {},
-                                    bands={name: band_pct} if band_pct is not None else {})
+                                    bands={name: band_pct} if band_pct is not None else {},
+                                    **({"workload": str(tr / "requests.jsonl"), "arrivals": str(tr / "arrivals.json")}
+                                       if tr else {}))
         before = parse_metrics(get(url + sp.metrics)[1], sp.metrics_prefix)
         result = suite.REGIMES[name](ctx)
         after = parse_metrics(get(url + sp.metrics)[1], sp.metrics_prefix)

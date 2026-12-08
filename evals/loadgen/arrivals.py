@@ -66,18 +66,23 @@ def read_sittings(path: Path) -> dict[str, list[Sitting]]:
                 sessions[row[col["Session ID"]]].append(t)
     out: dict[str, list[Sitting]] = {"seen": [], "heldout": []}
     for ts in sessions.values():
-        ts.sort()
-        first, gaps = 0, []
-        for k, (a, b) in enumerate(zip(ts, ts[1:])):
-            if b - a > BREAK_S:
-                out[_split(ts[first], t0)].append(Sitting(ts[first], first, gaps))
-                first, gaps = k + 1, []
-            else:
-                gaps.append(b - a)
-        out[_split(ts[first], t0)].append(Sitting(ts[first], first, gaps))
+        for s in cut(ts):
+            out[_split(s.start_s, t0)].append(s)
     for v in out.values():
         v.sort(key=lambda s: s.start_s)
     return out
+
+
+def cut(ts: list[float]) -> list[Sitting]:
+    """One session's request times cut into sittings at gaps longer than BREAK_S."""
+    ts, out, first, gaps = sorted(ts), [], 0, []
+    for k, (a, b) in enumerate(zip(ts, ts[1:])):
+        if b - a > BREAK_S:
+            out.append(Sitting(ts[first], first, gaps))
+            first, gaps = k + 1, []
+        else:
+            gaps.append(b - a)
+    return out + [Sitting(ts[first], first, gaps)]
 
 
 def _split(t: float, t0: float) -> str:
