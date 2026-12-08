@@ -1,0 +1,32 @@
+name: lab
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The lab's pytest suite and lint. Engine-dependent lab tests skip (no engine checkout here).
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install pytest pytest-asyncio ruff boto3 "duckdb>=1.1" pytz zstandard "moto>=5"   # lab/records/ (the store) and its tests; duckdb needs pytz for timestamps
+      - name: Lint
+        run: ruff check .
+      - name: Lab tests
+        env:
+          LAB_NO_JAIL: "1"
+        run: pytest -q
