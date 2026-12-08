@@ -45,7 +45,7 @@ jobs:
       - name: Lab tests
         env:
           LAB_NO_JAIL: "1"
-        run: pytest -q -n auto
+        run: pytest -q -n 8                                                 # 2 per CPU: the slow tests wait on fake engines
 
   # The test scripts that import lab/, such as the kernel search: plain scripts, synthetic data, CPU.
   scripts:
