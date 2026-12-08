@@ -19,6 +19,7 @@ from lab.records.remote import DirRemote
 
 ROOT = Path(__file__).resolve().parents[1]
 VLLM = ROOT / "lab/configs/spaces/vllm.toml"
+INSYSTEM = ROOT / "lab/configs/spaces/insystem.toml"
 SPEC = '{"method": "ngram", "num_speculative_tokens": 4, "prompt_lookup_max": 4}'
 
 
@@ -61,6 +62,7 @@ def test_insystem_space_renders_ablations_as_its_no_flags():
     assert "serve --model openai/gpt-oss-20b --addr 127.0.0.1:8100" in cmd and "--adapt-every-s 0" in cmd
     assert s.serve_command(c, "openai/gpt-oss-20b", None) == \
         "insystem serve --model openai/gpt-oss-20b --max-num-seqs 128 --no-prefix-caching"
+    assert s.serve_command(c, "m", None, ("--chat-template", "a  b")).endswith("--chat-template 'a  b'")
 
 
 def test_onboarding_splits_a_serve_command_into_base_values_fixed_and_deploy_flags(tmp_path):
@@ -77,6 +79,10 @@ def test_onboarding_splits_a_serve_command_into_base_values_fixed_and_deploy_fla
         == [("x", False)]
     with pytest.raises(ValueError):
         onboard.parse_serve("vllm serve")
+    with pytest.raises(ValueError, match="-tp"):                        # never taken as --trust-remote-code's value
+        onboard.parse_serve("vllm serve m --trust-remote-code -tp 2")
+    ins = onboard.split(onboard.parse_serve("insystem serve --model m --no-prefix-caching"), S.load(INSYSTEM))
+    assert ins[0] == {"no-prefix-caching": True} and ins[2] == []
 
 
 def test_onboarding_writes_a_task_and_target_the_search_reads(tmp_path, monkeypatch):
@@ -96,6 +102,9 @@ def test_onboarding_writes_a_task_and_target_the_search_reads(tmp_path, monkeypa
     assert t.model == "org/m" and t.max_model_len == 32768 and t.reference_dir.name == "ref-org-m"
     launch = task.space.command(task.base, t.model, 8100, t.max_model_len, task.image, task.fixed)
     assert "--max-model-len 32768 --max-num-seqs 384 --trust-remote-code" in launch and "--port 1 " not in launch
+    a.chat_kwargs, a.name = '{"reasoning_effort": "low"}', "acme-low"          # other kwargs, another reference
+    t2 = target.parse(Task.parse(tmp_path / onboard.onboard(a, tmp_path), tmp_path).target)
+    assert t2.reference_dir.name.startswith("ref-org-m-") and t2.chat_kwargs == {"reasoning_effort": "low"}
 
 
 def test_branches_groups_and_task_values(space):

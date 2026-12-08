@@ -11,6 +11,7 @@ search's own launch sets (host, port, served name, API key), which only the expo
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import shlex
@@ -79,7 +80,7 @@ def parse_serve(cmd: str) -> Serving:
         name, eq, val = tok[2:].partition("=")
         if eq:
             flags.append((name, val))
-        elif rest and not rest[0].startswith("--"):
+        elif rest and (not rest[0].startswith("-") or re.fullmatch(r"-[\d.]+", rest[0])):     # -1 is a value, -tp a flag
             flags.append((name, rest.pop(0)))
         elif name.startswith("no-"):
             flags.append((name[3:], False))
@@ -105,6 +106,8 @@ def split(serving: Serving, space: S.Space) -> tuple[dict, dict, list[str], list
     """The serving's base config, the knob values it adds, its fixed flags, the launch-owned ones, its max length."""
     base, values, fixed, owned, max_len = {}, {}, [], [], None
     for k, v in [*serving.flags, *serving.env.items()]:
+        if v is False and f"no-{k}" in space.knobs:          # --no-X where the space's knob is named no-X
+            k, v = f"no-{k}", True
         knob = space.knobs.get(k)
         if k == "max-model-len":
             max_len = int(v)
@@ -145,9 +148,12 @@ def onboard(a, root: Path = engine.ENV_ROOT) -> Path:
     space.with_values(values).normalize(base)
     d = CUSTOMERS / a.name
     (root / d).mkdir(parents=True, exist_ok=True)
+    chat_kwargs = json.loads(a.chat_kwargs or "{}")
     slug = re.sub(r"[^A-Za-z0-9._-]+", "-", serving.model)
+    if chat_kwargs:                  # the reference's prompts depend on them: one reference per model and kwargs
+        slug += "-" + hashlib.sha256(json.dumps(chat_kwargs, sort_keys=True).encode()).hexdigest()[:8]
     (root / d / "target.toml").write_text(TARGET.format(
-        name=a.name, model=json.dumps(serving.model), chat_kwargs=_toml(json.loads(a.chat_kwargs or "{}")),
+        name=a.name, model=json.dumps(serving.model), chat_kwargs=_toml(chat_kwargs),
         max_model_len=max_len or DEFAULT_MAX_MODEL_LEN, reference=json.dumps(f"local/equiv/ref-{slug}"),
         ittft=INTERACTIVE.ttft_s, itpot=INTERACTIVE.tpot_s, cttft=a.ttft_s, ctpot=a.tpot_s))
     traffic = None
