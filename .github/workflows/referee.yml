@@ -3,59 +3,53 @@ name: referee
 on:
   push:
     branches: [main]
+    paths:
+      - "evals/**"
+      - "tests/**"
+      - ".github/workflows/referee.yml"
   pull_request:
+    paths:
+      - "evals/**"
+      - "tests/**"
+      - ".github/workflows/referee.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
-  pull-requests: read          # gh pr diff, for the regimes test's path check
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  # The referee, gates and regimes: plain scripts, synthetic data, CPU.
+  # The referee and gates: the test scripts that need only evals/, synthetic data, CPU.
   referee:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        part: [compare, regimes, rest]      # the two slow scripts each run alone, beside the rest
+        part: [compare, rest]      # the slow script runs alone, beside the rest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: pip
+          cache-dependency-path: .github/workflows/referee.yml
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install pandas pyarrow huggingface_hub safetensors pytest
-      # On PRs test_regimes.py runs only when the PR touches what it drives.
-      - name: Does this PR touch the regimes?
-        id: regimes
-        if: github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          files=$(gh pr diff ${{ github.event.pull_request.number }} --repo ${{ github.repository }} --name-only)
-          if echo "$files" | grep -qE '^(evals/loadgen/|evals/agent/canaries/|evals/regimes/|evals/targets/target\.py|tests/test_regimes\.py|tests/fake_engine\.py|\.github/workflows/)'; then
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          fi
       - name: Script tests
         env:
-          SKIP_REGIMES: ${{ steps.regimes.outputs.skip }}
           PART: ${{ matrix.part }}
         run: |
           set -e
           for t in tests/test_*.py; do
             case "$t" in
-              tests/test_lab_*) continue ;;
+              tests/test_lab_*|tests/test_regimes.py) continue ;;    # lab.yml, regimes.yml
               tests/test_compare.py) [ "$PART" = compare ] || continue ;;
-              tests/test_regimes.py) [ "$PART" = regimes ] || continue ;;
               *) [ "$PART" = rest ] || continue ;;
             esac
-            if [ "$t" = tests/test_regimes.py ] && [ "$SKIP_REGIMES" = true ]; then echo "== $t skipped (PR doesn't touch it)"; continue; fi
+            grep -qE '^[[:space:]]*(from|import) lab\b' "$t" && continue    # lab.yml runs these
             echo "== $t"; python "$t"
           done
