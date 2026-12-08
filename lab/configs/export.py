@@ -9,7 +9,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from lab.configs import graph
+from lab.configs import graph, search
 from lab.configs.task import Task
 from lab.records import ledger, sync
 from lab.records.remote import open_remote
@@ -62,7 +62,7 @@ def report(run: str, records: list[dict], task: Task, model: str, max_model_len:
               f"- Every config served passed {gate} before it was measured.",
               f"- Regime: `{task.objective.regime}`, open-loop traffic, latency limits at p99.",
               f"- {len(trials)} configs tried, ${sum(r['cost']['usd'] for r in records):.0f} of GPU and model time.",
-              "- Today's config was measured three times; a gain within the noise is not counted.", ""]
+              f"- Today's config was measured {search.NOISE_RUNS} times; a gain within the noise is not counted.", ""]
     return cmd, "\n".join(lines)
 
 

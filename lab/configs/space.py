@@ -114,9 +114,9 @@ class Space:
     def serve_command(self, config: Config, model: str, max_model_len: int | None, fixed: tuple[str, ...] = ()) -> str:
         """`config` as the customer's own serve command, its variables in front."""
         env = [f"{k}={shlex.quote(v)}" for k, v in self.env(config).items()]
-        return " ".join(env + [self.serve.format(model=shlex.quote(self.checkpoint(config, model)),
-                                                 max_model_len=_max_len(max_model_len),
-                                                 args=shlex.join([*self.args(config), *fixed]))]).replace("  ", " ").strip()
+        cmd = self.serve.format(model=shlex.quote(self.checkpoint(config, model)), max_model_len=_max_len(max_model_len),
+                                args=shlex.join([*self.args(config), *fixed]))
+        return " ".join(env + [shlex.join(shlex.split(cmd))])     # split and joined: no empty slots, quoting kept
 
 
 def _max_len(n: int | None) -> str:
