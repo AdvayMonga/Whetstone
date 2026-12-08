@@ -3,7 +3,7 @@
 # parallel, weights or KV-dtype knobs yet).
 
 [server]
-image = "ghcr.io/advaymonga/insystem:0.1.0-vllm"
+image = "ghcr.io/advaymonga/insystem:0.1.1-vllm"
 serve = "insystem serve --model {model} {max_model_len} {args}"
 launch = """docker run --rm --init --name lab-configs --gpus '"device={devices}"' --network host --ipc host {env} \
   -v $HOME/.cache/huggingface:/root/.cache/huggingface --entrypoint insystem {image} \
