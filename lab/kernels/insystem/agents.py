@@ -16,6 +16,7 @@ from lab.kernels.insystem.finish import DETECTOR, finish
 from lab.kernels.insystem.judge import MODEL, Judge, Settings
 
 MODEL_NAME = "claude-opus-5-5"
+TOOLS = ["Read", "Grep", "Glob", "Edit", "Write", "Bash"]
 ROOT = Path(__file__).resolve().parents[3]
 ASK = """Make this engine's decode step faster. You work in your own checkout of the engine, the current directory;
 its model is `{model}`. Other agents work on the same task in their own checkouts.
@@ -45,7 +46,7 @@ async def agent(name: str, ws: Path, system: str, budget: float) -> float:
     """One agent's session; its cost."""
     from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
     options = ClaudeAgentOptions(model=MODEL_NAME, system_prompt=system, cwd=str(ws), setting_sources=[],
-                                 permission_mode="bypassPermissions", max_budget_usd=budget)
+                                 tools=TOOLS, allowed_tools=TOOLS, permission_mode="dontAsk", max_budget_usd=budget)
     cost = 0.0
     with open(ws.parent / f"{name}.log", "a") as log:
         async for msg in query(prompt=ASK.format(model=MODEL, budget=budget), options=options):
