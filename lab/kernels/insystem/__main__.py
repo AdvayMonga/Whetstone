@@ -1,4 +1,4 @@
-"""lab kernels insystem --repo DIR --weights DIR --reference FILE --requests FILE --out DIR --budget USD [--seed N]
+"""lab kernels insystem --repo DIR --weights DIR --reference FILE --requests FILE --out DIR [--generations N] [--seed N]
 
 The kernel search on insystem's model directory, each program judged inside the engine (judge.py)."""
 from __future__ import annotations
@@ -44,7 +44,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="lab kernels insystem")
     for name in ("repo", "weights", "reference", "requests", "out"):
         ap.add_argument(f"--{name}", required=True, type=Path)
-    ap.add_argument("--budget", required=True, type=float)
+    ap.add_argument("--generations", type=int, default=Config().generations)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--gpu", default="NVIDIA H200")
     a = ap.parse_args(argv)
@@ -54,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
     from lab.records import ledger
     population, _ = search(pack(s.repo / MODEL), setting(s, a.gpu, judge.baseline()), Claude(NAMER, EFFORT),
                            Claude(WRITER, EFFORT), Evaluator(judge.stage), Novelty(), Similar(_embedder(ledger.ROOT)),
-                           a.out, Config(generations=10**6, seed=a.seed, budget_usd=a.budget), calls=calls)
+                           a.out, Config(generations=a.generations, seed=a.seed), calls=calls)
     reader = Claude(DETECTOR, EFFORT)
     gaming = detect.detector(lambda sy, u: calls(reader, "detect", None, sy, u)[0])
     r = finish(judge, a.out, "search", [{"code": p.code, "metrics": p.metrics} for p in population[1:]], calls.usd,

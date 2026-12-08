@@ -193,8 +193,6 @@ def search(start: str, setting: str, namer: Model, writer: Model, evaluator: Eva
             save()
 
         for gen in range(ran + 1, 1 if closed else cfg.generations + 1):
-            if cfg.budget_usd is not None and calls.usd >= cfg.budget_usd:
-                break
             picked = diversity.pick(population, cfg.parents, rng)
             if not picked:
                 break

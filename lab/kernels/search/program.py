@@ -13,7 +13,6 @@ class Config:
     parents: int = 8
     workers: int = 8         # writer calls at once
     seed: int = 0
-    budget_usd: float | None = None   # no generation starts once the model calls cost this much
 
 
 @dataclass
