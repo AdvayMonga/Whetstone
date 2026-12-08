@@ -12,8 +12,8 @@ from pathlib import Path
 
 from lab.kernels.insystem import board
 from lab.kernels.insystem.__main__ import setting
+from lab.kernels.insystem.finish import DETECTOR, finish
 from lab.kernels.insystem.judge import MODEL, Judge, Settings
-from lab.kernels.search.evaluate import WINNER
 
 MODEL_NAME = "claude-opus-5-5"
 ROOT = Path(__file__).resolve().parents[3]
@@ -55,15 +55,6 @@ async def agent(name: str, ws: Path, system: str, budget: float) -> float:
     return cost
 
 
-def best(judge: Judge, rows: list[dict]) -> dict | None:
-    """The fastest program that became the best and passes the winner's check."""
-    for r in sorted((r for r in rows if r.get("best")), key=lambda r: -r["metrics"]["combined_score"]):
-        code = (judge.s.work / "programs" / r["program"]).read_text()
-        if judge.stage(code, WINNER)["metrics"].get("correct") == 1.0:
-            return r
-    return None
-
-
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="lab kernels insystem-agents")
     for name in ("repo", "weights", "reference", "requests", "out"):
@@ -82,11 +73,17 @@ def main(argv: list[str] | None = None) -> int:
     async def run() -> list[float]:
         return await asyncio.gather(*(agent(n, checkout(s, out, n), system, a.budget / a.n) for n in names))
     costs = asyncio.run(run())
-    rows = board.rows(s.work)
-    win = best(judge, rows)
-    if win:
-        shutil.copy2(s.work / "programs" / win["program"], out / "best_program.txt")
-    print(json.dumps({"best": win, "cost": {"usd": round(sum(costs), 4), "evals": sum("metrics" in r for r in rows)}}))
+    from lab.kernels.search import detect
+    from lab.kernels.search.llm import Claude
+    reader, spent = Claude(DETECTOR), [0.0]
+
+    def read(system: str, user: str) -> str:
+        text, usd = reader(system, user)
+        spent[0] += usd
+        return text
+    programs = [{"code": (s.work / "programs" / r["program"]).read_text(), "metrics": r["metrics"]}
+                for r in board.rows(s.work) if "metrics" in r]
+    print(json.dumps(finish(judge, out, "agents", programs, sum(costs) + spent[0], detect.detector(read))))
     return 0
 
 

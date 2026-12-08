@@ -1,4 +1,4 @@
-"""lab kernels insystem --repo DIR --weights DIR --reference FILE --requests FILE --out DIR [--generations N] [--seed N]
+"""lab kernels insystem --repo DIR --weights DIR --reference FILE --requests FILE --out DIR --budget USD [--seed N]
 
 The kernel search on insystem's model directory, each program judged inside the engine (judge.py)."""
 from __future__ import annotations
@@ -8,12 +8,15 @@ import json
 import sys
 from pathlib import Path
 
+from lab.kernels.insystem import board
+from lab.kernels.insystem.finish import DETECTOR, finish
 from lab.kernels.insystem.judge import MODEL, Judge, Settings
 from lab.kernels.insystem.program import pack
-from lab.kernels.search.__main__ import EFFORT, NAMER, WRITER
+from lab.kernels.search import detect
+from lab.kernels.search.__main__ import EFFORT, NAMER, WRITER, _embedder
 from lab.kernels.search.calls import Calls
 from lab.kernels.search.diversity import Novelty, Similar
-from lab.kernels.search.evaluate import WINNER, Evaluator
+from lab.kernels.search.evaluate import Evaluator
 from lab.kernels.search.llm import Claude
 from lab.kernels.search.loop import search
 from lab.kernels.search.program import Config
@@ -41,24 +44,23 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="lab kernels insystem")
     for name in ("repo", "weights", "reference", "requests", "out"):
         ap.add_argument(f"--{name}", required=True, type=Path)
-    ap.add_argument("--generations", type=int, default=Config().generations)
+    ap.add_argument("--budget", required=True, type=float)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--gpu", default="NVIDIA H200")
     a = ap.parse_args(argv)
     s = Settings(a.repo.resolve(), a.out.resolve() / "judge", a.weights.resolve(), a.reference.resolve(), a.requests.resolve())
+    board.save(s)
     judge, calls = Judge(s), Calls(a.out)
-    evaluator = Evaluator(judge.stage)
-    population, cost = search(pack(s.repo / MODEL), setting(s, a.gpu, judge.baseline()), Claude(NAMER, EFFORT),
-                              Claude(WRITER, EFFORT), evaluator, Novelty(), Similar(), a.out,
-                              Config(generations=a.generations, seed=a.seed), calls=calls)
-    best = population[0]
-    for p in sorted(population[1:], key=lambda p: -p.score):
-        if p.usable and p.metrics["ci95_low"] > 1 and not evaluator.fails(p.code, WINNER):
-            best = p
-            break
-    (a.out / "best_program.txt").write_text(best.code)
+    from lab.records import ledger
+    population, _ = search(pack(s.repo / MODEL), setting(s, a.gpu, judge.baseline()), Claude(NAMER, EFFORT),
+                           Claude(WRITER, EFFORT), Evaluator(judge.stage), Novelty(), Similar(_embedder(ledger.ROOT)),
+                           a.out, Config(generations=10**6, seed=a.seed, budget_usd=a.budget), calls=calls)
+    reader = Claude(DETECTOR, EFFORT)
+    gaming = detect.detector(lambda sy, u: calls(reader, "detect", None, sy, u)[0])
+    r = finish(judge, a.out, "search", [{"code": p.code, "metrics": p.metrics} for p in population[1:]], calls.usd,
+               gaming)
     calls.close()
-    print(json.dumps({"best": best.metrics, "cost": {**cost, "usd": round(calls.usd, 4)}, "nodes": len(population)}))
+    print(json.dumps(r))
     return 0
 
 

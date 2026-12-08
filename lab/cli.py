@@ -30,7 +30,7 @@ COMMANDS = {
     "compare": {"run": "evals.baselines.run", "report": "evals.baselines.report",
                 "profile": "evals.baselines.profile", "gap": "evals.baselines.gap"},
     "kernels": {"run": "lab.kernels.run", "status": "lab.kernels.run.status",
-                "search": "lab.kernels.search", "insystem": "lab.kernels.insystem", "insystem-agents": "lab.kernels.insystem.agents", "ab": "lab.kernels.search.ab",
+                "search": "lab.kernels.search", "insystem": "lab.kernels.insystem", "insystem-agents": "lab.kernels.insystem.agents", "insystem-compare": "lab.kernels.insystem.finish", "ab": "lab.kernels.search.ab",
                 "evolve": "lab.kernels.evolve", "library": "lab.kernels.library",
                 "archive": "lab.kernels.archive", "ptx": "lab.kernels.library.ptx",
                 "headroom": "lab.kernels.headroom",

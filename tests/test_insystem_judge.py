@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from lab.kernels.insystem import board  # noqa: E402
+from lab.kernels.insystem import board, finish  # noqa: E402
 from lab.kernels.insystem.judge import Judge, Settings  # noqa: E402
 from lab.kernels.insystem.program import pack, unpack  # noqa: E402
 from lab.kernels.search.evaluate import CHECK, PRECHECK, TIMED, Evaluator  # noqa: E402
@@ -92,7 +92,23 @@ def test_board_keeps_judged_programs_and_posts():
         assert "best" not in again and board.best(j.s.work)["program"] == row["program"]
 
 
+def test_finish_names_the_winner_and_tables_two_runs():
+    with tempfile.TemporaryDirectory() as d:
+        j = _judge(Path(d), [])
+        code = pack(j.s.repo / "models/gpt_oss")
+        ok = {"correct": 1.0, "combined_score": 1.1, "ci95_low": 1.05, "ci95_high": 1.15}
+        programs = [{"code": code, "metrics": ok}, {"code": code + "x", "metrics": {"correct": 0.0}}]
+        (Path(d) / "a").mkdir()
+        r = finish.finish(j, Path(d) / "a", "search", programs, 12.345)
+        assert r["winner"] == ok and r["judged"] == 2 and r["correct"] == 1 and r["faster_beyond_noise"] == 1
+        assert finish.finish(j, Path(d) / "a", "agents", programs, 1.0, lambda c, row: "flagged")["winner"] is None
+        head = finish.versus(j, code, code)
+        text = finish.table(r, {**r, "arm": "agents", "winner": None}, head)
+        assert "| Winner's speedup over the start | 1.1000 | none |" in text and "1.1000 (1.0500 to 1.1500)" in text
+
+
 if __name__ == "__main__":
+    test_finish_names_the_winner_and_tables_two_runs()
     test_board_keeps_judged_programs_and_posts()
     test_pack_round_trips()
     test_stages()
