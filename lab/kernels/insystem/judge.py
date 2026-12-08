@@ -26,6 +26,7 @@ FULL = [["--no-cuda-graphs", "--pipeline-depth", "1"], ["--pipeline-depth", "1"]
 SKIP, COUNT = 4000, 430                          # the launches ncu passes over, then profiles: one decode step
 PROFILED = ("--no-cuda-graphs", "--pipeline-depth", "1", "--concurrency", "1", "--limit", "1",
             "--max-output-tokens", "40")
+TIMEOUT_S = 1200                                 # the longest one build, check, bench or profile may run
 Run = Callable[[list, Path, dict], tuple[int, str]]
 
 
@@ -44,10 +45,18 @@ class Settings:
 
 
 def shell(argv: list, cwd: Path, env: dict) -> tuple[int, str]:
-    """The exit code, and stdout; with stderr after it when the command failed."""
+    """The exit code, and stdout; with stderr after it when the command failed. A command past TIMEOUT_S is killed."""
     import os
-    r = subprocess.run([str(a) for a in argv], cwd=cwd, env={**os.environ, **env}, capture_output=True, text=True)
-    return r.returncode, r.stdout + r.stderr if r.returncode else r.stdout
+    import signal
+    p = subprocess.Popen([str(a) for a in argv], cwd=cwd, env={**os.environ, **env}, stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE, text=True, start_new_session=True)
+    try:
+        out, err = p.communicate(timeout=TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)
+        p.communicate()
+        return 124, f"killed: it ran longer than {TIMEOUT_S} s"
+    return p.returncode, out + err if p.returncode else out
 
 
 class Judge:
