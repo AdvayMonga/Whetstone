@@ -104,7 +104,7 @@ def reference(model: str, out_dir: str | Path, items: list[dict], chat_kwargs: d
             for (it, _), row in zip(batch, y[:, width:].tolist()):
                 stop = next((i for i, t in enumerate(row) if t in eos), None)
                 kept = row if stop is None else row[:stop]
-                r = {"id": it["id"], "text": answer(tok, kept),
+                r = {"id": it["id"], "text": answer(tok, kept), "ids": kept,
                      "completion_tokens": len(kept) + (stop is not None),
                      "finish_reason": "length" if stop is None else "stop"}
                 f.write(json.dumps(r) + "\n"); f.flush(); outputs[r["id"]] = r

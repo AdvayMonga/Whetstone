@@ -85,14 +85,16 @@ def _positions(rows) -> list[Position]:
 
 
 def sequences(items: list[dict], outputs: dict[str, dict], encoder: Encoder, div_n: int) -> list[dict]:
-    """The divergence set: prompt + the reference's own answer as token ids, spread across tasks."""
+    """The divergence set: prompt + the reference's own answer as token ids (the ids it generated when it kept them,
+    reasoning included), spread across tasks."""
     pick = [it for k, it in enumerate(items) if k % max(1, len(items) // div_n) == 0][:div_n]
     seqs = []
     for it in pick:
-        text = outputs[it["id"]].get("text") or ""
-        if text:
+        out = outputs[it["id"]]
+        answer = out.get("ids") or encoder.encode(out.get("text") or "")
+        if answer:
             p = encoder.chat_ids(it["messages"])
-            seqs.append({"id": it["id"], "ids": p + encoder.encode(text), "start": len(p)})
+            seqs.append({"id": it["id"], "ids": p + answer, "start": len(p)})
     return seqs
 
 
