@@ -25,6 +25,14 @@ def lineage(records: list[dict], turn: int) -> list[dict]:
     return out[::-1]
 
 
+def by_run(records) -> dict[str, list[dict]]:
+    """Each run's records, by turn."""
+    out: dict[str, list[dict]] = {}
+    for r in records:
+        out.setdefault(r["run"], []).append(r)
+    return {k: sorted(v, key=lambda r: r["config"]["turn"]) for k, v in out.items()}
+
+
 def best(records: list[dict]) -> dict:
     """The run's best record: the last that became the new best (the baseline if none did)."""
     return [r for r in records if r["result"].get("best")][-1]
@@ -34,8 +42,10 @@ def _flags(space, config: dict) -> str:
     return " ".join([*space.args(config), *(f"{k}={v}" for k, v in space.env(config).items())]) or "(defaults)"
 
 
-def report(run: str, records: list[dict], task: Task, model: str, max_model_len: int | None) -> tuple[str, str]:
-    """The serve command and the report (markdown) of the run's best config."""
+def report(run: str, records: list[dict], task: Task, model: str, max_model_len: int | None,
+           grid: list[dict] | None = None) -> tuple[str, str]:
+    """The serve command and the report (markdown) of the run's best config; `grid`: an auto_tune grid run's records
+    on the same task, for comparison."""
     base, top, sp = records[0], best(records), task.space
     unit, band = base["result"]["unit"], base["result"]["band_pct"]
     cmd = sp.serve_command(top["result"]["settings"], model, max_model_len, (*task.fixed, *task.deploy))
@@ -44,6 +54,11 @@ def report(run: str, records: list[dict], task: Task, model: str, max_model_len:
              f"**{unit}**: {base['result']['value']:.4g} today, {top['result']['value']:.4g} with the config below "
              f"({top['result']['gain_pct']:+.1f}%; run-to-run noise ±{band:.1f}%).", "",
              f"Image: `{task.image or sp.image}`", "", "```bash", cmd, "```", ""]
+    if grid:
+        g = best(grid)["result"]
+        lines += [f"vLLM's auto_tune grid ({len(grid) - 1} configs, measured the same way): best {g['value']:.4g} "
+                  f"with `{_flags(sp, g['settings'])}`; the config above is "
+                  f"{task.objective.gain_pct(g['value'], top['result']['value']):+.1f}% against it.", ""]
     if top is base:
         lines += ["No config beat today's by more than the noise.", ""]
     else:
@@ -73,15 +88,17 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     from evals.targets import target
     sync.pull_ledger(ledger.ROOT, open_remote())
-    recs = list(ledger.records(kind="config"))
-    run = a.run or max((r["run"] for r in recs), default=None)
-    recs = sorted((r for r in recs if r["run"] == run), key=lambda r: r["config"]["turn"])
+    runs = by_run(ledger.records(kind="config"))
+    grids = {k for k, rs in runs.items() if any(r["config"].get("group") == "auto_tune" for r in rs)}
+    run = a.run or max(set(runs) - grids, default=None)
+    recs = runs.get(run, [])
     if not recs or recs[0]["config"]["turn"] != 0:
         print(f"lab configs export: no config search {run or ''} with a baseline in the ledger", file=sys.stderr)
         return 1
     task = Task.parse(engine.ENV_ROOT / recs[0]["config"]["task"], engine.ENV_ROOT)
     t = target.load(task.target)
-    cmd, text = report(run, recs, task, t.model, t.max_model_len)
+    same = [k for k in grids if runs[k][0]["config"].get("task") == recs[0]["config"]["task"]]
+    cmd, text = report(run, recs, task, t.model, t.max_model_len, runs[max(same)] if same else None)
     out = a.out or ledger.ROOT.parent / "runs" / "configs" / run
     out.mkdir(parents=True, exist_ok=True)
     (out / "serve.sh").write_text(cmd + "\n")

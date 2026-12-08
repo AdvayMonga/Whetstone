@@ -303,6 +303,9 @@ def test_the_autotune_grid_is_measured_against_the_baseline_without_the_proposer
     assert [r["result"]["settings"] for r in recs[1:]] == grid
     assert export.best(recs)["result"]["settings"]["max-num-batched-tokens"] == 4096        # +40%, the grid's best
     assert "--max-num-batched-tokens 512" in task.space.serve_command(grid[0], "m", None)
+    assert export.by_run(reversed(recs))["configs-1"] == recs
+    _, text = export.report("configs-1", recs[:1], task, "m", None, grid=recs)       # a search that found nothing
+    assert "auto_tune grid (8 configs, measured the same way): best 14" in text and "is -28.2% against it" in text
 
 
 def test_search_stops_when_proposals_keep_failing_and_when_converged(tmp_path, space):
