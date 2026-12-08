@@ -4,7 +4,7 @@
 
 [server]
 image = "ghcr.io/advaymonga/insystem:0.1.1-vllm"
-serve = "insystem serve --model {model} {max_model_len} {args}"
+serve = "insystem serve --model {model} {max_model_len} --adapt-every-s 0 {args}"
 launch = """docker run --rm --init --name lab-configs --gpus '"device={devices}"' --network host --ipc host {env} \
   -v $HOME/.cache/huggingface:/root/.cache/huggingface --entrypoint insystem {image} \
   serve --model {model} --addr 127.0.0.1:{port} {max_model_len} --adapt-every-s 0 {args}"""
@@ -16,7 +16,7 @@ api = "vllm"
 startup_timeout_s = 1800
 
 # Knob values leave out insystem's own defaults (0.9, 64, 16, 512, 512, depth 2): DEFAULT covers them.
-# --adapt-every-s 0 above: the engine's own re-planning would move a searched speculation depth under the search.
+# --adapt-every-s 0 in both: the engine's own re-planning would move a searched speculation depth under the search.
 [groups.speculation]
 branch = true
 hint = "decode share of step time x (accepted tokens per step - 1) / (1 + draft cost); n-gram drafts, greedy requests only"

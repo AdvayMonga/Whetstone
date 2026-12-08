@@ -61,7 +61,7 @@ def test_insystem_space_renders_ablations_as_its_no_flags():
     cmd = s.command(c, "openai/gpt-oss-20b", 8100, 32768)
     assert "serve --model openai/gpt-oss-20b --addr 127.0.0.1:8100" in cmd and "--adapt-every-s 0" in cmd
     assert s.serve_command(c, "openai/gpt-oss-20b", None) == \
-        "insystem serve --model openai/gpt-oss-20b --max-num-seqs 128 --no-prefix-caching"
+        "insystem serve --model openai/gpt-oss-20b --adapt-every-s 0 --max-num-seqs 128 --no-prefix-caching"
     assert s.serve_command(c, "m", None, ("--chat-template", "a  b")).endswith("--chat-template 'a  b'")
 
 
