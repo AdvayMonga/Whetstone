@@ -58,7 +58,9 @@ def test_insystem_space_renders_ablations_as_its_no_flags():
     c = s.normalize({"no-prefix-caching": True, "max-num-seqs": 128})
     assert s.args(c) == ["--max-num-seqs", "128", "--no-prefix-caching"]
     cmd = s.command(c, "openai/gpt-oss-20b", 8100, 32768)
-    assert "serve openai/gpt-oss-20b" in cmd and "--adapt-every-s 0" in cmd and "--port 8100" in cmd
+    assert "serve --model openai/gpt-oss-20b --addr 127.0.0.1:8100" in cmd and "--adapt-every-s 0" in cmd
+    assert s.serve_command(c, "openai/gpt-oss-20b", None) == \
+        "insystem serve --model openai/gpt-oss-20b --max-num-seqs 128 --no-prefix-caching"
 
 
 def test_onboarding_splits_a_serve_command_into_base_values_fixed_and_deploy_flags(tmp_path):
