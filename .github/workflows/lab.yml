@@ -60,11 +60,10 @@ jobs:
           cache-dependency-path: .github/workflows/lab.yml
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install pandas pyarrow huggingface_hub safetensors pytest
-      - name: Script tests
+      - name: Script tests                                                  # one script per CPU, each printed whole when done
         run: |
-          set -e
           for t in tests/test_*.py; do
             case "$t" in tests/test_lab_*) continue ;; esac
             grep -qE '^[[:space:]]*(from|import) lab\b' "$t" || continue    # referee.yml runs the rest
-            echo "== $t"; python "$t"
-          done
+            echo "$t"
+          done | xargs -P "$(nproc)" -I{} sh -c 'out=$(python {} 2>&1); s=$?; printf "== {} (exit %s)\n%s\n" $s "$out"; exit $s'
