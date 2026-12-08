@@ -11,7 +11,7 @@ base = {}                                    # the config served today; {} is vL
 
 # The customer's own eval, a second gate. Its last stdout line is a JSON object holding `score`.
 # [benchmark]
-# cmd = "python evals/customer/run.py --url {url} --model {model}"
+# cmd = "<their eval command> --url {url} --model {model}"
 # score = "accuracy"
 # max_drop = 1.0                             # points below the baseline's score
 # timeout_s = 3600
