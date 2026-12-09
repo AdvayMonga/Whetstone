@@ -18,8 +18,16 @@ from lab.targets import engine
 
 PREFIX = "runs/kernels"
 JOB = "lab.kernels.run.job"            # the module `launch.go` starts on the VM
+OWN = {"insystem": {"job": "lab.kernels.insystem.job", "setup": "lab/kernels/insystem/vm-setup.sh", "minutes": 48 * 60}}
 SKIP = ("tree", "samples", "holder")      # the engine tree, the captured samples, the held weights: rebuilt on the VM
 SNAPSHOT = re.compile(r"/(\d+)\.json$")
+
+
+def plan(task: str, regime: str) -> dict:
+    """`launch.go`'s arguments for a run of `task`: the job, and for a task in OWN its setup script and how long the
+    VM may live."""
+    own = dict(OWN.get(task, {}))
+    return {"job": [own.pop("job", JOB), "--task", task, "--regime", regime], **own}
 
 
 def folder(run: str) -> Path:

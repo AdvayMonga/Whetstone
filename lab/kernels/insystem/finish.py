@@ -32,35 +32,39 @@ def winner(judge: Judge, programs: list[dict], gaming: Callable | None = None) -
     return None
 
 
-def finish(judge: Judge, out: Path, arm: str, programs: list[dict], usd: float, gaming: Callable | None = None) -> dict:
-    """The run's result, written to `out`: its winner and what it cost."""
+def finish(judge: Judge, out: Path, arm: str, programs: list[dict], usd: float, gaming: Callable | None = None,
+           **more) -> dict:
+    """The run's result, written to `out`: its winner, what it cost and `more`."""
     win = winner(judge, programs, gaming)
     if win:
         (out / "best_program.txt").write_text(win["code"])
     timed = [p for p in programs if "combined_score" in p["metrics"]]
     r = {"arm": arm, "winner": win and win["metrics"], "usd": round(usd, 2), "judged": len(programs),
-         "correct": len(timed), "faster_beyond_noise": sum(p["metrics"]["ci95_low"] > 1 for p in timed)}
+         "correct": len(timed), "faster_beyond_noise": sum(p["metrics"]["ci95_low"] > 1 for p in timed), **more}
     (out / RESULT).write_text(json.dumps(r, indent=1))
     return r
 
 
 def versus(judge: Judge, base: str, code: str) -> dict:
     """The metrics of `code` timed against `base` in place of the start."""
-    repo = judge.s.work / "versus"
+    repo = judge.scratch / "versus"
     shutil.rmtree(repo, ignore_errors=True)
     shutil.copytree(judge.s.repo, repo, symlinks=True)
     unpack(base, repo / MODEL)
     rc, text = judge.run(["tools/build-kernels.sh", judge.s.arch, repo / "kernels" / "build" / judge.s.arch], repo, {})
     if rc:
         raise ValueError(text[-3000:])
-    return Judge(replace(judge.s, repo=repo, work=judge.s.work / "versus-work"), judge.run).stage(code, TIMED)["metrics"]
+    return Judge(replace(judge.s, repo=repo, work=judge.s.work / "versus-work", scratch=judge.scratch / "versus-work"), judge.run).stage(code, TIMED)["metrics"]
 
 
 def table(a: dict, b: dict, head: dict | None = None) -> str:
     """Two results as a Markdown table; `head`: b's winner timed against a's."""
     def w(r, k):
         return f"{r['winner'][k]:.4f}" if r["winner"] else "none"
+    loads = sorted({k for r in (a, b) for k in r["winner"] or {} if k.startswith("speedup_at_")},
+                   key=lambda k: int(k.rsplit("_", 1)[1]))
     rows = [("Winner's speedup over the start", lambda r: w(r, "combined_score")),
+            *((f"With {k.rsplit('_', 1)[1]} in flight", lambda r, k=k: w(r, k)) for k in loads),
             ("95% interval", lambda r: f"{w(r, 'ci95_low')} to {w(r, 'ci95_high')}" if r["winner"] else "none"),
             ("Model dollars", lambda r: f"{r['usd']:.2f}"),
             ("Programs judged", lambda r: str(r["judged"])),

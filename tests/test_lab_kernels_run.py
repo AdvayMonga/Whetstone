@@ -173,7 +173,7 @@ def _launch(monkeypatch, setup_code=0, reply="started kgen-1\n"):
     monkeypatch.setattr(labvm, "wait_ssh", lambda v_, r: None)
     monkeypatch.setattr(labvm, "left_s", lambda v_: 0.0 if not any(d == "arm" for d in did) else 43000.0)
     monkeypatch.setattr(labvm, "arm", lambda v_, r, m: did.append("arm"))
-    monkeypatch.setattr(labvm, "setup", lambda v_: did.append("setup") or setup_code)
+    monkeypatch.setattr(labvm, "setup", lambda v_, script: did.append("setup") or setup_code)
     monkeypatch.setattr(labvm, "stop", lambda v_, keep_disk=False: did.append("stop"))
 
     def ssh(argv, input, text, capture_output, timeout):
@@ -296,3 +296,11 @@ def test_a_vm_is_created_as_the_account_and_stops_itself_by_id(tmp_path, monkeyp
     assert create[create.index("--service-account-id") + 1] == "sa1"
     p.stop_id("ci-7")
     assert seen[-1] == ("compute", "instance", "stop", "ci-7")
+
+
+def test_a_task_with_its_own_job_is_planned_with_its_setup_and_lifetime():
+    from lab.kernels import run as runs
+    assert runs.plan("region:a:b", "saturated") == {"job": [runs.JOB, "--task", "region:a:b", "--regime", "saturated"]}
+    own = runs.plan("insystem", "single_stream")
+    assert own["job"] == ["lab.kernels.insystem.job", "--task", "insystem", "--regime", "single_stream"]
+    assert own["setup"].endswith("insystem/vm-setup.sh") and own["minutes"] > 12 * 60

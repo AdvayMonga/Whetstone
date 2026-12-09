@@ -2,6 +2,7 @@
 when the search ends; `lab kernels status` reads it and deletes the stopped VM. This host only starts it.
 
   lab kernels run --task TASK --regime R   a new run, its kernels captured and timed at regime R's load
+  lab kernels run --task insystem --regime R   both arms on insystem's model directory, serving regime R's corpus
   lab kernels run --run RUN            the stopped run RUN again, from its last saved generation
 """
 from __future__ import annotations
@@ -18,7 +19,7 @@ from lab.kernels.run import launch
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="lab kernels run", description=__doc__.split("\n")[0])
     g = ap.add_mutually_exclusive_group(required=True)
-    g.add_argument("--task", help="the region to search: region:FIRST:LAST")
+    g.add_argument("--task", help="the region to search: region:FIRST:LAST; or insystem")
     g.add_argument("--run", help="a stopped run to go on with")
     ap.add_argument("--regime", help="the regime whose load the kernels are captured and timed at (a new run)")
     a = ap.parse_args(argv)
@@ -45,7 +46,8 @@ def main(argv: list[str] | None = None) -> int:
         from lab.kernels.evolve.run import task_name
         from lab.kernels.tasks import pipeline
         try:
-            task_name(a.task)
+            if a.task not in runs.OWN:
+                task_name(a.task)
             pipeline.specs((a.regime,))
         except (argparse.ArgumentTypeError, ValueError) as e:
             print(f"lab kernels run: {e}", file=sys.stderr)
@@ -59,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
                   "it, or set LAB_VM to another name.", file=sys.stderr)
             return 2
         run, task, regime = f"kgen-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}", a.task, a.regime
-    launch.go(v, run, [runs.JOB, "--task", task, "--regime", regime])
+    launch.go(v, run, **runs.plan(task, regime))
     print(f"{run}: running on {v.name}; `lab kernels status --run {run}` reads it. The VM stops itself at the end; "
           "`lab kernels status` then deletes it.")
     return 0

@@ -1,0 +1,17 @@
+# The target: insystem, the Rust engine, serving gpt-oss-20b. Select with LAB_TARGET=evals/targets/insystem.toml.
+
+[model]
+name = "openai/gpt-oss-20b"
+max_model_len = 8192
+
+[engine]
+repo = "../insystem"                         # relative to this repo; LAB_ENGINE_REPO overrides
+python = ".venv/bin/python"                  # on the VM: this environment's interpreter (lab/kernels/insystem/vm-setup.sh)
+api = "vllm"
+launch = "target/release/insystem serve --model ~/models/gpt-oss-20b --device cuda --addr 127.0.0.1:{port}"
+write = ["models/gpt_oss/*"]
+test = "cargo test -q --release"
+lint = "cargo clippy -q --release"
+
+[corpus]
+dir = "evals/regimes"

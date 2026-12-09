@@ -31,7 +31,7 @@ def save(s: Settings) -> None:
 
 def load(work: Path) -> Settings:
     d = json.loads((work / SETTINGS).read_text())
-    return Settings(**{k: Path(v) if isinstance(v, str) and k != "arch" else tuple(v) if k == "ncu" else v
+    return Settings(**{k: Path(v) if isinstance(v, str) and k != "arch" else tuple(v) if isinstance(v, list) else v
                        for k, v in d.items()})
 
 

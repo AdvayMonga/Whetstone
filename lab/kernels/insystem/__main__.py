@@ -1,4 +1,5 @@
-"""lab kernels insystem --repo DIR --weights DIR --reference FILE --requests FILE --out DIR [--generations N] [--seed N]
+"""lab kernels insystem --repo DIR --weights DIR --reference FILE --requests FILE --out DIR [--scratch DIR]
+                        [--generations N] [--seed N]
 
 The kernel search on insystem's model directory, each program judged inside the engine (judge.py)."""
 from __future__ import annotations
@@ -32,12 +33,14 @@ def setting(s: Settings, gpu: str, times: dict, counters: dict) -> str:
     return "\n".join([
         GOAL, "# The setting (facts)",
         f"GPU: {gpu}; kernels are compiled by nvcc for {s.arch} with -O3 -std=c++17.",
-        f"The engine serves {s.limit} requests of the corpus, {s.concurrency} in flight. Each decode step is replayed "
-        "four times as CUDA graphs: start, program, program, start. The score is the start's total decode time over "
-        "the program's; `ci95_low` and `ci95_high` are its 95% interval over steps.",
+        f"The engine serves the corpus once under each load: {' and '.join(map(str, s.loads))} requests in flight, as "
+        "many requests served. Each decode step is replayed four times as CUDA graphs: start, program, program, "
+        "start. A load's speedup is the start's total decode time over the program's (`speedup_at_N`), with a 95% "
+        "interval over steps. The score is the geometric mean of the loads' speedups; `ci95_low` is the lowest low "
+        "end of their intervals and `ci95_high` the highest high end.",
         "Before it is timed a program's outputs are checked against the reference model's log-probabilities; a "
         "program picked to build on is checked in six engine modes.",
-        f"The start's time per op of a step: {json.dumps(times)}",
+        f"The start's time per op of a step, by load: {json.dumps(times)}",
         "The start's kernels over one decode step of one request, by total time, each with its launches and the ncu "
         f"counters of its longest launch: {counters.get('ncu') or counters.get('ncu_error')}"])
 
@@ -52,11 +55,13 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="lab kernels insystem")
     for name in ("repo", "weights", "reference", "requests", "out"):
         ap.add_argument(f"--{name}", required=True, type=Path)
+    ap.add_argument("--scratch", type=Path, help="build slots and built programs (default: in --out)")
     ap.add_argument("--generations", type=int, default=Config().generations)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--gpu", default="NVIDIA H200")
     a = ap.parse_args(argv)
-    s = Settings(a.repo.resolve(), a.out.resolve() / "judge", a.weights.resolve(), a.reference.resolve(), a.requests.resolve())
+    s = Settings(a.repo.resolve(), a.out.resolve() / "judge", a.weights.resolve(), a.reference.resolve(),
+                 a.requests.resolve(), scratch=a.scratch and a.scratch.resolve())
     board.save(s)
     judge, calls = Judge(s), Calls(a.out)
     from lab.records import ledger

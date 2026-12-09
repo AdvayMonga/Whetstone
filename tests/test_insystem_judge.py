@@ -34,7 +34,9 @@ def _judge(root: Path, calls: list, fail: str = "") -> Judge:
         if argv[1:2] == ["check"]:
             return (1, "logprob diff") if fail == "check" else (0, '{"pass":true}')
         if argv[1:2] == ["bench"]:
-            return 0, json.dumps({"ab": {"speedup": 1.1, "ci95": [1.05, 1.15], "steps": 90, "buckets": {}}})
+            n = int(argv[argv.index("--concurrency") + 1])
+            return 0, json.dumps({"ab": {"speedup": 1.1 * n / 4, "ci95": [1.05 * n / 4, 1.15 * n / 4], "steps": 90,
+                                         "buckets": {}}})
         return 0, ""
     repo = _repo(root)
     return Judge(Settings(repo, root / "work", root / "w", root / "ref.json", root / "req.jsonl"), run)
@@ -62,7 +64,9 @@ def test_stages():
         code = pack(j.s.repo / "models/gpt_oss")
         assert j.stage(code, PRECHECK)["metrics"] == {"correct": 1.0}
         r = j.stage(code, TIMED)
-        assert r["metrics"]["combined_score"] == 1.1 and r["metrics"]["ci95_low"] == 1.05
+        m = r["metrics"]
+        assert abs(m["combined_score"] - 2.2) < 1e-9 and m["ci95_low"] == 1.05 and m["ci95_high"] == 4.6
+        assert m["speedup_at_4"] == 1.1 and m["speedup_at_16"] == 4.4 and m["steps"] == 180
         assert sum(c[0] == "cargo" for c in calls) == 1
         assert sum(c[1:2] == ["check"] for c in calls) == 1
         assert j.stage(code, CHECK)["metrics"] == {"correct": 1.0}
@@ -90,7 +94,7 @@ def test_board_keeps_judged_programs_and_posts():
         row = board.judged(j, code, "a1", "the start")
         board.add(j.s.work, {"agent": "a2", "text": "hello"})
         got = board.rows(j.s.work)
-        assert got[0]["metrics"]["combined_score"] == 1.1 and got[1]["text"] == "hello"
+        assert abs(got[0]["metrics"]["combined_score"] - 2.2) < 1e-9 and got[1]["text"] == "hello"
         assert (j.s.work / "programs" / row["program"]).read_text() == code
         assert row["best"] and board.best(j.s.work)["program"] == row["program"]
         again = board.judged(j, code + "//=== kernels/new.cu\nvoid n() {}\n", "a2", "no faster")
@@ -109,10 +113,40 @@ def test_finish_names_the_winner_and_tables_two_runs():
         assert finish.finish(j, Path(d) / "a", "agents", programs, 1.0, lambda c, row: "flagged")["winner"] is None
         head = finish.versus(j, code, code)
         text = finish.table(r, {**r, "arm": "agents", "winner": None}, head)
-        assert "| Winner's speedup over the start | 1.1000 | none |" in text and "1.1000 (1.0500 to 1.1500)" in text
+        assert "| Winner's speedup over the start | 1.1000 | none |" in text and "2.2000 (1.0500 to 4.6000)" in text
+
+
+def test_an_agent_goes_on_with_its_session_and_ends_once():
+    import asyncio
+    from types import SimpleNamespace as Msg
+
+    from lab.kernels.insystem import agents
+    with tempfile.TemporaryDirectory() as d:
+        j, logs, asked = _judge(Path(d), []), Path(d) / "logs", []
+        logs.mkdir()
+
+        def ask(end):
+            async def messages(prompt, options):
+                asked.append((prompt.split(".")[0], options["resume"]))
+                yield Msg(data={"session_id": "s1"})
+                if end:
+                    yield Msg(session_id="s1", total_cost_usd=3.5)
+                else:
+                    raise RuntimeError("the machine stopped")
+            return messages
+        try:
+            asyncio.run(agents.agent("a1", j.s, logs, "facts", 5.0, ask(False)))
+        except RuntimeError:
+            pass
+        assert json.loads((logs / "a1.json").read_text()) == {"uncounted": 0, "session": "s1"}
+        got = asyncio.run(agents.agent("a1", j.s, logs, "facts", 5.0, ask(True)))
+        assert got == {"uncounted": 1, "session": "s1", "usd": 3.5} and asked[1] == ("This machine stopped and started again", "s1")
+        assert asyncio.run(agents.agent("a1", j.s, logs, "facts", 5.0, ask(True))) == got and len(asked) == 2
+        assert (j.s.work / "agents/a1/judge").exists()
 
 
 if __name__ == "__main__":
+    test_an_agent_goes_on_with_its_session_and_ends_once()
     test_finish_names_the_winner_and_tables_two_runs()
     test_board_keeps_judged_programs_and_posts()
     test_pack_round_trips()

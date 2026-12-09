@@ -1,10 +1,11 @@
 """The judge: a program built into the engine beside the base, checked against the reference and timed by a b b a
-replays of decode steps under load. One GPU job at a time."""
+replays of decode steps under each load. One GPU job at a time."""
 from __future__ import annotations
 
 import fcntl
 import hashlib
 import json
+import math
 import shutil
 import subprocess
 import time
@@ -33,15 +34,15 @@ Run = Callable[[list, Path, dict], tuple[int, str]]
 @dataclass(frozen=True)
 class Settings:
     repo: Path                  # the engine checkout the base is, built
-    work: Path                  # build slots, built programs, the GPU lock
+    work: Path                  # the board, the judged programs, the GPU lock
     weights: Path               # the model's weights
     reference: Path             # the check's reference answers
     requests: Path              # the corpus the bench serves
     arch: str = "sm_90a"
-    concurrency: int = 4
-    limit: int = 4
+    loads: tuple = (4, 16)      # requests in flight, each timed with as many requests served
     slots: int = 4
     ncu: tuple = ("ncu",)
+    scratch: Path | None = None    # build slots, built programs, checkouts; `work` when None
 
 
 def shell(argv: list, cwd: Path, env: dict) -> tuple[int, str]:
@@ -63,11 +64,12 @@ class Judge:
     def __init__(self, s: Settings, run: Run = shell):
         self.s, self.run = s, run
         self.base = s.repo / "kernels" / "build" / s.arch
+        self.scratch = s.scratch or s.work
 
     @contextmanager
     def slot(self):
         """A build slot no other thread or process holds."""
-        root = self.s.work / "slots"
+        root = self.scratch / "slots"
         root.mkdir(parents=True, exist_ok=True)
         while True:
             for i in range(self.s.slots):
@@ -86,7 +88,7 @@ class Judge:
 
     def build(self, code: str) -> Path:
         """The directory holding the program's binary and kernel package; built once per program."""
-        out = self.s.work / "built" / ("b-" + hashlib.sha256(code.encode()).hexdigest()[:16])
+        out = self.scratch / "built" / ("b-" + hashlib.sha256(code.encode()).hexdigest()[:16])
         if (out / "ok").exists():
             return out
         with self.slot() as slot:
@@ -125,11 +127,11 @@ class Judge:
                 return f"check {' '.join(mode) or 'defaults'}: {text[-1500:]}"
         return None
 
-    def bench(self, binary: Path, kernels: Path, *more) -> dict:
-        """The bench's result on the corpus."""
+    def bench(self, binary: Path, kernels: Path, load: int, *more) -> dict:
+        """The bench's result on the corpus with `load` requests in flight."""
         rc, text = self.run([binary, "bench", "--model", self.s.weights, "--device", "cuda", "--kernels", kernels,
-                             "--requests", self.s.requests, "--concurrency", self.s.concurrency,
-                             "--limit", self.s.limit, "--max-model-len", "8192",
+                             "--requests", self.s.requests, "--concurrency", load,
+                             "--limit", load, "--max-model-len", "8192",
                              "--max-output-tokens", "200", *more], self.s.repo, {})
         if rc:
             raise ValueError(text[-3000:])
@@ -154,12 +156,13 @@ class Judge:
         return {"ncu": json.dumps({"kernels": sorted(by.values(), key=lambda k: -k["total_ns"])[:8]})}
 
     def baseline(self) -> dict:
-        """The base's time per op of a decode step, by phase."""
+        """The base's time per op of a decode step, by phase, under each load."""
         with self.gpu():
-            return self.bench(self.s.repo / BIN, self.base)["times"]
+            return {n: self.bench(self.s.repo / BIN, self.base, n)["times"] for n in self.s.loads}
 
     def stage(self, code: str, stage: int) -> dict:
-        """{metrics, artifacts} of one of the search's stages."""
+        """{metrics, artifacts} of one of the search's stages. A timed program's score is the geometric mean of
+        its speedups under the loads; its interval runs from the lowest low end to the highest high end."""
         try:
             built = self.build(code)
         except ValueError as e:
@@ -175,10 +178,16 @@ class Judge:
             if stage != TIMED:
                 return {"metrics": {"correct": 1.0}, "artifacts": {}}
             try:
-                r = self.bench(built / "insystem", built / "kernels", "--ab", "--base-kernels", self.base)
+                rs = {n: self.bench(built / "insystem", built / "kernels", n, "--ab", "--base-kernels", self.base)
+                      for n in self.s.loads}
             except ValueError as e:
                 return {"metrics": {"correct": 0.0}, "artifacts": {"error": str(e)}}
-        ab = r["ab"]
-        return {"metrics": {"correct": 1.0, "combined_score": ab["speedup"], "ci95_low": ab["ci95"][0],
-                            "ci95_high": ab["ci95"][1], "steps": ab["steps"]},
-                "artifacts": {"decode_ms_by_batch": json.dumps(ab["buckets"]), "plans": json.dumps(r.get("kernels"))}}
+        abs_ = {n: r["ab"] for n, r in rs.items()}
+        return {"metrics": {"correct": 1.0,
+                            "combined_score": math.prod(ab["speedup"] for ab in abs_.values()) ** (1 / len(abs_)),
+                            "ci95_low": min(ab["ci95"][0] for ab in abs_.values()),
+                            "ci95_high": max(ab["ci95"][1] for ab in abs_.values()),
+                            "steps": sum(ab["steps"] for ab in abs_.values()),
+                            **{f"speedup_at_{n}": ab["speedup"] for n, ab in abs_.items()}},
+                "artifacts": {"decode_ms_by_batch": json.dumps({n: ab["buckets"] for n, ab in abs_.items()}),
+                              "plans": json.dumps(rs[self.s.loads[0]].get("kernels"))}}
