@@ -55,7 +55,8 @@ def report(run: str, records: list[dict], task: Task, model: str, max_model_len:
              f"({top['result']['gain_pct']:+.1f}%; run-to-run noise ±{band:.1f}%).", "",
              f"Image: `{task.image or sp.image}`", "", "```bash", cmd, "```", ""]
     if grid:
-        g = best(grid)["result"]
+        ok = [r["result"] for r in grid[1:] if r["result"].get("value") is not None]     # auto_tune keeps its best, noise or not
+        g = min(ok, key=lambda x: x["value"]) if task.objective.better == "lower" else max(ok, key=lambda x: x["value"])
         lines += [f"vLLM's auto_tune grid ({len(grid) - 1} configs, measured the same way): best {g['value']:.4g} "
                   f"with `{_flags(sp, g['settings'])}`; the config above is "
                   f"{task.objective.gain_pct(g['value'], top['result']['value']):+.1f}% against it.", ""]
