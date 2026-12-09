@@ -89,7 +89,8 @@ class _Stream:
         chunk = json.loads(line[6:])
         self.usage = chunk.get("usage") or self.usage
         for ch in chunk.get("choices") or []:
-            text = (ch.get("delta") or {}).get("content") or ch.get("text")
+            d = ch.get("delta") or {}           # reasoning models stream their thinking in a field of its own
+            text = d.get("content") or d.get("reasoning_content") or d.get("reasoning") or ch.get("text")
             if text:
                 if self.first is None:
                     self.first = clock()
