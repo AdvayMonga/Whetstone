@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A fresh GPU VM made ready for `lab.kernels.insystem.job`. Idempotent.
-# Arg: the engine tree on the VM (insystem). Its .venv is this environment's interpreter; ~/venvs/ref runs the
-# reference model; the weights are ~/models/gpt-oss-20b, the reference answers beside them.
+# Arg: the engine tree on the VM (insystem). Its .venv links to ~/venvs/lab, this environment's interpreter;
+# ~/venvs/ref runs the reference model; the weights are ~/models/gpt-oss-20b, the reference answers beside them.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 env_dir=$(cd "$here/../../.." && pwd)
@@ -23,7 +23,8 @@ nvcc --version | tail -1
 ncu --version | head -1
 
 echo "== interpreters"
-[ -x .venv/bin/python ] || uv venv -q -p 3.12 .venv
+[ -x "$HOME/venvs/lab/bin/python" ] || uv venv -q -p 3.12 "$HOME/venvs/lab"
+[ -e .venv ] || ln -s "$HOME/venvs/lab" .venv
 uv pip install -q --python .venv/bin/python -e "$env_dir[agents,kernel-search,store]"
 [ -x "$HOME/venvs/ref/bin/python" ] || uv venv -q -p 3.12 "$HOME/venvs/ref"
 uv pip install -q --python "$HOME/venvs/ref/bin/python" torch transformers accelerate huggingface_hub kernels
