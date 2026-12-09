@@ -42,6 +42,7 @@ class Job:
         with self.lock:
             self.state.update(changes, updated=time.time())
             runs.save(self.remote, self.a.run, self.out, self.state)
+            sync.pull_ledger(ledger.ROOT, self.remote)       # another run's lines, pushed since this one's last save
             sync.push_ledger(ledger.ROOT, self.remote)
 
     def watch(self) -> None:
