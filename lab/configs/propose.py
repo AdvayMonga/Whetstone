@@ -65,11 +65,12 @@ def described(space: Space) -> dict:
 
 
 def history(tree: Tree) -> dict:
-    return {"branches": [{"branch": dict(b.key), "ceiling_pct": b.ceiling_pct, "reason": b.reason,
+    """The numbers only: the API refused requests carrying the earlier replies' reasons and hypotheses."""
+    return {"branches": [{"branch": dict(b.key), "ceiling_pct": b.ceiling_pct,
                           "best_turn": getattr(tree.best(b.key), "turn", None)}
                          for b in tree.branches.values()],
-            "trials": [{k: v for k, v in asdict(n).items() if k != "branch"} | {"branch": dict(n.branch)}
-                       for n in tree.nodes]}
+            "trials": [{k: v for k, v in asdict(n).items() if k not in ("branch", "hypothesis")}
+                       | {"branch": dict(n.branch)} for n in tree.nodes]}
 
 
 class Proposer:
