@@ -1,7 +1,7 @@
 """The config search on this VM: started detached by `lab configs run` with the secrets as JSON on stdin; it stops
 the VM at its end.
 
-  python -m lab.configs.job --run RUN --task TASK.toml [--n N|loop] [--budget USD] --vm NAME --instance ID
+  python -m lab.configs.job --run RUN --task TASK.toml [--n N|loop] [--budget USD] [--grid autotune] --vm NAME --instance ID
                             --deadline EPOCH  < env.json
 """
 from __future__ import annotations
@@ -26,6 +26,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--task", required=True, help="config task TOML, relative to this repo")
     ap.add_argument("--n")
     ap.add_argument("--budget", type=float)
+    ap.add_argument("--grid", choices=("autotune",))
     ap.add_argument("--vm", required=True)
     ap.add_argument("--instance", required=True, help="this VM's instance id, which it stops at the end")
     ap.add_argument("--deadline", type=float, required=True, help="epoch seconds by which the VM is stopped")
@@ -64,6 +65,7 @@ def main(argv: list[str] | None = None) -> int:
         for key in remote.keys(inputs_prefix(a.run)):            # the task, target and traffic, by the store
             remote.get(key, engine.ENV_ROOT / key.removeprefix(inputs_prefix(a.run)))
         t, task = target.load(), Task.parse(engine.ENV_ROOT / a.task, engine.ENV_ROOT)
+        task, grid = search.autotune(task) if a.grid else (task, None)
         ref = f"references/{t.reference_dir.name}/"     # built once per model, then kept in the store
         if not target.reference_complete(t.reference_dir):
             for key in sorted(remote.keys(ref), key=lambda k: k.endswith("meta.json")):     # meta.json last: complete
@@ -88,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
                       [], stop)
         return 0
     try:
-        search.run(*args)
+        search.run(*args, grid=grid)
     except BaseException:                        # noqa: BLE001  the search finished the run and stopped the VM
         traceback.print_exc()
     return 0

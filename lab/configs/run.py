@@ -1,8 +1,9 @@
 """One config search on its own GPU VM, which stops itself at the end; `lab status` reads it and deletes the VM.
 
-  lab configs run --task TASK.toml [--n N|loop] [--budget USD]
+  lab configs run --task TASK.toml [--n N|loop] [--budget USD] [--grid autotune]
 
 No `--n` is one turn after the baseline; `--n loop` runs until `--budget` is spent; `--budget` stops any run early.
+`--grid autotune` measures vLLM auto_tune's grid on the task instead of searching: the bar a search has to beat.
 The task, its target and its traffic reach the VM by the store, so a customer's (under local/, never in git) can run.
 """
 from __future__ import annotations
@@ -40,6 +41,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--task", required=True, help="config task TOML inside this repo (lab/configs/tasks/)")
     ap.add_argument("--n", help="turns: a number, or `loop` (until the budget is spent)")
     ap.add_argument("--budget", type=float, help="dollars; the run stops before the turn after they are spent")
+    ap.add_argument("--grid", choices=("autotune",), help="measure vLLM auto_tune's grid instead of searching")
     a = ap.parse_args(argv)
     from lab.configs.task import Task
     from lab.infra.cloud import vm
@@ -76,7 +78,8 @@ def main(argv: list[str] | None = None) -> int:
     for rel in files:
         remote.put(inputs_prefix(run) + rel.as_posix(), engine.ENV_ROOT / rel)
     launch.go(v, run, [JOB, "--task", task, *(["--n", a.n] if a.n else []),
-                       *(["--budget", f"{a.budget:g}"] if a.budget is not None else [])])
+                       *(["--budget", f"{a.budget:g}"] if a.budget is not None else []),
+                       *(["--grid", a.grid] if a.grid else [])])
     print(f"{run}: running on {v.name}; `lab status` reads it, `lab configs graph` draws it. The VM stops itself at "
           "the end; `lab status` then deletes it.")
     print(status.billing(v))

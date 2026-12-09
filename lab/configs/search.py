@@ -5,7 +5,7 @@ from __future__ import annotations
 import itertools
 import statistics
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Callable
 
@@ -24,6 +24,8 @@ from lab.targets import engine
 
 NOISE_RUNS = 3
 MAX_FAILED_TURNS = 3        # the run stops after this many failed turns in a row
+# vLLM's benchmarks/auto_tune default grid, the tuning a vLLM customer can run for free
+AUTOTUNE = {"max-num-seqs": (128, 256), "max-num-batched-tokens": (512, 1024, 2048, 4096)}
 
 
 @dataclass(frozen=True)
@@ -115,8 +117,16 @@ def report(run: str, records: list[dict]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def run(p: Plan, task: Task, parts: Parts, remote: Remote, work: Path, root: Path = ledger.ROOT) -> list[dict]:
-    """The run's records: the baseline, then one a turn."""
+def autotune(task: Task) -> tuple[Task, list[Config]]:
+    """The task with auto_tune's values allowed, and its grid laid over the task's base config."""
+    values = {k: tuple(sorted({*task.space.knobs[k].values, *v})) for k, v in AUTOTUNE.items()}
+    grid = [{**task.base, **dict(zip(AUTOTUNE, c))} for c in itertools.product(*AUTOTUNE.values())]
+    return replace(task, space=task.space.with_values(values)), grid
+
+
+def run(p: Plan, task: Task, parts: Parts, remote: Remote, work: Path, root: Path = ledger.ROOT,
+        grid: list[Config] | None = None) -> list[dict]:
+    """The run's records: the baseline, then one a turn; with `grid`, one a grid config instead of the search."""
     budget = Budget(float("inf") if p.budget_usd is None else p.budget_usd)
     space, obj, tree, records = task.space, task.objective, Tree(), []
     state = {"state": "running", "stage": "calibrate", "turn": 0, "wins": 0, "best_pct": 0.0, "vm": p.vm}
@@ -143,31 +153,40 @@ def run(p: Plan, task: Task, parts: Parts, remote: Remote, work: Path, root: Pat
                        "unit": obj.unit, "objective": asdict(obj), "band_pct": cal.band_pct,
                        "runs": cal.runs, "base_score": cal.base_score, "engine": cal.engine},
             "cost": {"usd": spent(), "seconds": cal.hours * 3600 * NOISE_RUNS}}, root))
-        opened = parts.proposer.open(task.base, cal.engine)
-        tree.branches[main] = Branch(main, task.base, *opened.main)
-        for seed, ceiling, why in opened.branches:
-            tree.branches.setdefault(space.branch(seed), Branch(space.branch(seed), seed, ceiling, why))
+        if grid is None:
+            opened = parts.proposer.open(task.base, cal.engine)
+            tree.branches[main] = Branch(main, task.base, *opened.main)
+            for seed, ceiling, why in opened.branches:
+                tree.branches.setdefault(space.branch(seed), Branch(space.branch(seed), seed, ceiling, why))
         spent()                             # the branches' model dollars, so a turn's cost is its own
         best_turn, best_pct, failed = 0, 0.0, 0
-        for n in itertools.count(1) if p.turns is None else range(1, p.turns + 1):
+        turns = (range(1, len(grid) + 1) if grid is not None else itertools.count(1) if p.turns is None
+                 else range(1, p.turns + 1))
+        for n in turns:
             if budget.remaining_usd <= 0:
                 state["stopped"] = "budget spent"
                 break
             if failed >= MAX_FAILED_TURNS:
                 state["stopped"] = f"{failed} turns in a row failed"
                 break
-            picked = S.pick(tree, left(p, n, budget), cal.band_pct, task.cost_weight, cal.hours)
-            if picked is None:
-                state["stopped"] = "every branch is within its noise band of its ceiling"
-                break
-            key, sc = picked
+            if grid is None:
+                picked = S.pick(tree, left(p, n, budget), cal.band_pct, task.cost_weight, cal.hours)
+                if picked is None:
+                    state["stopped"] = "every branch is within its noise band of its ceiling"
+                    break
+                key, sc = picked
+                res = {"score": asdict(sc), "ceiling_pct": tree.branches[key].ceiling_pct}
+            else:
+                key, res = space.branch(grid[n - 1]), {}
             state.update(stage="turn", turn=n, spent_usd=budget.spent_usd)
             R.record(remote, p.run, state, root)
-            before, t0, branch = budget.spent_usd, time.monotonic(), tree.branches[key]
-            res, node = {"score": asdict(sc), "ceiling_pct": branch.ceiling_pct}, None
+            before, t0, node = budget.spent_usd, time.monotonic(), None
             try:
                 best = tree.best(key)
-                if best is None:            # the branch's first trial: its seed
+                if grid is not None:        # a grid config, against the baseline
+                    settings, parent, group, hyp, expect = grid[n - 1], 0, "auto_tune", "", None
+                elif best is None:          # the branch's first trial: its seed
+                    branch = tree.branches[key]
                     settings, parent, group, hyp, expect = branch.seed, 0, None, branch.reason, None
                 else:
                     pr = parts.proposer.next(tree, key, best.settings,
