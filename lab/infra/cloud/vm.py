@@ -209,13 +209,20 @@ def _rsync(vm: VM, *args: str) -> None:
 
 
 def push(vm: VM, record: Record) -> None:
-    """Rsync both working trees, minus .git and everything .gitignore excludes, plus the held-out traces."""
+    """Rsync both working trees, minus .git and everything .gitignore excludes, plus the held-out traces and the
+    target's correctness reference when it is complete here (so the VM need not rebuild it)."""
     for local, remote, keep in ((engine.repo(), vm.remote_dir, []),
                                 (engine.ENV_ROOT, vm.env_dir, ["--include=evals/regimes/*/heldout.jsonl"])):
         # .venv and local/runs are excluded by name, so --delete leaves them on the VM
         _rsync(vm, "--delete", "--exclude=.git", "--exclude=.venv", "--exclude=__pycache__", "--exclude=/local/runs",
                *keep, "--filter=:- .gitignore",
                f"{local}/", f"{ssh_target(vm, record)}:{remote}/")
+    from evals.targets import target
+    ref = target.load().reference_dir
+    if target.reference_complete(ref) and ref.resolve().is_relative_to(engine.ENV_ROOT):
+        rel = ref.resolve().relative_to(engine.ENV_ROOT).as_posix()
+        ssh(vm, record, f"mkdir -p {vm.env_dir}/{rel}")
+        _rsync(vm, f"{ref}/", f"{ssh_target(vm, record)}:{vm.env_dir}/{rel}/")
 
 
 def fetch(vm: VM, record: Record, remote: str, local: Path, base: str | None = None, *extra: str) -> None:
