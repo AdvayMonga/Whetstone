@@ -36,8 +36,8 @@ def main(argv: list[str] | None = None) -> int:
     from lab.configs import search
     from lab.configs.bench import Bench
     from lab.configs.propose import Proposer
-    from lab.configs.run import traffic_key
-    from lab.configs.task import TRAFFIC_FILES, Task
+    from lab.configs.run import inputs_prefix
+    from lab.configs.task import Task
     from lab.infra.cloud import providers
     from lab.kernels.run.job import detach
     from lab.loop.loop import plan
@@ -61,15 +61,20 @@ def main(argv: list[str] | None = None) -> int:
     timer.start()
     try:
         sync.pull_ledger(ledger.ROOT, remote)
+        for key in remote.keys(inputs_prefix(a.run)):            # the task, target and traffic, by the store
+            remote.get(key, engine.ENV_ROOT / key.removeprefix(inputs_prefix(a.run)))
         t, task = target.load(), Task.parse(engine.ENV_ROOT / a.task, engine.ENV_ROOT)
-        if task.traffic is not None:                 # the customer's workload travels by the store, never by git
-            for f in TRAFFIC_FILES:
-                remote.get(traffic_key(a.run, f), task.traffic / f)
+        ref = f"references/{t.reference_dir.name}/"     # built once per model, then kept in the store
+        if not target.reference_complete(t.reference_dir):
+            for key in sorted(remote.keys(ref), key=lambda k: k.endswith("meta.json")):     # meta.json last: complete
+                remote.get(key, t.reference_dir / key.removeprefix(ref))
         if not target.reference_complete(t.reference_dir):
             from lab.gate.correctness import hf
             from lab.infra.runner import worker
             env = {"LAB_TARGET": os.environ["LAB_TARGET"], "LAB_ENGINE_REPO": str(engine.repo())}
             hf.build(t.reference_dir, t.tasks, worker.Remote([], str(engine.ENV_ROOT), engine.python(), env, sudo=True))
+            for p in sorted(t.reference_dir.iterdir(), key=lambda p: p.name == "meta.json"):
+                remote.put(ref + p.name, p)
         from lab.kernels.search.llm import Claude
         o = task.objective
         proposer = Proposer(Claude(), task.space, {

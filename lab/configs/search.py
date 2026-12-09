@@ -20,6 +20,7 @@ from lab.loop import record as R
 from lab.loop.loop import Plan
 from lab.records import ledger
 from lab.records.remote import Remote
+from lab.targets import engine
 
 NOISE_RUNS = 3
 MAX_FAILED_TURNS = 3        # the run stops after this many failed turns in a row
@@ -64,6 +65,12 @@ def calibrate(task: Task, bench, work: Path) -> Calibration:
     return Calibration(statistics.mean(v for v in values if v is not None), band, tuple(values),
                        (gate.get("benchmark") or {}).get("score"), first.engine,
                        search_hints(headline([first.result])), (time.monotonic() - t0) / 3600 / NOISE_RUNS)
+
+
+def _repo_path(p: Path) -> str:
+    """`p` relative to this repo when inside it."""
+    p = p.resolve()
+    return p.relative_to(engine.ENV_ROOT).as_posix() if p.is_relative_to(engine.ENV_ROOT) else str(p)
 
 
 def left(p: Plan, n: int, budget: Budget) -> float:
@@ -130,7 +137,8 @@ def run(p: Plan, task: Task, parts: Parts, remote: Remote, work: Path, root: Pat
         main = space.branch(task.base)
         tree.add(Node(0, None, main, task.base, None, True, cal.value, 0.0, cal.hours))
         records.append(ledger.append({
-            "kind": "config", "run": p.run, "config": {"turn": 0, "branch": list(main), "parent": None, "group": None},
+            "kind": "config", "run": p.run, "config": {"turn": 0, "branch": list(main), "parent": None, "group": None,
+                                                       "task": _repo_path(task.path)},
             "result": {"settings": task.base, "passed": True, "value": cal.value, "gain_pct": 0.0, "best": True,
                        "unit": obj.unit, "objective": asdict(obj), "band_pct": cal.band_pct,
                        "runs": cal.runs, "base_score": cal.base_score, "engine": cal.engine},

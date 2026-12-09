@@ -3,23 +3,36 @@
   lab configs run --task TASK.toml [--n N|loop] [--budget USD]
 
 No `--n` is one turn after the baseline; `--n loop` runs until `--budget` is spent; `--budget` stops any run early.
+The task, its target and its traffic reach the VM by the store, so a customer's (under local/, never in git) can run.
 """
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import time
 import uuid
 from pathlib import Path
 
+from lab.configs.task import TRAFFIC_FILES
 from lab.targets import engine
 
 JOB = "lab.configs.job"
 
 
-def traffic_key(run: str, name: str) -> str:
-    """Where a run's customer workload file is in the store."""
-    return f"runs/configs/{run}/traffic/{name}"
+def inputs_prefix(run: str) -> str:
+    """Where a run's input files are in the store, each under its path in this repo."""
+    return f"runs/configs/{run}/inputs/"
+
+
+def inputs(task) -> list[Path]:
+    """The files a run of `task` reads: the task, its target and its traffic, all inside this repo."""
+    target = task.target or Path(os.environ.get("LAB_TARGET") or "")
+    files = [task.path, target.resolve(), *([task.traffic / f for f in TRAFFIC_FILES] if task.traffic else [])]
+    if missing := [str(p) for p in files if not p.is_file()]:
+        raise OSError(f"missing {', '.join(missing)}" + (" (`lab traffic import` writes the traffic)"
+                                                          if task.traffic else ""))
+    return [p.resolve().relative_to(engine.ENV_ROOT) for p in files]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -28,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--n", help="turns: a number, or `loop` (until the budget is spent)")
     ap.add_argument("--budget", type=float, help="dollars; the run stops before the turn after they are spent")
     a = ap.parse_args(argv)
-    from lab.configs.task import TRAFFIC_FILES, Task
+    from lab.configs.task import Task
     from lab.infra.cloud import vm
     from lab.kernels.run import launch
     from lab.loop import loop, record, status
@@ -38,9 +51,9 @@ def main(argv: list[str] | None = None) -> int:
         loop.plan(run, a.n, a.budget)
         task = Path(a.task).resolve().relative_to(engine.ENV_ROOT).as_posix()
         parsed = Task.parse(engine.ENV_ROOT / task, engine.ENV_ROOT)
-        traffic = [parsed.traffic / f for f in TRAFFIC_FILES] if parsed.traffic else []
-        if missing := [str(p) for p in traffic if not p.is_file()]:
-            raise OSError(f"no {', '.join(missing)}: `lab traffic import` writes them")
+        if parsed.target is not None:
+            os.environ["LAB_TARGET"] = str(parsed.target)
+        files = inputs(parsed)
     except (ValueError, OSError, KeyError) as e:
         print(f"lab configs run: nothing was started. {e}", file=sys.stderr)
         return 2
@@ -60,8 +73,8 @@ def main(argv: list[str] | None = None) -> int:
               "`lab vm stop` deletes it.", file=sys.stderr)
         print(status.billing(v))
         return 2
-    for p in traffic:
-        remote.put(traffic_key(run, p.name), p)
+    for rel in files:
+        remote.put(inputs_prefix(run) + rel.as_posix(), engine.ENV_ROOT / rel)
     launch.go(v, run, [JOB, "--task", task, *(["--n", a.n] if a.n else []),
                        *(["--budget", f"{a.budget:g}"] if a.budget is not None else [])])
     print(f"{run}: running on {v.name}; `lab status` reads it, `lab configs graph` draws it. The VM stops itself at "
