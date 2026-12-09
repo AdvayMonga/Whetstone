@@ -43,10 +43,10 @@ def main(argv: list[str] | None = None) -> int:
                   file=sys.stderr)
             return 2
     else:
+        from lab.kernels.evolve.run import task_name
         from lab.kernels.tasks import pipeline
         try:
             if a.task not in runs.OWN:
-                from lab.kernels.evolve.run import task_name
                 task_name(a.task)
             pipeline.specs((a.regime,))
         except (argparse.ArgumentTypeError, ValueError) as e:
