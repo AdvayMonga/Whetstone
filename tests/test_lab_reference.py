@@ -101,3 +101,17 @@ def test_the_reference_answer_is_what_a_server_returns_as_content():
     assert hf.answer(Tok(), reasoning + [0, 6, 2, 7]) == "4"          # gpt-oss: the final channel only
     assert hf.answer(Tok(), reasoning) == ""                          # cut off before answering
     assert hf.answer(Tok(), [8]) == "Hi"                              # no channels: everything
+
+
+def test_divergence_sequences_score_the_generated_ids_when_kept():
+    from lab.gate.correctness.run import sequences
+
+    class Enc:
+        def chat_ids(self, messages): return [100, 101]
+        def encode(self, text): return [ord(c) for c in text]
+
+    items = [{"id": "a", "messages": []}, {"id": "b", "messages": []}, {"id": "c", "messages": []}]
+    outputs = {"a": {"text": "", "ids": [0, 1, 4]},          # gpt-oss cut off while reasoning: still scored
+               "b": {"text": "Hi"}, "c": {"text": ""}}       # no ids: the text re-encoded; nothing to score
+    assert sequences(items, outputs, Enc(), 10) == [{"id": "a", "ids": [100, 101, 0, 1, 4], "start": 2},
+                                                    {"id": "b", "ids": [100, 101, 72, 105], "start": 2}]
