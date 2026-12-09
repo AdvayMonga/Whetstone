@@ -1,7 +1,8 @@
 """A config search's task: the space, the config served today, the objective under the latency limits, and the gates.
 
 A task TOML has [search] space, base, objective (goodput | cost), regime, gpu_usd_per_hour (cost only), cost_weight
-and optional values ({knob: [values]}), and an optional [benchmark] cmd, score, max_drop and timeout_s.
+and optional values ({knob: [values]}), an optional [benchmark] cmd, score, max_drop and timeout_s, and an optional
+[traffic] dir: a customer's own workload from `lab traffic import`, replayed in place of the corpus.
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ from lab.configs import space as S
 SLO_REGIMES = ("realistic", "shared_prefix_multi_turn", "long_prompt_short_output", "short_prompt_long_output",
                "saturated", "bursty")
 METRICS = ("goodput", "cost")
+TRAFFIC_FILES = ("requests.jsonl", "arrivals.json")     # what `lab traffic import` writes
 
 
 @dataclass(frozen=True)
@@ -64,6 +66,7 @@ class Task:
     objective: Objective
     cost_weight: float          # the gain in % one GPU-hour of trial must be worth (the score's lambda)
     benchmark: Benchmark | None
+    traffic: Path | None = None     # a `lab traffic import` dir: requests.jsonl and arrivals.json
 
     @classmethod
     def parse(cls, path: str | Path, root: Path) -> "Task":
@@ -83,4 +86,5 @@ class Task:
                    Objective(s["objective"], s["regime"], float(s.get("gpu_usd_per_hour") or 0.0)),
                    float(s.get("cost_weight", 1.0)),
                    Benchmark(b["cmd"], b["score"], float(b["max_drop"]), float(b.get("timeout_s", 3600)))
-                   if b else None)
+                   if b else None,
+                   root / raw["traffic"]["dir"] if raw.get("traffic") else None)

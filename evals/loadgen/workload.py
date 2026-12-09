@@ -62,7 +62,7 @@ def to_request(rec: dict, at_s: float = 0.0, max_tokens: int | None = None, suff
         msgs = [{"role": "system", "content": system}] + msgs
     fixed = rec.get("expected_output_tokens")
     return Request(rid or rec["id"], msgs, max_tokens or fixed or rec.get("max_tokens") or 2048, at_s,
-                   rec.get("session_id"), rec.get("turn_index"), ignore_eos=fixed is not None)
+                   rec.get("session_id"), rec.get("turn_index"), ignore_eos=fixed is not None, tools=rec.get("tools"))
 
 
 class Cycle:
@@ -153,17 +153,22 @@ def peak_window(trace: list[dict], width_s: float = 180.0) -> tuple[float, float
     return at - width_s / 2, at + width_s / 2
 
 
+def turn_ends(rec: dict) -> list[int]:
+    """Where each turn's history ends in the record's messages: its `turn_ends`, else after each user message."""
+    msgs = rec.get("messages") or []
+    return rec.get("turn_ends") or [i + 1 for i, m in enumerate(msgs) if m.get("role") == "user"]
+
+
 def conversations(pool: list[dict], max_turns: int = 6) -> list[list[dict]]:
-    """Each record with a stored history becomes a conversation of its first `max_turns` user turns.
-    Turn j sends the history up to the j-th user message."""
+    """Each record with a stored history of two or more turns becomes a conversation of its first `max_turns`.
+    Turn j sends the history up to the j-th turn's end."""
     convs = []
     for r in pool:
-        msgs = r.get("messages") or []
-        users = [i for i, m in enumerate(msgs) if m.get("role") == "user"][:max_turns]
+        ends = turn_ends(r)[:max_turns]
         turns = r.get("expected_turn_output_tokens")
-        if len(users) >= 2:
-            convs.append([{**r, "id": f"{r['id']}.t{j}", "messages": msgs[:i + 1], "turn_index": j,
-                           "expected_output_tokens": turns[j] if turns else None} for j, i in enumerate(users)])
+        if len(ends) >= 2:
+            convs.append([{**r, "id": f"{r['id']}.t{j}", "messages": r["messages"][:e], "turn_index": j,
+                           "expected_output_tokens": turns[j] if turns else None} for j, e in enumerate(ends)])
     return convs
 
 
@@ -171,7 +176,7 @@ def realistic(pool: list[dict], rate: float, duration_s: float, seed, model, sys
               **req_kw) -> list[Request]:
     """Conversation traffic: sittings at `rate` per second from `model.schedule`, each a conversation from the pool.
     Turn j resends the history up to the j-th user message; every sitting is salted after `system`."""
-    convs = conversations(pool, 1 << 30) + [[{**r, "turn_index": 0}] for r in pool if not r.get("messages")]
+    convs = conversations(pool, 1 << 30) + [[{**r, "turn_index": 0}] for r in pool if len(turn_ends(r)) < 2]
     if not convs:
         raise ValueError("empty pool")
     convs.sort(key=len)
