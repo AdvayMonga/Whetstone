@@ -13,6 +13,8 @@ from .run import HFEncoder, _jsonl_read, _jsonl_write, sequences
 
 ROWS = 64            # most prompts in one generate call
 TOKENS = 160_000     # most prompt + new tokens in one generate call
+# flex attention's tiles: torch 2.14 picks BLOCK_M=1024 for batched short-prompt decode and fails to compile it
+FLEX_TILES = {"fwd_BLOCK_M": 32, "fwd_BLOCK_N": 64, "fwd_num_stages": 1, "fwd_num_warps": 4}
 
 
 def batches(todo: list[tuple[dict, list[int]]]) -> list[list[tuple[dict, list[int]]]]:
@@ -26,6 +28,21 @@ def batches(todo: list[tuple[dict, list[int]]]) -> list[list[tuple[dict, list[in
             out.append([])
         out[-1].append((it, ids))
     return out
+
+
+def load(model: str):
+    """The model in transformers with attention that never builds a prompt-by-prompt score matrix: SDPA, else flex
+    attention (gpt-oss has no SDPA, and its eager attention asks 51 GiB for a 20k-token prompt)."""
+    from transformers import AutoModelForCausalLM
+    try:
+        lm = AutoModelForCausalLM.from_pretrained(model, torch_dtype="auto", attn_implementation="sdpa")
+    except ValueError:
+        from transformers import AttentionInterface
+        from transformers.integrations.flex_attention import flex_attention_forward
+        AttentionInterface.register("flex_attention", lambda *a, **kw: flex_attention_forward(
+            *a, **{"kernel_options": FLEX_TILES, **kw}))
+        lm = AutoModelForCausalLM.from_pretrained(model, torch_dtype="auto", attn_implementation="flex_attention")
+    return lm.cuda().eval()
 
 
 def build(ref_dir: Path, tasks: tuple[str, ...], wk, seconds: float = 600.0) -> None:
@@ -49,13 +66,12 @@ def reference(model: str, out_dir: str | Path, items: list[dict], chat_kwargs: d
     generation stops after the batch that passes it and None is returned while items are left."""
     import torch
     import transformers
-    from transformers import AutoModelForCausalLM
     from transformers.utils import cached_file
     out = Path(out_dir); out.mkdir(parents=True, exist_ok=True)
     _jsonl_write(out / "items.jsonl", items)
     enc = HFEncoder(model, chat_kwargs)
     tok = enc.tok
-    lm = AutoModelForCausalLM.from_pretrained(model, torch_dtype="auto").cuda().eval()
+    lm = load(model)
     eos = lm.generation_config.eos_token_id
     eos = set(eos if isinstance(eos, list) else [eos])
     pad = tok.pad_token_id if tok.pad_token_id is not None else min(eos)

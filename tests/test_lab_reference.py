@@ -54,3 +54,35 @@ def test_the_reference_job_continues_the_prior_dir(tmp_path, monkeypatch):
                                                    {"tasks": ["mmlu_pro"], "seconds": 5}, tmp_path / "out")
     assert reply == {"complete": False} and seen["prior"] == "kept\n" and seen["seconds"] == 5
     assert seen["items"] == [{"id": "a"}, {"id": "b"}] and seen["model"]
+
+
+def test_a_model_without_sdpa_is_loaded_with_flex_attention(monkeypatch):
+    import sys
+    import types
+
+    asked = []
+
+    class LM:
+        def cuda(self):
+            return self
+
+        def eval(self):
+            return self
+
+    def from_pretrained(model, torch_dtype, attn_implementation):
+        asked.append(attn_implementation)
+        if attn_implementation == "sdpa" and model == "openai/gpt-oss-20b":
+            raise ValueError("GptOssForCausalLM does not support an attention implementation through sdpa")
+        return LM()
+
+    registered, called = {}, []
+    monkeypatch.setitem(sys.modules, "transformers", types.SimpleNamespace(
+        AutoModelForCausalLM=types.SimpleNamespace(from_pretrained=from_pretrained),
+        AttentionInterface=types.SimpleNamespace(register=registered.__setitem__)))
+    monkeypatch.setitem(sys.modules, "transformers.integrations.flex_attention", types.SimpleNamespace(
+        flex_attention_forward=lambda *a, **kw: called.append(kw)))
+    hf.load("Qwen/Qwen3-30B-A3B")
+    hf.load("openai/gpt-oss-20b")
+    assert asked == ["sdpa", "sdpa", "flex_attention"]
+    registered["flex_attention"]("module", "q", "k", "v", None, scaling=0.1)       # with the tiles that compile
+    assert called == [{"kernel_options": hf.FLEX_TILES, "scaling": 0.1}]
