@@ -10,7 +10,7 @@ import pytest
 from lab.configs import graph, score, search
 from lab.configs import space as S
 from lab.configs.bench import Measured, ServeError, benchmark_score, engine_change, parse_metrics
-from lab.configs.propose import ProposalError, Proposer, reply
+from lab.configs.propose import ProposalError, Proposer, history, reply
 from lab.configs.task import Benchmark, Objective, Task
 from lab.configs.tree import Branch, Node, Tree
 from lab.loop.loop import plan
@@ -137,7 +137,10 @@ def test_reply_and_proposal_checks(space):
                 {"set": {"max-num-seqs": 512}}):                                                  # no expectation
         with pytest.raises(ProposalError):
             proposer(bad).next(t, (), best, {})
-    t.add(Node(1, 0, (), {"max-num-seqs": 512}, "memory", True, 10.0, 0.0, 0.1))
+    t.add(Node(1, 0, (), {"max-num-seqs": 512}, "memory", True, 10.0, 0.0, 0.1, "a hypothesis"))
+    asked = []
+    Proposer(lambda s, u: (asked.append(u) or "{}", 0.0), space, {})._ask("", history(t))
+    assert "a hypothesis" not in asked[0] and '"value": 10.0' in asked[0]      # the history is numbers only
     with pytest.raises(ProposalError):
         proposer({"set": {"max-num-seqs": 512}, "expect_pct": 1}).next(t, (), best, {})   # already measured
     with pytest.raises(ProposalError):
