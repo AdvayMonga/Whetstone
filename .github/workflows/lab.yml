@@ -51,6 +51,10 @@ jobs:
   scripts:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [search, rest]       # two runners, one script at a time: some of them time code
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -60,10 +64,17 @@ jobs:
           cache-dependency-path: .github/workflows/lab.yml
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install pandas pyarrow huggingface_hub safetensors pytest
-      - name: Script tests                                                  # one script per CPU, each printed whole when done
+      - name: Script tests
+        env:
+          PART: ${{ matrix.part }}
         run: |
+          set -e
           for t in tests/test_*.py; do
-            case "$t" in tests/test_lab_*) continue ;; esac
+            case "$t" in
+              tests/test_lab_*) continue ;;
+              tests/test_kernels_search.py|tests/test_kernels_evolve.py) [ "$PART" = search ] || continue ;;
+              *) [ "$PART" = rest ] || continue ;;
+            esac
             grep -qE '^[[:space:]]*(from|import) lab\b' "$t" || continue    # referee.yml runs the rest
-            echo "$t"
-          done | xargs -P "$(nproc)" -I{} sh -c 'out=$(python {} 2>&1); s=$?; printf "== {} (exit %s)\n%s\n" $s "$out"; exit $s'
+            echo "== $t"; python "$t"
+          done
