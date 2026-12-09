@@ -3,12 +3,15 @@ records replayed turn by turn."""
 from __future__ import annotations
 
 import json
+import sys
+from pathlib import Path
 
 import pytest
 
-from evals.loadgen import logs
-from evals.loadgen import workload as W
-from evals.loadgen.arrivals import Model, cut
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from evals.loadgen import logs  # noqa: E402
+from evals.loadgen import workload as W  # noqa: E402
+from evals.loadgen.arrivals import Model, cut  # noqa: E402
 
 SYSTEM = {"role": "system", "content": "You are an agent."}
 TOOLS = [{"type": "function", "function": {"name": "search", "parameters": {"type": "object"}}}]
