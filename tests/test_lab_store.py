@@ -110,6 +110,20 @@ def test_ledger_goes_up_in_write_once_segments(lab, tmp_path):
     assert [r["id"] for r in ledger.records(fresh)] == [r["id"] for r in ledger.records(root)]
 
 
+def test_two_writers_push_to_one_ledger(lab, tmp_path):
+    root, _ = lab
+    remote = DirRemote(tmp_path / "bucket")
+    sync.push_ledger(root, remote)
+    other = tmp_path / "other"
+    sync.pull_ledger(other, remote)
+    a = ledger.append({"kind": "note", "run": "a"}, root)
+    b = ledger.append({"kind": "note", "run": "b"}, other)
+    assert sync.push_ledger(root, remote) > 0 and sync.push_ledger(other, remote) > 0   # b goes up after a
+    assert sync.push_ledger(root, remote) == 0                                          # behind: a pull, no error
+    want = [a["id"], b["id"]]
+    assert [r["id"] for r in ledger.records(root)][-2:] == [r["id"] for r in ledger.records(other)][-2:] == want
+
+
 def test_pull_refuses_a_diverged_ledger(lab, tmp_path):
     root, _ = lab
     remote = DirRemote(tmp_path / "bucket")
