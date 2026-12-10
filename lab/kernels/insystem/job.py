@@ -1,5 +1,6 @@
-"""Both arms on this VM, start to end: the search on the engine's model directory, the agents with the dollars the
-search spent, then the two winners timed against each other. The run folder and the ledger go to the store every
+"""The arms on this VM, start to end. Task `insystem`: the search on the engine's model directory, the agents with the
+dollars the search spent, then the two winners timed against each other. Task `insystem-agents:USD`: the agents
+alone with that budget, the target's yardstick among their facts and ~/reference as their library. The run folder and the ledger go to the store every
 SAVE_S and at each stage; the VM stops itself at the end, also after a failure and before its deadline (`lab kernels
 status` deletes it). `lab kernels run --task insystem` starts it and sends the secrets on stdin (JSON).
 
@@ -45,13 +46,29 @@ def record(run: str, regime: str, arm: str, out: Path, more: dict) -> dict:
         "cost": {"usd": r["usd"], **({"uncounted_sessions": r["uncounted_sessions"]} if r.get("uncounted_sessions") else {})}})
 
 
-def experiment(run: str, regime: str, out: Path, scratch: Path, stage) -> None:
-    """The search, the agents and the comparison, each skipped when `out` already holds its result."""
+def alone(run: str, budget: float, regime: str, out: Path, scratch: Path, common: list, stage) -> None:
+    """The agents with `budget`; skipped when `out` already holds their result."""
+    from evals.targets import target
+    stage("agents")
+    arm, library = out / "agents", Path.home() / "reference"
+    if not (arm / finish.RESULT).exists():
+        arm.mkdir(parents=True, exist_ok=True)
+        (arm / "facts.txt").write_text((target.load().raw.get("yardstick") or {}).get("facts", ""))
+        agents.main([*common, "--out", str(arm), "--scratch", str(scratch / "agents"), "--budget", str(budget),
+                     "--facts", str(arm / "facts.txt"), *(["--library", str(library)] if library.is_dir() else [])])
+    if not (arm / "ledger_id").exists():
+        (arm / "ledger_id").write_text(record(run, regime, "agents", arm, {})["id"])
+
+
+def experiment(run: str, task: str, regime: str, out: Path, scratch: Path, stage) -> None:
+    """The task's arms and their comparison, each skipped when `out` already holds its result."""
     from evals.targets import target
     from lab.kernels.tasks import pipeline
     corpus = target.load().corpus_dir / pipeline.specs((regime,))[0][0] / "seen.jsonl"
     common = ["--repo", str(engine.repo()), "--weights", str(WEIGHTS), "--reference",
               str(WEIGHTS / "insystem-reference.json"), "--requests", str(corpus)]
+    if ":" in task:
+        return alone(run, float(task.split(":")[1]), regime, out, scratch, common, stage)
     arms = {"search": lambda o, s: searcher.main([*common, "--out", str(o), "--scratch", str(s)]),
             "agents": lambda o, s: agents.main([*common, "--out", str(o), "--scratch", str(s), "--budget", str(usd)])}
     usd, head = 0.0, None
@@ -107,7 +124,7 @@ def main(argv: list[str] | None = None) -> int:
         for k in STORE_ONLY:                         # the store's client holds what it needs; the arms' commands get none
             os.environ.pop(k, None)
         threading.Thread(target=keep, daemon=True).start()
-        experiment(a.run, a.regime, out, Path.home() / "scratch" / a.run, lambda s: job.save(stage=s))
+        experiment(a.run, a.task, a.regime, out, Path.home() / "scratch" / a.run, lambda s: job.save(stage=s))
         sync.push(ledger.ROOT, remote)
         job.end("done")
     except BaseException as e:                       # noqa: BLE001  the VM is stopped whatever happened

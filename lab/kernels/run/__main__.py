@@ -3,6 +3,7 @@ when the search ends; `lab kernels status` reads it and deletes the stopped VM. 
 
   lab kernels run --task TASK --regime R   a new run, its kernels captured and timed at regime R's load
   lab kernels run --task insystem --regime R   both arms on insystem's model directory, serving regime R's corpus
+  lab kernels run --task insystem-agents:USD --regime R   the agents alone, with a budget of USD
   lab kernels run --run RUN            the stopped run RUN again, from its last saved generation
 """
 from __future__ import annotations
@@ -46,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
         from lab.kernels.evolve.run import task_name
         from lab.kernels.tasks import pipeline
         try:
-            if a.task not in runs.OWN:
+            if a.task.split(":")[0] not in runs.OWN:
                 task_name(a.task)
             pipeline.specs((a.regime,))
         except (argparse.ArgumentTypeError, ValueError) as e:

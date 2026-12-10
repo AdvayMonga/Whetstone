@@ -35,4 +35,10 @@ echo "== weights"
 echo "== the engine built, its kernels, the reference answers, the check in every mode"
 bash tools/gpu-golden.sh "$MODEL" "$HOME/venvs/ref/bin/python" > "$HOME/golden.log" 2>&1 \
   || { tail -40 "$HOME/golden.log"; echo "the engine fails its own check: this machine cannot be used"; exit 1; }
+echo "== reference implementations"
+if [ ! -d "$HOME/reference/triton_kernels" ]; then      # the MXFP4 MoE kernels vLLM serves gpt-oss with
+  rm -rf /tmp/triton && git clone -q --depth 1 https://github.com/triton-lang/triton /tmp/triton
+  mkdir -p "$HOME/reference" && cp -r /tmp/triton/python/triton_kernels "$HOME/reference/triton_kernels"
+fi
+ls "$HOME/reference" 2>/dev/null || echo "none"
 echo "setup done"

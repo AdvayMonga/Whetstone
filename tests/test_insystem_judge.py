@@ -116,7 +116,7 @@ def test_finish_names_the_winner_and_tables_two_runs():
         assert "| Winner's speedup over the start | 1.1000 | none |" in text and "2.2000 (1.0500 to 4.6000)" in text
 
 
-def test_an_agent_goes_on_with_its_session_and_ends_once():
+def test_agents_share_one_budget_and_go_on_after_a_stop():
     import asyncio
     from types import SimpleNamespace as Msg
 
@@ -124,29 +124,54 @@ def test_an_agent_goes_on_with_its_session_and_ends_once():
     with tempfile.TemporaryDirectory() as d:
         j, logs, asked = _judge(Path(d), []), Path(d) / "logs", []
         logs.mkdir()
+        lib = Path(d) / "lib"
+        (lib / "moe_ref").mkdir(parents=True)
 
-        def ask(end):
+        def ask(stop_at=None):
+            total = [0.0]
+
             async def messages(prompt, options):
-                asked.append((prompt.split(".")[0], options["resume"]))
+                asked.append((prompt.split(".")[0], options["resume"], options["max_budget_usd"]))
                 yield Msg(data={"session_id": "s1"})
-                if end:
-                    yield Msg(session_id="s1", total_cost_usd=3.5)
-                else:
+                if len(asked) == stop_at:
                     raise RuntimeError("the machine stopped")
+                total[0] += 4.0                              # the session's cost so far
+                yield Msg(session_id="s1", total_cost_usd=total[0])
             return messages
+        pool = agents.Pool(9.0)
+        got = asyncio.run(agents.agent("a1", j.s, logs, "facts", pool, lib, ask()))
+        assert [x[2] for x in asked] == [9.0, 5.0, 1.0] and asked[0][1] is None and asked[1][:2] == ("Your turn ended", "s1")
+        assert got["usd"] == 12.0 and got["uncounted"] == 0 and pool.left == -3.0
+        assert "reference/` holds public implementations: moe_ref" in agents.ASK.format(model="m", budget=1, library="\n`reference/` holds public implementations: moe_ref.")
+        ws = j.s.work / "agents/a1"
+        assert (ws / "reference/moe_ref").is_dir() and all((ws / c).exists() for c in ("judge", "check", "time", "board"))
+        asked.clear()
         try:
-            asyncio.run(agents.agent("a1", j.s, logs, "facts", 5.0, ask(False)))
+            asyncio.run(agents.agent("a2", j.s, logs, "facts", agents.Pool(9.0), None, ask(stop_at=1)))
         except RuntimeError:
             pass
-        assert json.loads((logs / "a1.json").read_text()) == {"uncounted": 0, "session": "s1"}
-        got = asyncio.run(agents.agent("a1", j.s, logs, "facts", 5.0, ask(True)))
-        assert got == {"uncounted": 1, "session": "s1", "usd": 3.5} and asked[1] == ("This machine stopped and started again", "s1")
-        assert asyncio.run(agents.agent("a1", j.s, logs, "facts", 5.0, ask(True))) == got and len(asked) == 2
-        assert (j.s.work / "agents/a1/judge").exists()
+        assert json.loads((logs / "a2.json").read_text())["open"]
+        again = asyncio.run(agents.agent("a2", j.s, logs, "facts", agents.Pool(4.0), None, ask()))
+        assert again["uncounted"] == 1 and asked[1][:2] == ("This machine stopped and started again", "s1")
+
+
+def test_a_try_goes_on_the_board_and_news_is_what_others_added():
+    with tempfile.TemporaryDirectory() as d:
+        j = _judge(Path(d), [])
+        board.save(j.s)
+        code = pack(j.s.repo / "models/gpt_oss")
+        assert board.tried(j, code, "a1", "builds", None)["quick"] == {"correct": 1.0}
+        row = board.tried(j, code, "a1", "at 16", 16)
+        assert row["quick"]["load"] == 16 and row["quick"]["speedup"] == 4.4
+        board.add(j.s.work, {"agent": "a2", "text": "hello"})
+        assert [r.get("note") for r in board.news(j.s.work, "a2")] == ["builds", "at 16"]
+        assert board.news(j.s.work, "a2") == [] and [r["text"] for r in board.news(j.s.work, "a1")] == ["hello"]
+        assert all("metrics" not in r for r in board.rows(j.s.work))
 
 
 if __name__ == "__main__":
-    test_an_agent_goes_on_with_its_session_and_ends_once()
+    test_agents_share_one_budget_and_go_on_after_a_stop()
+    test_a_try_goes_on_the_board_and_news_is_what_others_added()
     test_finish_names_the_winner_and_tables_two_runs()
     test_board_keeps_judged_programs_and_posts()
     test_pack_round_trips()

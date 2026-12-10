@@ -155,6 +155,28 @@ class Judge:
             k["total_ns"] += r["gpu__time_duration.sum"]
         return {"ncu": json.dumps({"kernels": sorted(by.values(), key=lambda k: -k["total_ns"])[:8]})}
 
+    def quick(self, code: str, load: int | None = None) -> dict:
+        """{metrics, artifacts} of `code` built and checked in the default mode and, with `load`, timed under that
+        load alone: `speedup`, its interval, and the program's time per op of a step."""
+        try:
+            built = self.build(code)
+        except ValueError as e:
+            return {"metrics": {"correct": 0.0}, "artifacts": {"error": str(e)}}
+        with self.gpu():
+            why = self.check(built, QUICK)
+            if why:
+                return {"metrics": {"correct": 0.0}, "artifacts": {"error": why}}
+            if load is None:
+                return {"metrics": {"correct": 1.0}, "artifacts": {}}
+            try:
+                r = self.bench(built / "insystem", built / "kernels", load, "--ab", "--base-kernels", self.base)
+            except ValueError as e:
+                return {"metrics": {"correct": 0.0}, "artifacts": {"error": str(e)}}
+        ab = r["ab"]
+        return {"metrics": {"correct": 1.0, "load": load, "speedup": ab["speedup"], "ci95_low": ab["ci95"][0],
+                            "ci95_high": ab["ci95"][1], "steps": ab["steps"]},
+                "artifacts": {"times": json.dumps(r.get("times"))}}
+
     def baseline(self) -> dict:
         """The base's time per op of a decode step, by phase, under each load."""
         with self.gpu():
