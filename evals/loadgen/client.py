@@ -115,7 +115,7 @@ class _Stream:
         if self.first is not None:
             row.ttft_s = self.first - scheduled
         recount(row, count_tokens)
-        if not row.text:
+        if not row.text and not (usage and usage.get("completion_tokens")):   # tokens with no text: all template tokens
             row.status, row.detail = "silent_drop", "200 with no generated text"
         elif not self.done and self.finish is None:
             row.status, row.detail = "truncated", "stream ended without a finish reason or [DONE]"
