@@ -2,6 +2,7 @@
 are never rewritten:
 
   ledger/<start>-<end>.jsonl.zst      byte range [start, end) of ledger.jsonl, whole lines only
+  claims/ledger-<start>               the writer that may push the segment starting at <start>
   blobs/<name>.zst | .tar.zst         one ledger blob (file | directory), named as in the ledger; once stored, its
                                       trace.json is removed locally (`pull --blobs` restores a blob dir only if absent)
   archive/<name>-<hash>.tar.zst       anything else kept (GPU run reports, correctness outputs)
@@ -21,6 +22,7 @@ import re
 import shutil
 import tarfile
 import tempfile
+import time
 from pathlib import Path
 
 import zstandard
@@ -99,27 +101,50 @@ def _same(remote: Remote, seg: tuple[int, int, str], local: bytes) -> bool:
         return local[start:end] == (Path(d) / "part").read_bytes()
 
 
+def _rebase(root: Path, remote: Remote, segs: list[tuple[int, int, str]]) -> None:
+    """Another writer appended: put its lines under the ones not pushed from here yet."""
+    f = Path(root) / "ledger.jsonl"
+    with ledger._lock(root):
+        data = f.read_bytes()
+        base = next((s for s in reversed(segs) if s[1] <= len(data) and _same(remote, s, data)), None)
+        if base is None and data:
+            raise RuntimeError("local ledger shares no bytes with the remote: not the same ledger; pull into an empty "
+                               "ledger dir instead")
+        at, theirs = base[1] if base else 0, b""
+        with tempfile.TemporaryDirectory() as d:
+            for seg in segs:
+                if seg[0] >= at:
+                    _get(remote, seg[2], Path(d) / "part")
+                    theirs += (Path(d) / "part").read_bytes()
+        tmp = f.with_name("ledger.jsonl.rebase")
+        tmp.write_bytes(data[:at] + theirs + data[at:])
+        os.replace(tmp, f)
+
+
 def push_ledger(root: Path, remote: Remote) -> int:
-    """Upload the whole lines appended since the last push; returns bytes uploaded."""
+    """Upload the whole lines appended since the last push, after the lines other writers pushed first; returns bytes uploaded."""
     f = Path(root) / "ledger.jsonl"
     if not f.exists():
         return 0
-    data = f.read_bytes()
-    end = data.rfind(b"\n") + 1
-    segs = _segments(remote)
-    done = segs[-1][1] if segs else 0
-    if end < done:
-        raise RuntimeError(f"local ledger ({end} bytes) is behind the remote ({done}); pull first")
-    if segs and not _same(remote, segs[-1], data):
-        raise RuntimeError(f"local ledger differs from the remote in bytes {segs[-1][0]}-{segs[-1][1]}: not the same "
-                           "ledger; pull into an empty ledger dir instead")
-    if end == done:
-        return 0
-    with tempfile.TemporaryDirectory() as d:
-        part = Path(d) / "part.jsonl"
-        part.write_bytes(data[done:end])
-        _put(remote, f"ledger/{done:012d}-{end:012d}.jsonl.zst", part, set())
-    return end - done
+    for _ in range(5):
+        data = f.read_bytes()
+        end = data.rfind(b"\n") + 1
+        segs = _segments(remote)
+        done = segs[-1][1] if segs else 0
+        if segs and (end < done or not _same(remote, segs[-1], data)):
+            _rebase(root, remote, segs)
+            continue
+        if end == done:
+            return 0
+        with tempfile.TemporaryDirectory() as d:
+            part = Path(d) / "part.jsonl"
+            part.write_bytes(data[done:end])
+            if not remote.put(f"claims/ledger-{done:012d}", part):      # one writer per offset
+                time.sleep(1)
+                continue
+            _put(remote, f"ledger/{done:012d}-{end:012d}.jsonl.zst", part, set())
+        return end - done
+    raise RuntimeError(f"ledger push lost to other writers 5 times (last claim: claims/ledger-{done:012d})")
 
 
 def pull_ledger(root: Path, remote: Remote) -> int:
