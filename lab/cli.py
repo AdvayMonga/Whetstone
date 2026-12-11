@@ -33,6 +33,7 @@ COMMANDS = {
                 "export": "lab.configs.export"},
     "kernels": {"run": "lab.kernels.run", "status": "lab.kernels.run.status",
                 "search": "lab.kernels.search", "insystem": "lab.kernels.insystem.agents", "ab": "lab.kernels.search.ab",
+                "agents": "lab.kernels.search.agents",
                 "evolve": "lab.kernels.evolve", "library": "lab.kernels.library",
                 "archive": "lab.kernels.archive", "ptx": "lab.kernels.library.ptx",
                 "headroom": "lab.kernels.headroom",

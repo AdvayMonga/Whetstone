@@ -112,21 +112,28 @@ def checkout(s: Settings, name: str, library: Path | None = None) -> Path:
 
 async def agent(name: str, s: Settings, logs: Path, system: str, pool: Pool, library: Path | None = None,
                 ask=None) -> dict:
-    """One agent, until the pool is dry: {usd, uncounted (the slices of it that were stopped)}. `logs/NAME.json`
-    holds its session, the session's cost so far (`total`) and the agent's dollars. `ask(prompt, options)` yields a
-    session's messages (default: the SDK's)."""
-    state = logs / f"{name}.json"
-    had = {"uncounted": 0, "usd": 0.0, "total": 0.0, **(json.loads(state.read_text()) if state.exists() else {})}
-    kept = (s.scratch or s.work) / "agents" / name
-    if had.pop("open", False):
-        had["uncounted"] += 1
-    if not kept.exists():
-        had.pop("session", None)
-        had["total"] = 0.0
-    prompt = AGAIN if had.get("session") else ASK.format(
+    """One agent in its engine checkout, until the pool is dry (`sessions`)."""
+    kept = ((s.scratch or s.work) / "agents" / name).exists()
+    first = ASK.format(
         model=MODEL, budget=pool.total, library=f"\n`reference/` holds public implementations: "
         f"{', '.join(sorted(p.name for p in library.iterdir()))}." if library else "")
-    ws = checkout(s, name, library)
+    return await sessions(name, checkout(s, name, library), kept, first, logs, system, pool, ask)
+
+
+async def sessions(name: str, ws: Path, kept: bool, first: str, logs: Path, system: str, pool: Pool,
+                   ask=None) -> dict:
+    """One agent working in `ws`, until the pool is dry: {usd, uncounted (the slices of it that were stopped)}.
+    `logs/NAME.json` holds its session, the session's cost so far (`total`) and the agent's dollars; the session
+    goes on only when `ws` was `kept` from before. `ask(prompt, options)` yields a session's messages (default:
+    the SDK's)."""
+    state = logs / f"{name}.json"
+    had = {"uncounted": 0, "usd": 0.0, "total": 0.0, **(json.loads(state.read_text()) if state.exists() else {})}
+    if had.pop("open", False):
+        had["uncounted"] += 1
+    if not kept:
+        had.pop("session", None)
+        had["total"] = 0.0
+    prompt = AGAIN if had.get("session") else first
     if ask is None:
         from claude_agent_sdk import ClaudeAgentOptions, query
 
