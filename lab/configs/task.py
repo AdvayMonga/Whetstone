@@ -1,4 +1,4 @@
-"""A config search's task: the space, the config served today, the objective under the latency limits, and the gates.
+"""A config search's task: the space, the config served today, the objective on one regime, and the gates.
 
 A task TOML has [search] space, base, objective (goodput | cost), regime, gpu_usd_per_hour (cost only), cost_weight
 and optional values ({knob: [values]}), target (its target spec, else LAB_TARGET), image (the engine version served
@@ -14,9 +14,9 @@ from pathlib import Path
 
 from lab.configs import space as S
 
-# Regimes whose headline is a load the latency limits hold at, so their throughput is under the SLO.
-SLO_REGIMES = ("realistic", "shared_prefix_multi_turn", "long_prompt_short_output", "short_prompt_long_output",
-               "saturated", "bursty")
+# The regimes a config is scored on: a load the latency limits hold at, or offline's flat-out output tokens/s.
+REGIMES = ("realistic", "shared_prefix_multi_turn", "long_prompt_short_output", "short_prompt_long_output",
+           "saturated", "bursty", "offline")
 METRICS = ("goodput", "cost")
 TRAFFIC_FILES = ("requests.jsonl", "arrivals.json")     # what `lab traffic import` writes
 
@@ -82,8 +82,8 @@ class Task:
         s = raw["search"]
         if s["objective"] not in METRICS:
             raise ValueError(f"{path}: objective {s['objective']!r} is not one of {METRICS}")
-        if s["regime"] not in SLO_REGIMES:
-            raise ValueError(f"{path}: regime {s['regime']!r} has no latency limit; one of {SLO_REGIMES}")
+        if s["regime"] not in REGIMES:
+            raise ValueError(f"{path}: regime {s['regime']!r} is not one of {REGIMES}")
         if s["objective"] == "cost" and not s.get("gpu_usd_per_hour"):
             raise ValueError(f"{path}: a cost objective needs gpu_usd_per_hour")
         space = S.load(root / s["space"]).with_values(s.get("values") or {})
