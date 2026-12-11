@@ -113,20 +113,21 @@ class Space:
         return next((int(config[k]) for k, n in self.knobs.items() if n.gpus and k in config), 1)
 
     def args(self, config: Config) -> list[str]:
+        """`config`'s flags; a knob the space does not have is a flag of the engine's help (with_flags)."""
         out = []
         for k, v in config.items():
-            if self.knobs[k].kind != "arg":
+            if k in self.knobs and self.knobs[k].kind != "arg":
                 continue
             out += [f"--{k}" if v else f"--no-{k}"] if isinstance(v, bool) else [f"--{k}", str(v)]
         return out
 
     def env(self, config: Config) -> dict[str, str]:
         return {k: (str(int(v)) if isinstance(v, bool) else str(v))
-                for k, v in config.items() if self.knobs[k].kind == "env"}
+                for k, v in config.items() if k in self.knobs and self.knobs[k].kind == "env"}
 
     def checkpoint(self, config: Config, model: str) -> str:
         """The checkpoint `config` serves: its model knob, else the target's model."""
-        return next((str(v) for k, v in config.items() if self.knobs[k].kind == "model"), model)
+        return next((str(v) for k, v in config.items() if k in self.knobs and self.knobs[k].kind == "model"), model)
 
     def command(self, config: Config, model: str, port: int, max_model_len: int | None, image: str | None = None,
                 fixed: tuple[str, ...] = ()) -> str:
