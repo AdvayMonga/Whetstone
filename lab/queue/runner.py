@@ -41,7 +41,7 @@ def gpu_busy() -> bool:
 def claim(remote: Remote, q: J.Queue, vm: str, only: str | None) -> J.Status | None:
     """The first job that may run, claimed for `vm`: `only` that job, else the non-urgent ones."""
     for s in J.runnable(q.statuses()):
-        if (s.job.id == only if only else not s.job.urgent) and s.attempts < J.MAX_ATTEMPTS and J.put_json(
+        if (s.job.id == only if only else not s.job.urgent) and J.put_json(
                 remote, f"{J.JOBS}/{s.job.id}/claim-{s.attempts + 1}.json", {"vm": vm, "at": time.time()}):
             return s
     return None
