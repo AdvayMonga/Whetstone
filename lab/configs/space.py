@@ -1,11 +1,13 @@
 """An engine's search space: how to serve it, the knobs it can be served with, and the groups they are tuned in.
 
-A space TOML has [server] (image, launch, serve, stop, health, metrics, metrics_prefix, api, startup_timeout_s), [groups.<name>]
-(branch, hint) and [knobs."<name>"] (kind, group, values, gpus). A config is {knob: value}; a knob it leaves out, or
-sets to DEFAULT, is the engine's own default and is not passed.
+A space TOML has [server] (image, launch, serve, stop, health, metrics, metrics_prefix, api, startup_timeout_s, flags,
+reserved), [groups.<name>] (branch, hint), [knobs."<name>"] (kind, group, values, gpus) and [flag_groups] (the engine's
+own flag group -> a group here). A config is {knob: value}; a knob it leaves out, or sets to DEFAULT, is the engine's
+own default and is not passed. `flags` prints the engine's flags: on a run every flag in a mapped group is a knob.
 """
 from __future__ import annotations
 
+import re
 import shlex
 import tomllib
 from dataclasses import dataclass, replace
@@ -26,8 +28,9 @@ class Knob:
     name: str               # the engine's flag (without --) or environment variable
     kind: str               # arg: a command-line flag | env: an environment variable | model: the checkpoint served
     group: str
-    values: tuple           # what it may be set to besides DEFAULT
+    values: tuple           # what it may be set to besides DEFAULT; empty: anything (a model knob: nothing)
     gpus: bool = False      # its value is the GPUs one replica uses
+    help: str = ""          # the engine's own help for the flag
 
 
 @dataclass(frozen=True)
@@ -51,6 +54,9 @@ class Space:
     startup_timeout_s: float
     groups: dict[str, Group]
     knobs: dict[str, Knob]
+    flags: str = ""         # shell command printing the engine's flags by group; {image}
+    reserved: tuple[str, ...] = ()              # flags the launch or the harness owns: never knobs
+    flag_groups: tuple[tuple[str, str], ...] = ()   # (the engine's flag group, the group here its flags are tuned in)
 
     @property
     def name(self) -> str:
@@ -64,13 +70,34 @@ class Space:
         return replace(self, knobs={**self.knobs, **{k: replace(self.knobs[k], values=tuple(v))
                                                      for k, v in values.items()}})
 
+    def with_flags(self, text: str) -> "Space":
+        """This space with every flag of the engine's help `text` in a mapped group as a knob of any value; the
+        TOML's own knobs keep their group and kind and lose their value lists."""
+        to, knobs, group, name = dict(self.flag_groups), {}, None, None
+        for line in text.splitlines():
+            head, flag = re.fullmatch(r"(\S[^:]*):", line), re.match(r"  --([a-z0-9-]+)", line)
+            if head:
+                group, name = to.get(head[1]), None
+            elif flag:
+                name = flag[1].removeprefix("no-") if flag[1] not in self.knobs else flag[1]
+                old = self.knobs.get(name)
+                if name in self.reserved or (old is None and group is None) or name in knobs:
+                    name = None
+                    continue
+                knobs[name] = (replace(old, values=()) if old and old.kind != "model"
+                               else old or Knob(name, "arg", group, ()))
+            if name:
+                knobs[name] = replace(knobs[name], help=(knobs[name].help + " " + line.strip()).strip())
+        return replace(self, knobs={**self.knobs, **knobs})
+
     def normalize(self, config: Config) -> Config:
         """`config` checked against the space, its DEFAULTs dropped, its knobs in a stable order."""
         for k, v in config.items():
             if k not in self.knobs:
                 raise ConfigError(f"no knob {k!r} in {self.name}")
-            if v != DEFAULT and v not in self.knobs[k].values:
-                raise ConfigError(f"{k} = {v!r} is not one of {[DEFAULT, *self.knobs[k].values]}")
+            n = self.knobs[k]
+            if v != DEFAULT and (n.values or n.kind == "model") and v not in n.values:
+                raise ConfigError(f"{k} = {v!r} is not one of {[DEFAULT, *n.values]}")
         return {k: config[k] for k in sorted(config) if config[k] != DEFAULT}
 
     def branch(self, config: Config) -> tuple:
@@ -103,19 +130,19 @@ class Space:
 
     def command(self, config: Config, model: str, port: int, max_model_len: int | None, image: str | None = None,
                 fixed: tuple[str, ...] = ()) -> str:
-        """The launch command for `config` and a task's `fixed` flags; {env} is `-e NAME` for each of its variables
+        """The launch command for a task's `fixed` flags, then `config`'s (the later wins); {env} is `-e NAME` for each of its variables
         (set in the launch's env)."""
         return self.launch.format(image=image or self.image, model=shlex.quote(self.checkpoint(config, model)),
                                   served=shlex.quote(model), port=port,
                                   devices=",".join(map(str, range(self.gpus(config)))),
-                                  args=shlex.join([*self.args(config), *fixed]), max_model_len=_max_len(max_model_len),
+                                  args=shlex.join([*fixed, *self.args(config)]), max_model_len=_max_len(max_model_len),
                                   env=" ".join(f"-e {k}" for k in self.env(config)))
 
     def serve_command(self, config: Config, model: str, max_model_len: int | None, fixed: tuple[str, ...] = ()) -> str:
         """`config` as the customer's own serve command, its variables in front."""
         env = [f"{k}={shlex.quote(v)}" for k, v in self.env(config).items()]
         cmd = self.serve.format(model=shlex.quote(self.checkpoint(config, model)), max_model_len=_max_len(max_model_len),
-                                args=shlex.join([*self.args(config), *fixed]))
+                                args=shlex.join([*fixed, *self.args(config)]))
         return " ".join(env + [shlex.join(shlex.split(cmd))])     # split and joined: no empty slots, quoting kept
 
 
@@ -137,4 +164,5 @@ def load(path: str | Path) -> Space:
         knobs[k] = Knob(k, d["kind"], d["group"], tuple(d.get("values") or ()), bool(d.get("gpus", False)))
     return Space(path, s["image"], s["launch"], s["serve"], s.get("stop", ""), s.get("health", "/health"), s.get("metrics", "/metrics"),
                  s.get("metrics_prefix", ""), s.get("api", "vllm"), float(s.get("startup_timeout_s", 1800)),
-                 groups, knobs)
+                 groups, knobs, s.get("flags", ""), tuple(s.get("reserved") or ()),
+                 tuple((raw.get("flag_groups") or {}).items()))

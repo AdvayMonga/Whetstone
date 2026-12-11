@@ -1,5 +1,6 @@
-# vLLM's search space (lab/configs/space.py): the version a customer serves, the knobs that matter for serving cost,
-# and how they group. A task (lab/configs/tasks/) sets the config served today and may replace a knob's values.
+# vLLM's search space (lab/configs/space.py): the version a customer serves and how its flags group. On a run every
+# flag of the image's own help in a mapped group is a knob of any value; the knobs below name a group or kind the help
+# cannot. A task (lab/configs/tasks/) sets the config served today and may replace a knob's values.
 
 [server]
 image = "vllm/vllm-openai:v0.32.0"
@@ -13,6 +14,21 @@ metrics = "/metrics"
 metrics_prefix = "vllm:"
 api = "vllm"
 startup_timeout_s = 1800
+flags = "docker run --rm --gpus all {image} --help=all"
+reserved = ["model", "served-model-name", "host", "port", "max-model-len", "api-key", "config", "device-ids"]
+
+# vLLM's own flag groups -> the groups below; a group left out (Frontend, Logging, LoRA, ...) is not searched.
+[flag_groups]
+options = "runtime"
+ModelConfig = "weights"
+AttentionConfig = "runtime"
+ParallelConfig = "parallel"
+CacheConfig = "memory"
+OffloadConfig = "memory"
+SchedulerConfig = "scheduler"
+CompilationConfig = "runtime"
+KernelConfig = "runtime"
+VllmConfig = "runtime"
 
 # Branch groups: each choice is its own branch, re-tuned before branches are compared.
 [groups.speculation]
@@ -37,6 +53,9 @@ hint = "how often requests wait or are preempted for KV space (num_requests_wait
 [groups.prefill]
 hint = "how much TTFT or decode stalls from long prefills limit goodput; from the latency percentiles at the goodput load"
 
+[groups.scheduler]
+hint = "how much admission and the per-step token limits hold back the batch at the goodput load; from queue time and the running batch size"
+
 [groups.runtime]
 hint = "host time between GPU steps as a share of step time"
 
@@ -45,6 +64,18 @@ kind = "arg"
 group = "speculation"
 values = ['{"method": "ngram", "num_speculative_tokens": 4, "prompt_lookup_max": 4}',
           '{"method": "ngram", "num_speculative_tokens": 8, "prompt_lookup_max": 5}']
+
+[knobs.spec-method]
+kind = "arg"
+group = "speculation"
+
+[knobs.spec-model]
+kind = "arg"
+group = "speculation"
+
+[knobs.spec-tokens]
+kind = "arg"
+group = "speculation"
 
 [knobs.model]
 kind = "model"

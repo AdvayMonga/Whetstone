@@ -14,7 +14,8 @@ SYSTEM = """You tune an inference engine's serving config for one workload, with
 is measured under the latency limits; every candidate must pass the correctness gates. Branch groups (\"branch\": true) \
 are big choices: each value is its own branch, tuned on its own before branches are compared. Other groups are tuned \
 within a branch, one group a turn. A ceiling is the most a branch could gain in % against the baseline once tuned; \
-derive it from the measurements and the group's hint, and say how. Reply with one JSON object and nothing else."""
+derive it from the measurements and the group's hint, and say how. A knob whose values are "any" is one of the \
+engine's own flags: its help says what it takes; give a JSON value as a string. Reply with one JSON object and nothing else."""
 
 OPEN = """Propose the branches worth trying, and the ceiling of the baseline's own branch. Reply:
 {"main": {"ceiling_pct": N, "reason": "..."},
@@ -60,7 +61,9 @@ def reply(text: str) -> dict:
 
 def described(space: Space) -> dict:
     return {"groups": {g.name: {"branch": g.branch, "hint": g.hint} for g in space.groups.values()},
-            "knobs": {k.name: {"group": k.group, "kind": k.kind, "values": [DEFAULT, *k.values]}
+            "knobs": {k.name: {"group": k.group, "kind": k.kind,
+                               "values": [DEFAULT, *k.values] if k.values or k.kind == "model" else "any",
+                               **({"help": k.help} if k.help else {})}
                       for k in space.knobs.values()}}
 
 
