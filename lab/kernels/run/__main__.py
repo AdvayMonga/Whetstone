@@ -2,8 +2,9 @@
 when the search ends; `lab kernels status` reads it and deletes the stopped VM. This host only starts it.
 
   lab kernels run --task TASK --regime R   a new run, its kernels captured and timed at regime R's load
-  lab kernels run --task insystem:USD --regime R   agents on insystem's model directory with a budget of USD,
-                                                   serving regime R's corpus
+  lab kernels run --task insystem:USD[:prefill] --regime R   agents on insystem's model directory with a budget
+                                                   of USD, serving regime R's corpus, scored on its decode
+                                                   steps or, with `:prefill`, on the steps that prefill
   lab kernels run --run RUN            the stopped run RUN again, from its last saved generation
 """
 from __future__ import annotations
