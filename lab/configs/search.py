@@ -37,6 +37,7 @@ class Parts:
 class Calibration:
     value: float                # the baseline's objective
     base_score: float | None    # the baseline's benchmark score
+    gates: dict                 # the baseline's gate result
     engine: dict                # the baseline's engine metrics
     hours: float                # the measurement's hours
 
@@ -52,7 +53,7 @@ def calibrate(task: Task, bench, work: Path) -> Calibration:
     value = task.objective.value(m.result, task.space.gpus(task.base))
     if value is None:
         raise RuntimeError(f"the config served today has no valid measurement: {m.result.get('invalid_reasons')}")
-    return Calibration(value, (gate.get("benchmark") or {}).get("score"), m.engine, (time.monotonic() - t0) / 3600)
+    return Calibration(value, (gate.get("benchmark") or {}).get("score"), gate, m.engine, (time.monotonic() - t0) / 3600)
 
 
 def _repo_path(p: Path) -> str:
@@ -136,7 +137,7 @@ def run(p: Plan, task: Task, parts: Parts, remote: Remote, work: Path, root: Pat
                                                        "task": _repo_path(task.path)},
             "result": {"settings": task.base, "passed": True, "value": cal.value, "gain_pct": 0.0, "best": True,
                        "unit": obj.unit, "objective": asdict(obj),
-                       "base_score": cal.base_score, "engine": cal.engine},
+                       "base_score": cal.base_score, "gates": cal.gates, "engine": cal.engine},
             "cost": {"usd": spent(), "seconds": cal.hours * 3600}}, root))
         if grid is None:
             opened = parts.proposer.open(task.base, cal.engine)

@@ -281,7 +281,8 @@ class FakeBench:
         yield "http://127.0.0.1:8100"
 
     def gate(self, url, base_score, work):
-        return {"passed": self.key(self.cur) not in self.failing, "kl": {"verdict": "pass"}, "benchmark": None}
+        return {"passed": self.key(self.cur) not in self.failing, "benchmark": None,
+                "kl": {"verdict": "pass", "accuracy": {"math": {"n": 200, "cand_correct": 150 + len(self.cur)}}}}
 
     def measure(self, url):
         v = self.values[self.key(self.cur)]
@@ -327,6 +328,7 @@ def test_search_seeds_branches_tunes_and_records(tmp_path, space):
     cmd, text = export.report("configs-1", recs, task, "org/m", 8192)
     assert cmd == f"vllm serve org/m --max-model-len 8192 --max-num-seqs 512 --speculative-config '{SPEC}'"
     assert [r["config"]["turn"] for r in export.lineage(recs, 2)] == [0, 1, 2]
+    assert "math 75.5% -> 76.0%" in text                    # the gate's answers correct, today's config and the best
     assert "+40.0%" in text and "turn 2, memory" in text and "3 configs tried" in text
 
 
