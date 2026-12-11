@@ -19,7 +19,8 @@ def state(remote, id):
 
 
 def out(remote, id):
-    t = tarfile.open(fileobj=io.BytesIO(J.get_bytes(remote, f"{J.JOBS}/{id}/out.tgz")), mode="r:gz")
+    key = next(s for s in J.Queue(remote).statuses() if s.job.id == id).end["out"]
+    t = tarfile.open(fileobj=io.BytesIO(J.get_bytes(remote, key)), mode="r:gz")
     return {m.name.removeprefix("./"): t.extractfile(m).read().decode() for m in t.getmembers() if m.isfile()}
 
 
@@ -58,8 +59,8 @@ def test_a_job_is_killed_at_its_time_limit_when_it_stalls_and_when_cancelled(tmp
     J.put_json(remote, f"{J.JOBS}/{stopped.id}/claim-1.json", {"vm": "vm1"})    # cancelled once it was running
     assert go(tmp_path, remote) == 1 and state(remote, working.id) == "done"
     s = next(x for x in J.Queue(remote).statuses() if x.job.id == stopped.id)
-    end = R.run(remote, s.job, tmp_path / "w2", "vm1", busy=lambda: True, poll_s=0.1)
-    assert (end["state"], end["reason"]) == ("cancelled", "cancelled")
+    end = R.run(remote, s.job, 1, tmp_path / "w2", "vm1", busy=lambda: True, poll_s=0.1)
+    assert (end["state"], end["reason"], end["out"]) == ("cancelled", "cancelled", f"{J.JOBS}/{stopped.id}/out-1.tgz")
 
 
 def test_the_runner_stops_for_a_drain_file_and_a_broken_job_ends_failed(tmp_path):
@@ -72,3 +73,31 @@ def test_the_runner_stops_for_a_drain_file_and_a_broken_job_ends_failed(tmp_path
     assert go(tmp_path, remote) == 1
     s = J.Queue(remote).statuses()[0]
     assert s.state == "failed" and s.end["reason"].startswith("runner: ")
+
+
+def test_a_killed_jobs_children_die_and_a_failed_upload_does_not_change_the_verdict(tmp_path, monkeypatch):
+    monkeypatch.setattr(R, "TERM_WAIT_S", 1.0)
+    remote, t = DirRemote(tmp_path / "store"), tree(tmp_path)
+    pid = tmp_path / "pid"
+    # the shell exits on TERM at once; its child ignores TERM and must still be gone before the next job
+    J.submit(remote, f"sh -c 'trap \"\" TERM; echo $$ > {pid}; sleep 60' & sleep 60", t, None, "s", 1, 30)
+    assert go(tmp_path, remote) == 1
+    import os
+    import pytest
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(pid.read_text()), 0)
+    ok = sub(remote, t, command="echo fine")
+
+    def broken(key, path):
+        if "/out-" in key:
+            raise OSError("store down")
+        return DirRemote.put(remote, key, path)
+    monkeypatch.setattr(remote, "put", broken)
+    assert go(tmp_path, remote) == 1
+    end = next(s for s in J.Queue(remote).statuses() if s.job.id == ok.id).end
+    assert (end["state"], end["log_tail"], end["upload_error"]) == ("done", "fine\n", "OSError: store down")
+    monkeypatch.undo()
+    quiet = J.submit(remote, "sleep 1", t, None, "s", 60, 30)      # the cancel check fails: the job still runs to its end
+    monkeypatch.setattr(remote, "exists", lambda key: (_ for _ in ()).throw(OSError("store down")))
+    assert go(tmp_path, remote) == 1 and state(remote, quiet.id) == "done"
+

@@ -30,8 +30,12 @@ def test_a_tree_ships_what_git_would_and_is_stored_once(tmp_path):
     assert J.put_tree(remote, t) == sha and len(remote.keys(J.TREES)) == 1
     J.get_tree(remote, sha, tmp_path / "out")
     assert sorted(p.name for p in (tmp_path / "out").rglob("*") if p.is_file()) == [".gitignore", "a.py", "b.txt"]
+    (t / "a.py").chmod(0o755)
+    exe = J.put_tree(remote, t)
+    J.get_tree(remote, exe, tmp_path / "out2")
+    assert exe != sha and (tmp_path / "out2" / "a.py").stat().st_mode & 0o777 == 0o755
     (t / "a.py").write_text("x = 2\n")
-    assert J.put_tree(remote, t) != sha
+    assert J.put_tree(remote, t) not in (sha, exe)
 
 
 def test_a_jobs_state_is_the_keys_it_has(tmp_path):
@@ -79,12 +83,12 @@ def test_the_command_line_submits_lists_waits_and_cancels(tmp_path, monkeypatch,
     monkeypatch.setenv("LAB_STORE", str(tmp_path / "store"))
     monkeypatch.setenv("LAB_TARGET", "evals/targets/x.toml")
     monkeypatch.setattr(engine, "ENV_ROOT", t)
-    assert cli.main(["submit", "--limit", "5", "--no-engine", "--owner", "me", "--", "lab", "bench", "--x"]) == 0
+    assert cli.main(["submit", "--limit", "5", "--no-engine", "--owner", "me", "--", "lab", "bench", "--x", "a b"]) == 0
     id = capsys.readouterr().out.strip()
     remote = DirRemote(tmp_path / "store")
     st = J.Queue(remote).statuses()[0]
     assert (st.job.id, st.job.command, st.job.limit_s, st.job.stall_s, st.job.owner, st.job.env) == (
-        id, "lab bench --x", 300, 900, "me", {"LAB_TARGET": "evals/targets/x.toml"})
+        id, "lab bench --x 'a b'", 300, 900, "me", {"LAB_TARGET": "evals/targets/x.toml"})
     assert cli.main(["list", "--owner", "other"]) == 0 and capsys.readouterr().out == ""
     assert cli.main(["list"]) == 0 and id in capsys.readouterr().out
 
@@ -92,6 +96,8 @@ def test_the_command_line_submits_lists_waits_and_cancels(tmp_path, monkeypatch,
         J.end(remote, id, "killed", "stalled", seconds=12.0)
     assert cli.wait(J.Queue(remote), [id], sleep=finish)[0].state == "killed"
     assert "killed" in capsys.readouterr().out and cli.main(["wait", id]) == 1
+    with pytest.raises(ValueError, match="no such job: nope"):
+        cli.wait(J.Queue(remote), [id, "nope"])
     capsys.readouterr()
     assert cli.main(["list"]) == 0 and id not in capsys.readouterr().out      # ended jobs need --all
     assert cli.main(["cancel", id]) == 0 and J.Queue(remote).statuses()[0].cancel

@@ -7,7 +7,7 @@ set of keys it has:
   queue/jobs/<id>/lost-<n>.json    attempt n's VM went away under it
   queue/jobs/<id>/cancel.json      asked to stop
   queue/jobs/<id>/end.json         how it ended: {state: done | failed | killed | cancelled, reason, seconds, ...}
-  queue/jobs/<id>/out.tgz          its output dir and log
+  queue/jobs/<id>/out-<n>.tgz      attempt n's output dir and log (end.json names the one it goes with)
 """
 
 from __future__ import annotations
@@ -80,13 +80,14 @@ def files(tree: Path) -> list[str]:
 
 
 def put_tree(remote: Remote, tree: Path) -> str:
-    """`tree` in the store under the hash of its files' names and bytes; returns the hash."""
+    """`tree` in the store under the hash of its files' names, modes and bytes; returns the hash."""
     h, buf = hashlib.sha256(), io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as t:
         for f in files(tree):
-            data = (Path(tree) / f).read_bytes()
-            h.update(f"{f}\0{len(data)}\0".encode() + data)
-            t.add(Path(tree) / f, arcname=f)
+            data, info = (Path(tree) / f).read_bytes(), tarfile.TarInfo(f)      # read once: what is hashed is what ships
+            info.size, info.mode = len(data), (Path(tree) / f).stat().st_mode & 0o777
+            h.update(f"{f}\0{info.mode}\0{len(data)}\0".encode() + data)
+            t.addfile(info, io.BytesIO(data))
     sha = h.hexdigest()
     key = f"{TREES}/{sha}.tgz"
     if not remote.exists(key):

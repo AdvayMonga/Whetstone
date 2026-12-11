@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import io
+import json
 import os
+import shlex
 import sys
 import tarfile
 import time
@@ -28,6 +30,8 @@ def wait(q: J.Queue, ids: list[str], sleep=time.sleep) -> list[J.Status]:
     seen: set[str] = set()
     while True:
         got = {s.job.id: s for s in q.statuses() if s.job.id in ids}
+        if got.keys() != set(ids):
+            raise ValueError(f"no such job: {', '.join(sorted(set(ids) - got.keys()))}")
         for id in ids:
             if id in got and got[id].end and id not in seen:
                 seen.add(id)
@@ -38,9 +42,12 @@ def wait(q: J.Queue, ids: list[str], sleep=time.sleep) -> list[J.Status]:
 
 
 def fetch(remote, id: str, dest: Path) -> None:
-    """Job `id`'s output dir and log into `dest`."""
+    """Ended job `id`'s output dir and log into `dest`."""
+    key = json.loads(J.get_bytes(remote, f"{J.JOBS}/{id}/end.json")).get("out")
+    if not key:
+        raise ValueError(f"{id} left no output")
     dest.mkdir(parents=True, exist_ok=True)
-    with tarfile.open(fileobj=io.BytesIO(J.get_bytes(remote, f"{J.JOBS}/{id}/out.tgz")), mode="r:gz") as t:
+    with tarfile.open(fileobj=io.BytesIO(J.get_bytes(remote, key)), mode="r:gz") as t:
         t.extractall(dest, filter="data")
 
 
@@ -69,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     remote = open_remote()
     if a.cmd == "submit":
-        command = " ".join(a.command[1:] if a.command[:1] == ["--"] else a.command)
+        command = shlex.join(a.command[1:] if a.command[:1] == ["--"] else a.command)
         if not command:
             ap.error("submit needs a command")
         env = {k: os.environ[k] for k in ("LAB_TARGET",) if k in os.environ}
