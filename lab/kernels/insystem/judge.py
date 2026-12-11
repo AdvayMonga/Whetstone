@@ -43,9 +43,15 @@ def phases(ab: dict, target: str) -> tuple[dict, str, dict | None]:
 
 
 def wins(m: dict) -> bool:
-    """Whether a program's metrics are faster beyond noise on the target's steps and not slower beyond noise on
-    the others."""
-    return (m.get("ci95_low") or 0) > 1 and not any(m.get(f"{p}_slower") for p in PHASES)
+    """Whether a program's score is above 1 beyond noise, with no load slower beyond noise on the target's steps
+    or on the others."""
+    return (m.get("score_low") or 0) > 1 and not m.get("slower") and not any(m.get(f"{p}_slower") for p in PHASES)
+
+
+def score_low(abs_: list[dict]) -> float:
+    """The low end of the 95% interval of the geometric mean of the loads' speedups, the loads independent."""
+    half = math.sqrt(sum((math.log(ab["ci95"][1] / ab["ci95"][0]) / 2) ** 2 for ab in abs_)) / len(abs_)
+    return math.exp(sum(math.log(ab["speedup"]) for ab in abs_) / len(abs_) - half)
 
 
 @dataclass(frozen=True)
@@ -213,13 +219,13 @@ class Judge:
 
     def versus(self, code: str, base: str) -> dict:
         """`code` against the program `base` on the target's steps: the geometric mean of its speedups under the
-        loads, and the lowest low end of their intervals."""
+        loads, the low end of its interval, and whether any load is slower beyond noise."""
         built, kernels = self.build(code, base), self.build(base) / "kernels"
         with self.gpu():
             abs_ = [phases(self.bench(built / "insystem", built / "kernels", n, "--ab", "--base-kernels", kernels)["ab"],
                            self.s.target)[0] for n in self.s.loads]
-        return {"speedup": math.prod(ab["speedup"] for ab in abs_) ** (1 / len(abs_)),
-                "ci95_low": min(ab["ci95"][0] for ab in abs_)}
+        return {"speedup": math.prod(ab["speedup"] for ab in abs_) ** (1 / len(abs_)), "score_low": score_low(abs_),
+                "slower": float(any(ab["ci95"][1] < 1 for ab in abs_))}
 
     def stage(self, code: str, stage: int) -> dict:
         """{metrics, artifacts} of one of the judge's stages. A timed program's score is the geometric mean of
@@ -254,8 +260,10 @@ class Judge:
         rest = {n: s[2] for n, s in split.items() if s[2]}
         return {"metrics": {"correct": 1.0,
                             "combined_score": math.prod(ab["speedup"] for ab in abs_.values()) ** (1 / len(abs_)),
+                            "score_low": score_low(list(abs_.values())),
                             "ci95_low": min(ab["ci95"][0] for ab in abs_.values()),
                             "ci95_high": max(ab["ci95"][1] for ab in abs_.values()),
+                            "slower": float(any(ab["ci95"][1] < 1 for ab in abs_.values())),
                             "steps": sum(ab["steps"] for ab in abs_.values()),
                             **{f"speedup_at_{n}": ab["speedup"] for n, ab in abs_.items()},
                             **{f"{other}_speedup_at_{n}": ab["speedup"] for n, ab in rest.items()},

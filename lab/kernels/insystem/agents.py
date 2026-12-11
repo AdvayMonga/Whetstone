@@ -58,9 +58,11 @@ def setting(s: Settings, gpu: str, times: dict, counters: dict) -> str:
         "every sequence adds one token, as CUDA graphs; any other step, which prefills, eagerly). The steps this "
         f"run is scored on are the {s.target} steps. A load's speedup is the start's total time over the program's "
         "on those steps (`speedup_at_N`), with a 95% interval over steps. The score is the geometric mean of the "
-        "loads' speedups; `ci95_low` is the lowest low end of their intervals and `ci95_high` the highest high end. "
+        "loads' speedups and `score_low` the low end of its 95% interval; `ci95_low` is the lowest low end of the "
+        "loads' intervals and `ci95_high` the highest high end. "
         f"The speedups on the other steps are reported as `{other}_speedup_at_N`. A program becomes the best, and "
-        f"can be the run's winner, only when `ci95_low` is above 1 and no load's interval on the {other} steps "
+        f"can be the run's winner, only when `score_low` is above 1, no load's interval lies wholly below 1 "
+        f"(`slower`) and no load's interval on the {other} steps "
         f"lies wholly below 1 (`{other}_slower`).",
         "Before it is timed a program's outputs are checked against the reference model's log-probabilities; the "
         "run's winner is checked in six engine modes.",

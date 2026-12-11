@@ -86,7 +86,7 @@ def test_a_prefill_target_is_scored_on_the_steps_that_prefill():
         m = j.stage(code, TIMED)["metrics"]
         assert (m["combined_score"], m["ci95_low"], m["steps"], m["speedup_at_16"]) == (2.0, 1.8, 24, 2.0)
         assert m["decode_speedup_at_4"] == 1.1 and m["decode_slower"] == 0.0 and wins(m)
-        assert not wins({**m, "decode_slower": 1.0}) and not wins({**m, "ci95_low": 0.99})
+        assert not wins({**m, "decode_slower": 1.0}) and not wins({**m, "score_low": 0.99}) and not wins({**m, "slower": 1.0})
         q = j.quick(code, 4)["metrics"]
         assert (q["speedup"], q["decode_speedup"]) == (2.0, 1.1)
         m = _judge(Path(d) / "x", [], prefill=pre).stage(code, TIMED)["metrics"]
@@ -131,7 +131,7 @@ def test_a_new_best_is_timed_against_the_best():
         (j.s.work / board.BEST).write_text(json.dumps(best))
         new = code + "//=== kernels/new.cu\nvoid n() {}\n"
         row = board.judged(j, new, "a2", "faster")
-        assert row["best"] and row["over_best"]["ci95_low"] == 1.05 and board.best(j.s.work)["program"] != first["program"]
+        assert row["best"] and row["over_best"]["score_low"] > 1 and board.best(j.s.work)["program"] != first["program"]
         base = [c[c.index("--base-kernels") + 1] for c in calls if "--base-kernels" in c][-1]
         assert base == str(j.build(code) / "kernels") and (j.build(new, code) / "base/forward.rs").exists()
 
@@ -140,7 +140,7 @@ def test_finish_names_the_winner():
     with tempfile.TemporaryDirectory() as d:
         j = _judge(Path(d), [])
         code = pack(j.s.repo / "models/gpt_oss")
-        ok = {"correct": 1.0, "combined_score": 1.1, "ci95_low": 1.05, "ci95_high": 1.15}
+        ok = {"correct": 1.0, "combined_score": 1.1, "score_low": 1.05, "ci95_low": 1.05, "ci95_high": 1.15}
         programs = [{"code": code, "metrics": ok}, {"code": code + "x", "metrics": {"correct": 0.0}}]
         (Path(d) / "a").mkdir()
         r = finish.finish(j, Path(d) / "a", programs, 12.345)

@@ -99,7 +99,7 @@ def judged(judge: Judge, code: str, agent: str, note: str) -> dict:
                 row["over_best"] = judge.versus(code, (judge.s.work / "programs" / top["program"]).read_text())
             except ValueError as e:
                 row["error"] = str(e)[-1500:]
-        if not top or row.get("over_best", {}).get("ci95_low", 0) > 1:
+        if not top or wins(row.get("over_best", {})):
             full = judge.stage(code, CHECK)
             row["best"] = full["metrics"].get("correct") == 1.0
             if not row["best"]:
