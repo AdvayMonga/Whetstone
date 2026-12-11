@@ -104,9 +104,11 @@ class Judge:
                 return
             time.sleep(1)
 
-    def build(self, code: str) -> Path:
-        """The directory holding the program's binary and kernel package; built once per program."""
-        out = self.scratch / "built" / ("b-" + hashlib.sha256(code.encode()).hexdigest()[:16])
+    def build(self, code: str, base: str | None = None) -> Path:
+        """The directory holding the program's binary and kernel package; built once per program. Its A/B replays
+        steps under the start's model file, or under the program `base`."""
+        key = hashlib.sha256((code + "\0" + (base or "")).encode()).hexdigest()[:16]
+        out = self.scratch / "built" / ("b-" + key)
         if (out / "ok").exists():
             return out
         with self.slot() as slot:
@@ -117,9 +119,14 @@ class Judge:
             unpack(code, slot / MODEL)
             shutil.rmtree(out, ignore_errors=True)
             out.mkdir(parents=True)
+            against = self.s.repo / MODEL
+            if base:
+                against = out / "base"
+                against.mkdir()
+                unpack(base, against)
             for argv, env in (
                     (["tools/build-kernels.sh", self.s.arch, out / "kernels"], {}),
-                    (["cargo", "build", "-q", "--release"], {"INSYSTEM_AB_BASE": str(self.s.repo / MODEL)})):
+                    (["cargo", "build", "-q", "--release"], {"INSYSTEM_AB_BASE": str(against)})):
                 rc, text = self.run(argv, slot, env)
                 if rc:
                     raise ValueError(text[-3000:])
@@ -203,6 +210,16 @@ class Judge:
         """The base's time per op of a decode step, by phase, under each load."""
         with self.gpu():
             return {n: self.bench(self.s.repo / BIN, self.base, n)["times"] for n in self.s.loads}
+
+    def versus(self, code: str, base: str) -> dict:
+        """`code` against the program `base` on the target's steps: the geometric mean of its speedups under the
+        loads, and the lowest low end of their intervals."""
+        built, kernels = self.build(code, base), self.build(base) / "kernels"
+        with self.gpu():
+            abs_ = [phases(self.bench(built / "insystem", built / "kernels", n, "--ab", "--base-kernels", kernels)["ab"],
+                           self.s.target)[0] for n in self.s.loads]
+        return {"speedup": math.prod(ab["speedup"] for ab in abs_) ** (1 / len(abs_)),
+                "ci95_low": min(ab["ci95"][0] for ab in abs_)}
 
     def stage(self, code: str, stage: int) -> dict:
         """{metrics, artifacts} of one of the judge's stages. A timed program's score is the geometric mean of

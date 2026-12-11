@@ -33,7 +33,8 @@ with your note. `./board profile` builds it and prints its kernels' ncu counters
 The GPU runs one job at a time and is used only through these commands.
 `./board read` prints the board; `./board post TEXT` adds a message; `./board show ID` prints a program on the board.
 Each of your commands also prints what the other agents put on the board since your last one (`news`).
-The best program is the fastest judged one that is faster than the start beyond noise and passes the full check;
+The best program is a judged one that is faster than the start beyond noise and passes the full check; a later
+one replaces it when it scores higher and, timed against it, is faster beyond noise (`over_best`);
 `./board take` replaces your `{model}` with it and prints its result.{library}
 All agents draw on one budget of ${budget:.2f}; the work ends when it is spent."""
 AGAIN = "This machine stopped and started again. Your session and your checkout are as they were."

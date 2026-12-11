@@ -86,18 +86,24 @@ def best(work: Path) -> dict | None:
 
 def judged(judge: Judge, code: str, agent: str, note: str) -> dict:
     """The row of `code` built, checked and timed; the program is kept under its id. It becomes the best when it
-    `wins`, it scores above the best and it passes the full check."""
+    `wins`, it scores above the best, it is faster than the best beyond noise when timed against it (`over_best`)
+    and it passes the full check."""
     pid = kept(judge.s.work, code)
     r = judge.stage(code, TIMED)
     error = (r["artifacts"].get("error") or "")[-1500:]
     row = {"agent": agent, "program": pid, "note": note, "metrics": r["metrics"], **({"error": error} if error else {})}
-    m = r["metrics"]
-    if wins(m) and m["combined_score"] > ((best(judge.s.work) or {}).get("metrics") or {}).get(
-            "combined_score", 1):
-        full = judge.stage(code, CHECK)
-        row["best"] = full["metrics"].get("correct") == 1.0
-        if not row["best"]:
-            row["error"] = (full["artifacts"].get("error") or "")[-1500:]
+    m, top = r["metrics"], best(judge.s.work)
+    if wins(m) and m["combined_score"] > ((top or {}).get("metrics") or {}).get("combined_score", 1):
+        if top:
+            try:
+                row["over_best"] = judge.versus(code, (judge.s.work / "programs" / top["program"]).read_text())
+            except ValueError as e:
+                row["error"] = str(e)[-1500:]
+        if not top or row.get("over_best", {}).get("ci95_low", 0) > 1:
+            full = judge.stage(code, CHECK)
+            row["best"] = full["metrics"].get("correct") == 1.0
+            if not row["best"]:
+                row["error"] = (full["artifacts"].get("error") or "")[-1500:]
     row = add(judge.s.work, row)
     if row.get("best") and m["combined_score"] > ((best(judge.s.work) or {}).get("metrics") or {}).get(
             "combined_score", 1):

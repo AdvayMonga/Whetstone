@@ -119,6 +119,23 @@ def test_board_keeps_judged_programs_and_posts():
         assert "best" not in again and board.best(j.s.work)["program"] == row["program"]
 
 
+def test_a_new_best_is_timed_against_the_best():
+    with tempfile.TemporaryDirectory() as d:
+        calls = []
+        j = _judge(Path(d), calls)
+        board.save(j.s)
+        code = pack(j.s.repo / "models/gpt_oss")
+        first = board.judged(j, code, "a1", "the start")
+        best = json.loads((j.s.work / board.BEST).read_text())
+        best["metrics"]["combined_score"] = 2.0
+        (j.s.work / board.BEST).write_text(json.dumps(best))
+        new = code + "//=== kernels/new.cu\nvoid n() {}\n"
+        row = board.judged(j, new, "a2", "faster")
+        assert row["best"] and row["over_best"]["ci95_low"] == 1.05 and board.best(j.s.work)["program"] != first["program"]
+        base = [c[c.index("--base-kernels") + 1] for c in calls if "--base-kernels" in c][-1]
+        assert base == str(j.build(code) / "kernels") and (j.build(new, code) / "base/forward.rs").exists()
+
+
 def test_finish_names_the_winner():
     with tempfile.TemporaryDirectory() as d:
         j = _judge(Path(d), [])
