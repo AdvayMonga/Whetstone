@@ -70,6 +70,22 @@ def test_measure_benches_a_passing_candidate_from_where_the_baseline_ended(tmp_p
     assert m.correct and m.metrics["saturated"]["value"] == 150.0 and m.profile["layers"]
 
 
+def test_a_candidate_that_cannot_win_is_not_profiled(tmp_path):
+    class Stops(FakeWorker):
+        def measure(self, inputs, args, out):
+            r = super().measure(inputs, args, out)
+            if args.get("win_only"):
+                r["results"][0].update(value=None, stopped="cannot_win")
+            return r
+    wk = Stops()
+    t, cal = _calibrated(tmp_path, wk)
+    wk.calls.clear()
+    (tmp_path / "slow").mkdir()
+    m = measure(Candidate(tmp_path / "slow"), cal, t, wk, tmp_path / "turn", tmp_path / "ledger", ("saturated",))
+    assert [j for j, _, _ in wk.calls] == ["equiv", "measure"] and m.profile == {"skipped": "cannot win"}
+    assert m.metrics["saturated"]["stopped"] == "cannot_win" and gaps(m) == ()
+
+
 def test_measure_stops_at_a_failed_gate(tmp_path):
     wk = FakeWorker(failing=("wrong",))
     t, cal = _calibrated(tmp_path, wk)
