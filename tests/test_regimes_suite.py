@@ -30,21 +30,23 @@ def test_a_hinted_search_starts_at_the_base_and_stops_at_the_band():
 
 
 def test_a_win_only_search_stops_at_its_first_probe_unless_the_candidate_can_win():
-    """The first probe is the lowest load a win must pass; a miss ends the search, a pass searches on as before."""
+    """The first probe is the search's first load above the base; a miss ends the search, a pass searches on as before."""
     def run(cap, **kw):
         ctx = suite.Ctx("u", "m", hints={"bursty": {"load": 10.0}}, bands={"bursty": 5.0}, **kw)
         return find_goodput(lambda x: {"valid": True, "meets_limits": x <= cap}, **ctx.search("bursty", 3.3))
     for k in range(40, 400):                                        # every candidate from 0.4x to 4x the base
         cap = k / 10
-        got, full = run(cap, win_only=True), run(cap)
-        if cap < 11.0:                                              # misses the first load above the band: one probe
+        got, full = run(cap, win_only=("bursty",)), run(cap)
+        if cap < 10.5:                                              # misses the first load above the base: one probe
             assert got["stopped"] == "cannot_win" and got["goodput"] is None and len(got["probes"]) == 1, cap
-            assert got["fails_at"] == 11.0 and full["goodput"] <= 10.0 * 1.05, cap     # the full search: no win either
+            assert got["fails_at"] == 10.5 and full["goodput"] <= 10.0, cap            # the full search: no gain at all
         else:                                                       # can win: searched to the same resolution
             assert got["stopped"] == "resolved" and cap * 0.95 <= got["goodput"] <= cap, (cap, got["goodput"])
     invalid = find_goodput(lambda x: {"valid": False, "meets_limits": False}, 1.0, must_pass=2.0)
     assert invalid["stopped"] == "invalid"                          # a client-limited probe is not a loss
-    assert "must_pass" not in suite.Ctx("u", "m", win_only=True).search("bursty", 3.3)    # no base, nothing to beat
+    assert "must_pass" not in suite.Ctx("u", "m", win_only=("bursty",)).search("bursty", 3.3)    # no base, nothing to beat
+    assert "must_pass" not in suite.Ctx("u", "m", hints={"bursty": {"load": 10.0}}, win_only=("realistic",)).search(
+        "bursty", 3.3)                                              # a regime that need not gain is searched in full
     from lab.evaltools import headline
     lost = {"regime": "bursty", "objective": "x", "value": None, "better": "higher", "valid": True,
             "invalid_reasons": [], "stopped": "cannot_win"}

@@ -69,13 +69,13 @@ def judged(wk, tree: Path, reference: Path, out: Path, root: Path) -> dict:
 
 
 def measure(c: Candidate, cal: Calibration, t: target.Target, wk, work: Path,
-            root: Path = ledger.ROOT) -> Measurement:
+            root: Path = ledger.ROOT, must_gain: tuple = ()) -> Measurement:
     """`c` judged by the gate; when it passes, benchmarked on the calibration's regimes and profiled."""
     t0 = time.monotonic()
     eq = judged(wk, c.tree, cal.reference, work / "equiv", root)
     if not eq["passed"]:
         return Measurement(False, {k: eq.get(k) for k in EQUIV_KEYS}, seconds=time.monotonic() - t0)
     r = bench(wk, c.tree, cal.regimes, work / "bench", hints=search_hints(cal.baseline.metrics), bands=cal.bands,
-              win_only=True)
+              win_only=list(must_gain))
     prof = profile(wk, c.tree, work / "profile", t, root)
     return measured(eq, r, work / "bench", prof, t, root, time.monotonic() - t0)

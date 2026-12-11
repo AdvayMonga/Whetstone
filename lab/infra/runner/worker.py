@@ -105,7 +105,7 @@ def job_measure(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
                                       artifacts=where, env_extra=profiles.env(t, prof)) as srv:
                         got = run_regimes(srv.url, t, names, args["split"], args["tier"], args["seed"], rows,
                                           args.get("hints"), args.get("bands"), args.get("tol"),
-                                          bool(args.get("win_only")))
+                                          args.get("win_only") or ())
                         srv.exclusive()
                     ready[prof] = srv.ready_s
                 except (serve.GpuBusy, serve.Contaminated):
