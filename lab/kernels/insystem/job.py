@@ -1,5 +1,6 @@
 """The agents on this VM, start to end, with the task's budget and the steps they are scored on
-(`insystem:USD[:decode|prefill]`), the target's yardstick among their facts and ~/reference as their library. The
+(`insystem:USD[:decode|prefill[:LOADS]]`, LOADS the requests in flight, like `16,32,64`), the target's yardstick
+among their facts and ~/reference as their library. The
 run folder and the ledger go to the store every SAVE_S and at each stage; the VM stops itself at the end, also after a failure and before its deadline (`lab kernels status` deletes
 it). `lab kernels run --task insystem:USD` starts it and sends the secrets on stdin (JSON).
 
@@ -56,6 +57,7 @@ def experiment(run: str, task: str, regime: str, out: Path, scratch: Path, stage
                      str(WEIGHTS / "insystem-reference.json"), "--requests", str(corpus), "--out", str(arm),
                      "--scratch", str(scratch / "agents"), "--budget", task.split(":")[1],
                      *(["--target", task.split(":")[2]] if task.count(":") > 1 else []),
+                     *(["--loads", task.split(":")[3]] if task.count(":") > 2 else []),
                      "--facts", str(arm / "facts.txt"), *(["--library", str(library)] if library.is_dir() else [])])
     if not (arm / "ledger_id").exists():
         (arm / "ledger_id").write_text(record(run, regime, arm)["id"])

@@ -149,7 +149,7 @@ class Judge:
         """The bench's result on the corpus with `load` requests in flight."""
         rc, text = self.run([binary, "bench", "--model", self.s.weights, "--device", "cuda", "--kernels", kernels,
                              "--requests", self.s.requests, "--concurrency", load,
-                             "--limit", load, "--max-model-len", "8192",
+                             "--limit", load, "--max-num-seqs", max(load, 64), "--max-model-len", "8192",
                              "--max-output-tokens", "200", *more], self.s.repo, {})
         if rc:
             raise ValueError(text[-3000:])
