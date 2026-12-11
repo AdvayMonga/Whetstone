@@ -90,7 +90,8 @@ def _calibrate_results(results, rows, t, gpu, tier, split, seed):
         value = r["value"] if r.get("valid") else None
         row = {"objective": obj, "value": value, "better": r["better"], "fingerprint": fp}
         if value is None:
-            row["value_missing"] = "the measurement was invalid: " + "; ".join(r.get("invalid_reasons") or [])
+            row["value_missing"] = ("the search stopped: it cannot win" if r.get("stopped") == "cannot_win" else
+                                    "the measurement was invalid: " + "; ".join(r.get("invalid_reasons") or []))
         shape = shape_from_rows([x for x in rows if x.get("regime") == name and x.get("profile") == r.get("profile")])
         if hw is None:
             row["ceiling"], row["ceiling_missing"] = None, "no measured or spec-sheet peaks for this GPU"

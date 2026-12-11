@@ -108,7 +108,7 @@ def run(p: Plan, task: Task, t: target.Target, wk, parts: Parts, remote: Remote,
                 result["gap"] = asdict(gap)
                 c = parts.turn(gap, best, work / f"turn-{n}", budget)
                 if c is not None:
-                    m = measure(c, cal, t, wk, work / f"turn-{n}" / "measure", root)
+                    m = measure(c, cal, t, wk, work / f"turn-{n}" / "measure", root, task.regimes)
                     result.update(candidate=c.note, patch=c.patch, **R.measurement(m), win=False)
                     if m.correct:
                         result["score"] = compare(best_m, m, cal, task)
