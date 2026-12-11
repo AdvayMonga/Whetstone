@@ -14,9 +14,10 @@ from pathlib import Path
 
 from lab.configs import space as S
 
-# The regimes a config is scored on: a load the latency limits hold at, or offline's flat-out output tokens/s.
+# The regimes a config is scored on: a load the latency limits hold at (sustained: closed loop, a config search's
+# own), or offline's flat-out output tokens/s.
 REGIMES = ("realistic", "shared_prefix_multi_turn", "long_prompt_short_output", "short_prompt_long_output",
-           "saturated", "bursty", "offline")
+           "saturated", "bursty", "offline", "sustained")
 METRICS = ("goodput", "cost")
 TRAFFIC_FILES = ("requests.jsonl", "arrivals.json")     # what `lab traffic import` writes
 

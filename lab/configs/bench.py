@@ -18,6 +18,7 @@ from lab.configs.task import Benchmark, Task
 
 POLL_S = 2.0
 KL_CONCURRENCY = 32
+TOL = 0.03                  # a load search resolves to 3 %
 SAMPLE = re.compile(r"^([A-Za-z_:][\w:]*)(\{[^}]*\})?\s+(\S+)")
 
 
@@ -143,11 +144,11 @@ class Bench:
         from lab.evaltools import BENCH_TIER
         name, sp = self.task.objective.regime, self.space
         tr = self.task.traffic
-        ctx = suite.Ctx.from_target(self.t, url, tier=BENCH_TIER, seed=0,
+        ctx = suite.Ctx.from_target(self.t, url, tier=BENCH_TIER, seed=0, tol=TOL,
                                     **({"workload": str(tr / "requests.jsonl"), "arrivals": str(tr / "arrivals.json")}
                                        if tr else {}))
         before = parse_metrics(get(url + sp.metrics)[1], sp.metrics_prefix)
-        result = suite.REGIMES[name](ctx)
+        result = (suite.sustained if name == "sustained" else suite.REGIMES[name])(ctx)
         after = parse_metrics(get(url + sp.metrics)[1], sp.metrics_prefix)
         return Measured(result, engine_change(before, after))
 

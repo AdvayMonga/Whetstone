@@ -283,6 +283,25 @@ def saturated(ctx: Ctx, max_concurrency: int = 4096) -> dict:
                    stopped=stopped, curve=_curve(levels))
 
 
+def sustained(ctx: Ctx, start: float = 64.0) -> dict:
+    """Closed loop at a searched concurrency, scored on the requests sent in a window between a lead-in (the clients'
+    first requests land at once) and a tail (the scored requests finish under the same load); headline: good
+    requests/s at the highest concurrency meeting the limits."""
+    pool = ctx.pool(None)
+    _warmup(ctx, pool)
+    order = random.Random(ctx.seed).sample(pool, len(pool))
+    lead, tail = ctx.probe_s, ctx.final_s
+
+    def measure(c, final):
+        window = ctx.final_s if final else ctx.probe_s
+        rows, _ = ctx.run_closed(W.Cycle(order, f"s{round(c)}"), round(c), lead + window + tail,
+                                 procs=ctx.client_procs or 4)
+        return summarize([r for r in rows if lead <= r.scheduled_s < lead + window], ctx.conversational, window)
+    load, final, found = _search_and_confirm(measure, ctx.search("sustained", start))
+    return _result("sustained", "goodput_req_per_s", final["good_req_per_s"] if load else None, "higher", final,
+                   concurrency=load and round(load), **found)
+
+
 def _curve(levels: list[dict]) -> list[dict]:
     """Each probed concurrency's throughput beside its speed per user (1 / median TPOT)."""
     return [{"concurrency": lv["concurrency"], "output_tok_per_s": lv.get("output_tok_per_s"),

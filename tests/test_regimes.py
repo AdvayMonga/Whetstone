@@ -151,6 +151,8 @@ def test_every_regime_runs_on_a_fake_engine():
             res = fn(ctx, max_concurrency=8) if name == "saturated" else fn(ctx)
             assert res["regime"] == name and res["valid"], (name, res["invalid_reasons"])
             assert res["value"] is not None, (name, res)
+        res = suite.sustained(ctx, start=2.0)                     # not in REGIMES: a config search's own
+        assert res["valid"] and res["value"] and 2 <= res["concurrency"] <= 16, res
     finally:
         suite.TIERS["min"].update(saved)
         suite.ARRIVALS, runner.MAX_CLIENT_LAG_S, suite._settle_s = think, lag, settle
