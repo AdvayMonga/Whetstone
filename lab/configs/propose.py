@@ -68,7 +68,8 @@ def described(space: Space) -> dict:
 
 
 def history(tree: Tree) -> dict:
-    """The numbers only: the API refused requests carrying the earlier replies' reasons and hypotheses."""
+    """The numbers and the engine's own errors: the API refused requests carrying the earlier replies' reasons and
+    hypotheses."""
     return {"branches": [{"branch": dict(b.key), "ceiling_pct": b.ceiling_pct,
                           "best_turn": getattr(tree.best(b.key), "turn", None)}
                          for b in tree.branches.values()],

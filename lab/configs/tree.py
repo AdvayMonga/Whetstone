@@ -19,6 +19,7 @@ class Node:
     hours: float                    # GPU-hours the trial took
     hypothesis: str = ""
     expect_pct: float | None = None  # the gain over the parent the proposer expected
+    error: str = ""                 # why the engine did not serve it
 
 
 @dataclass
