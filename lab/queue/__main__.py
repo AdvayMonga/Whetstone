@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import json
 import os
 import shlex
 import sys
@@ -41,9 +42,12 @@ def wait(q: J.Queue, ids: list[str], sleep=time.sleep) -> list[J.Status]:
 
 
 def fetch(remote, id: str, dest: Path) -> None:
-    """Job `id`'s output dir and log into `dest`."""
+    """Ended job `id`'s output dir and log into `dest`."""
+    key = json.loads(J.get_bytes(remote, f"{J.JOBS}/{id}/end.json")).get("out")
+    if not key:
+        raise ValueError(f"{id} left no output")
     dest.mkdir(parents=True, exist_ok=True)
-    with tarfile.open(fileobj=io.BytesIO(J.get_bytes(remote, f"{J.JOBS}/{id}/out.tgz")), mode="r:gz") as t:
+    with tarfile.open(fileobj=io.BytesIO(J.get_bytes(remote, key)), mode="r:gz") as t:
         t.extractall(dest, filter="data")
 
 
