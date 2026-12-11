@@ -6,7 +6,7 @@
 image = "vllm/vllm-openai:v0.32.0"
 serve = "vllm serve {model} {max_model_len} {args}"
 launch = """docker run --rm --init --name lab-configs --gpus '"device={devices}"' --network host --ipc host {env} \
-  -v $HOME/.cache/huggingface:/root/.cache/huggingface {image} \
+  -v $HOME/.cache/huggingface:/root/.cache/huggingface -v $HOME/.cache/vllm:/root/.cache/vllm {image} \
   {model} --served-model-name {served} --host 127.0.0.1 --port {port} {max_model_len} {args}"""
 stop = "docker rm -f lab-configs"
 health = "/health"
