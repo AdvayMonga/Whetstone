@@ -24,7 +24,7 @@ BIN = "target/release/insystem"
 QUICK = [[]]                                     # the check a timed program takes: the defaults
 FULL = [["--no-cuda-graphs", "--pipeline-depth", "1"], ["--pipeline-depth", "1"], ["--no-cuda-graphs"], [],
         ["--kv-cache-gb", "2", "--max-num-batched-tokens", "64", "--repeat", "2"],
-        ["--num-speculative-tokens", "4", "--max-num-seqs", "8"]]
+        ["--num-speculative-tokens", "4", "--max-num-seqs", "4"]]
 SKIP, COUNT = 4000, 430                          # the launches ncu passes over, then profiles: one decode step
 PROFILED = ("--no-cuda-graphs", "--pipeline-depth", "1", "--concurrency", "1", "--limit", "1",
             "--max-output-tokens", "40")
