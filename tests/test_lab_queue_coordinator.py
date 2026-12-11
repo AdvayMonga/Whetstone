@@ -42,6 +42,7 @@ def make(tmp_path):
         for t in c.starting.values():
             t.join()
         return acts
+    tick.now = now
     return remote, cloud, c, tick
 
 
@@ -60,7 +61,7 @@ def test_the_shared_vm_waits_for_a_batch_or_a_long_wait_and_an_urgent_job_starts
     own = f"lab-q-{u.id[-6:]}"
     assert tick() == [("start", own, u.id)]
     claim(remote, a, "lab-queue"), claim(remote, u, own)
-    J.end(remote, a.id, "done"), J.end(remote, u.id, "done")
+    J.end(remote, a.id, "done", at=tick.now[0]), J.end(remote, u.id, "done", at=tick.now[0])
     cloud.vms.update({"lab-queue": "idle", own: "idle"})            # both runners exited
     assert set(tick(100)) == {("delete", "lab-queue"), ("delete", own)} and cloud.vms == {}
     usage = [c.q._json(k) for k in remote.keys(C.USAGE)]
@@ -97,9 +98,13 @@ def test_past_the_cap_nothing_starts_and_running_vms_drain_and_a_failed_start_wa
     sub(remote, t), sub(remote, t)
     assert tick() == [("start", "lab-queue", None)]
     assert tick() == [("delete", "lab-queue")]                      # the failed VM is not left up
-    assert tick(C.RETRY_S - 5) == [] and len(cloud.calls) == 2      # no new try yet
+    assert tick(C.RETRY_S - 5) == [] and len(cloud.calls) == 2      # it ran nothing: no new try yet
+    assert tick(10) == [("start", "lab-queue", None)] and tick() == [("delete", "lab-queue")]
+    assert tick(C.RETRY_S + 1) == [("start", "lab-queue", None)] and tick() == [("delete", "lab-queue")]
+    assert tick(C.RETRY_S + 1) == [] and c.fails == {"lab-queue": 3}       # three in a row: not started again
     cloud.fail.clear()
-    assert tick(10) == [("start", "lab-queue", None)]
+    c.fails.clear()
+    assert tick() == [("start", "lab-queue", None)]
     assert c.spent() < 0.01 and tick(9000) == []                    # $9.00 of VM time: under the cap
     u = sub(remote, t, urgent=True)
     assert tick(1100) == [("drain", "lab-queue")]                   # $10.10: nothing starts, the VM finishes its job

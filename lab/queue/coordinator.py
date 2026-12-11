@@ -5,7 +5,8 @@ none, and ends the jobs that can no longer run.
 
 The shared VM starts once `batch` jobs wait or the oldest has waited `max-wait`; an urgent job gets its own VM at
 once. A VM whose runner has exited is deleted. A job whose VM went away is run again once. When the last 24 hours'
-GPU spend passes the cap nothing starts and the running VMs finish the job in hand."""
+GPU spend passes the cap nothing starts and the running VMs finish the job in hand. A VM that came up and ran no job
+is not started again for RETRY_S, and after MAX_FAILS in a row not at all."""
 
 from __future__ import annotations
 
@@ -20,9 +21,13 @@ from lab.queue import jobs as J
 from lab.records.remote import Remote, open_remote
 
 TICK_S = 30.0
-RETRY_S = 600.0             # after a VM failed to start, before the next try
+RETRY_S = 600.0             # after a VM came up and ran nothing, before the next try
+MAX_FAILS = 3               # ... and after this many in a row it is not started again
+MAX_UNREACHED = 10          # probes in a row a running VM may not answer before it is taken as gone
+ADOPT_S = 2 * 86400.0       # a restarted coordinator looks for the VMs of urgent jobs this recent
 USAGE = "queue/usage"       # <start>-<vm>.json: one VM's billed time, written when it is deleted
 STORE_ENV = ("LAB_STORE", "LAB_STORE_ENDPOINT", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY")
+ENV_FILE = "~/.queue-env"   # the store's settings on the VM, sent over ssh's stdin
 
 
 @dataclass(frozen=True)
@@ -62,40 +67,53 @@ def decide(statuses: list[J.Status], up: dict[str, str], now: float, cfg: Config
 class Cloud:
     """The GPU VMs, through lab.infra.cloud.vm."""
 
+    def __init__(self):
+        self.unreached: dict[str, int] = {}
+
     def _vm(self, name: str):
         from lab.infra.cloud import vm
         return vm, vm.VM(name=name)
 
     def state(self, name: str) -> str | None:
-        """busy | idle | gone, None when the VM does not exist. A VM that cannot be asked is taken as busy."""
+        """busy | idle | gone, None when the VM does not exist. A running VM that does not answer is busy until it
+        has not answered MAX_UNREACHED times in a row, then gone."""
         import subprocess
         vm, v = self._vm(name)
         record = v.provider.get(name)
         if record is None:
+            self.unreached.pop(name, None)
             return None
         if record.state != "running":
             return "gone"
         try:
-            out = vm.ssh(v, record, "pgrep -f '[l]ab.queue.runner' >/dev/null", check=False, timeout_s=30)
+            code = vm.ssh(v, record, "pgrep -f '[l]ab.queue.runner' >/dev/null", check=False, timeout_s=30).returncode
         except (subprocess.TimeoutExpired, vm.ProviderError):
-            return "busy"
-        return "busy" if out.returncode in (0, 255) else "idle"
+            code = 255
+        if code == 255:
+            self.unreached[name] = self.unreached.get(name, 0) + 1
+            return "gone" if self.unreached[name] >= MAX_UNREACHED else "busy"
+        self.unreached.pop(name, None)
+        return "busy" if code == 0 else "idle"
 
     def start(self, name: str, only: str | None) -> None:
         """A VM created, set up and running the queue's runner."""
         import os
+        import subprocess
         vm, v = self._vm(name)
         record = vm.start(v)
         vm.wait_ssh(v, record)
         vm.arm(v, record, vm.MAX_MINUTES)
         if vm.setup(v) != 0:
             raise RuntimeError(f"{name}: setup failed")
-        env = " ".join(f"{k}={shlex.quote(os.environ[k])}" for k in STORE_ENV if k in os.environ)
+        env = "".join(f"export {k}={shlex.quote(os.environ[k])}\n" for k in STORE_ENV if k in os.environ)
+        subprocess.run(["ssh", *v.ssh_opts, vm.ssh_target(v, record), f"umask 077; cat > {ENV_FILE}"], input=env,
+                       text=True, check=True, timeout=60, capture_output=True)
         venv = f"{v.remote_dir}/.venv"
         vm.ssh(v, record, f"~/.local/bin/uv pip install -q --python {venv}/bin/python boto3 && cd {v.env_dir} && "
-                          f"rm -f ~/queue-drain && {env} PYTHONPATH=. setsid nohup {venv}/bin/python -m lab.queue.runner "
-                          f"--vm {name} --venv {venv}{' --only ' + only if only else ''} "
-                          "> ~/queue-runner.log 2>&1 < /dev/null &", timeout_s=300)
+                          f"rm -f ~/queue-drain && . {ENV_FILE} && PYTHONPATH=. setsid nohup {venv}/bin/python "
+                          f"-m lab.queue.runner --vm {shlex.quote(name)} --venv {venv}"
+                          f"{' --only ' + shlex.quote(only) if only else ''} > ~/queue-runner.log 2>&1 < /dev/null &",
+               timeout_s=300)
 
     def drain(self, name: str) -> None:
         vm, v = self._vm(name)
@@ -113,10 +131,11 @@ class Coordinator:
         self.since: dict[str, float] = {}           # each VM this coordinator has up, and from when
         self.starting: dict[str, threading.Thread] = {}
         self.retry_at: dict[str, float] = {}
+        self.fails: dict[str, int] = {}             # starts in a row after which the VM ran no job
         self.adopted = False
 
     def spent(self) -> float:
-        """GPU dollars over the last 24 hours: the deleted VMs' usage and the running ones' time so far."""
+        """GPU dollars over the last 24 hours: the closed VMs' usage and the running ones' time so far."""
         now, rate = self.clock(), self.cfg.usd_per_hour / 3600
         day = [self.q._json(k) for k in self.remote.keys(USAGE + "/")]
         return (sum(u["usd"] for u in day if u["end"] > now - 86400)
@@ -125,21 +144,30 @@ class Coordinator:
     def _start(self, name: str, only: str | None) -> None:
         try:
             self.cloud.start(name, only)
-        except Exception as e:                      # noqa: BLE001  the VM is deleted as idle; tried again later
-            print(f"[queue] {name} failed to start: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
-            self.retry_at[name] = self.clock() + RETRY_S
+        except Exception as e:                      # noqa: BLE001  the VM is deleted as idle; _close counts the failure
+            print(f"[queue] {name} failed to start: {type(e).__name__}"
+                  + ("" if hasattr(e, "cmd") else f": {e}"), file=sys.stderr, flush=True)
 
-    def _delete(self, name: str) -> None:
-        self.cloud.delete(name)
-        start, end = self.since.pop(name), self.clock()
+    def _close(self, name: str, statuses: list[J.Status]) -> None:
+        """VM `name` is gone: its billed time written, and whether it ran any job counted."""
+        start, end = self.since[name], self.clock()
         J.put_json(self.remote, f"{USAGE}/{start:.0f}-{name}.json",
                    {"vm": name, "start": start, "end": end, "usd": (end - start) / 3600 * self.cfg.usd_per_hour})
+        del self.since[name]
+        if any(s.vm == name and (s.state == "running" or s.end and s.end["at"] >= start) for s in statuses):
+            self.fails.pop(name, None)
+        else:
+            self.fails[name] = self.fails.get(name, 0) + 1
+            self.retry_at[name] = end + RETRY_S
+            print(f"[queue] {name} ran no job ({self.fails[name]} in a row)"
+                  + ("; it will not be started again" if self.fails[name] >= MAX_FAILS else ""), file=sys.stderr, flush=True)
 
     def tick(self) -> list[tuple]:
         """One round: read the queue and the VMs, act. Returns the actions taken."""
         statuses, now = self.q.statuses(), self.clock()
         if not self.adopted:                        # VMs a coordinator before this one left up
-            for name in {self.cfg.shared} | {vm_name(s.job, self.cfg) for s in statuses if not s.end and s.job.urgent}:
+            recent = [s for s in statuses if s.job.urgent and s.job.submitted_at > now - ADOPT_S]
+            for name in {self.cfg.shared} | {vm_name(s.job, self.cfg) for s in recent}:
                 if self.cloud.state(name) is not None:
                     self.since.setdefault(name, now)
             self.adopted = True
@@ -148,7 +176,7 @@ class Coordinator:
             t = self.starting.get(name)
             state = "starting" if t is not None and t.is_alive() else self.cloud.state(name)
             if state is None:                       # deleted from outside
-                self.since.pop(name)
+                self._close(name, statuses)
             else:
                 up[name] = state
         done = []
@@ -159,7 +187,7 @@ class Coordinator:
             elif kind == "lost":
                 J.put_json(self.remote, f"{J.JOBS}/{name}/lost-{act[2]}.json", {"at": now})
             elif kind == "start":
-                if self.retry_at.get(name, 0) > now:
+                if self.retry_at.get(name, 0) > now or self.fails.get(name, 0) >= MAX_FAILS:
                     continue
                 self.since[name] = now
                 self.starting[name] = threading.Thread(target=self._start, args=(name, act[2]), daemon=True)
@@ -167,7 +195,8 @@ class Coordinator:
             elif kind == "drain":
                 self.cloud.drain(name)
             elif kind == "delete":
-                self._delete(name)
+                self.cloud.delete(name)
+                self._close(name, statuses)
             done.append(act)
             print(f"[queue] {' '.join(str(a) for a in act)}", file=sys.stderr, flush=True)
         return done
@@ -197,6 +226,9 @@ def main(argv: list[str] | None = None) -> int:
     rate, known = gpu_rate()
     if not known:
         ap.error("no GPU price: set LAB_GPU_USD_PER_HOUR, the cap cannot be kept without it")
+    import os
+    if not os.environ.get("LAB_STORE", "").startswith("s3://"):
+        ap.error("LAB_STORE must be an s3:// bucket: a GPU VM cannot read a directory on this machine")
     c = Coordinator(open_remote(), Cloud(), Config(a.cap_usd, rate, a.batch, a.max_wait * 60))
     while True:
         try:
