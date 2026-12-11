@@ -137,14 +137,13 @@ class Bench:
             passed = passed and ok
         return {"passed": passed, **out}
 
-    def measure(self, url: str, seed: int, hints: dict | None = None, band_pct: float | None = None) -> Measured:
+    def measure(self, url: str) -> Measured:
         """The task's regime against `url`, and the engine's metrics over it."""
         from evals.loadgen import suite
         from lab.evaltools import BENCH_TIER
         name, sp = self.task.objective.regime, self.space
         tr = self.task.traffic
-        ctx = suite.Ctx.from_target(self.t, url, tier=BENCH_TIER, seed=seed, hints=hints or {},
-                                    bands={name: band_pct} if band_pct is not None else {},
+        ctx = suite.Ctx.from_target(self.t, url, tier=BENCH_TIER, seed=0,
                                     **({"workload": str(tr / "requests.jsonl"), "arrivals": str(tr / "arrivals.json")}
                                        if tr else {}))
         before = parse_metrics(get(url + sp.metrics)[1], sp.metrics_prefix)

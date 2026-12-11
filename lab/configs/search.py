@@ -1,9 +1,8 @@
-"""The config search on this GPU host: the baseline measured NOISE_RUNS times for its band, the branches opened, then
+"""The config search on this GPU host: the baseline measured, the branches opened, then
 turns that each measure one candidate on the branch with the highest score (lab/configs/score.py)."""
 from __future__ import annotations
 
 import itertools
-import statistics
 import time
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
@@ -22,7 +21,6 @@ from lab.records import ledger
 from lab.records.remote import Remote
 from lab.targets import engine
 
-NOISE_RUNS = 3
 MAX_FAILED_TURNS = 3        # the run stops after this many failed turns in a row
 # vLLM's benchmarks/auto_tune default grid, the tuning a vLLM customer can run for free
 AUTOTUNE = {"max-num-seqs": (128, 256), "max-num-batched-tokens": (512, 1024, 2048, 4096)}
@@ -37,36 +35,24 @@ class Parts:
 
 @dataclass(frozen=True)
 class Calibration:
-    value: float                # the baseline's objective: the mean of its runs
-    band_pct: float             # their run-to-run band
-    runs: tuple                 # each run's objective
+    value: float                # the baseline's objective
     base_score: float | None    # the baseline's benchmark score
     engine: dict                # the baseline's engine metrics
-    hints: dict                 # where the baseline's load search ended, for each trial's to start there
-    hours: float                # one run's hours
+    hours: float                # the measurement's hours
 
 
 def calibrate(task: Task, bench, work: Path) -> Calibration:
-    """The base config served NOISE_RUNS times and gated once; raises when it fails a gate or has no band."""
-    from lab.evaltools import headline, search_hints
-    from lab.gate.validate import RESOLUTION_PCT, band_pct
-    obj, gpus = task.objective, task.space.gpus(task.base)
-    values, first, gate, t0 = [], None, None, time.monotonic()
-    for k in range(NOISE_RUNS):
-        with bench.serve(task.base, work / f"run-{k}") as url:
-            if gate is None:
-                gate = bench.gate(url, None, work / "gate")
-                if not gate["passed"]:
-                    raise RuntimeError(f"the config served today fails the gates: {gate}")
-            m = bench.measure(url, seed=k)
-        first = first or m
-        values.append(obj.value(m.result, gpus))
-    band = band_pct(values, RESOLUTION_PCT)
-    if band is None:
-        raise RuntimeError(f"no noise band: fewer than two of {NOISE_RUNS} baseline runs were valid ({values})")
-    return Calibration(statistics.mean(v for v in values if v is not None), band, tuple(values),
-                       (gate.get("benchmark") or {}).get("score"), first.engine,
-                       search_hints(headline([first.result])), (time.monotonic() - t0) / 3600 / NOISE_RUNS)
+    """The base config served, gated and measured; raises when it fails a gate or has no valid measurement."""
+    t0 = time.monotonic()
+    with bench.serve(task.base, work) as url:
+        gate = bench.gate(url, None, work / "gate")
+        if not gate["passed"]:
+            raise RuntimeError(f"the config served today fails the gates: {gate}")
+        m = bench.measure(url)
+    value = task.objective.value(m.result, task.space.gpus(task.base))
+    if value is None:
+        raise RuntimeError(f"the config served today has no valid measurement: {m.result.get('invalid_reasons')}")
+    return Calibration(value, (gate.get("benchmark") or {}).get("score"), m.engine, (time.monotonic() - t0) / 3600)
 
 
 def _repo_path(p: Path) -> str:
@@ -88,7 +74,7 @@ def trial(task: Task, bench, cal: Calibration, settings: Config, work: Path) -> 
         g = bench.gate(url, cal.base_score, work / "gate")
         if not g["passed"]:
             return {"passed": False, "gates": g, "value": None, "gain_pct": None}
-        m = bench.measure(url, seed=0, hints=cal.hints, band_pct=cal.band_pct)
+        m = bench.measure(url)
     value = task.objective.value(m.result, task.space.gpus(settings))
     return {"passed": True, "gates": g, "value": value, "gain_pct": task.objective.gain_pct(cal.value, value),
             "regime": {k: m.result.get(k) for k in ("value", "valid", "invalid_reasons", "summary")},
@@ -101,7 +87,7 @@ def report(run: str, records: list[dict]) -> str:
     for r in records:
         res, c = r["result"], r["config"]
         if c["turn"] == 0:
-            lines += [f"baseline: {res['value']:.4g} {res['unit']} (band {res['band_pct']:.1f}%)", ""]
+            lines += [f"baseline: {res['value']:.4g} {res['unit']}", ""]
             continue
         head = f"turn {c['turn']} [{', '.join(f'{k}={v}' for k, v in c['branch']) or 'main'}] {c.get('group') or 'seed'}"
         if res.get("error"):
@@ -143,16 +129,15 @@ def run(p: Plan, task: Task, parts: Parts, remote: Remote, work: Path, root: Pat
     try:
         R.record(remote, p.run, state, root)
         cal = calibrate(task, parts.bench, work / "calibrate")
-        parts.proposer.context["noise_band_pct"] = cal.band_pct
         main = space.branch(task.base)
         tree.add(Node(0, None, main, task.base, None, True, cal.value, 0.0, cal.hours))
         records.append(ledger.append({
             "kind": "config", "run": p.run, "config": {"turn": 0, "branch": list(main), "parent": None, "group": None,
                                                        "task": _repo_path(task.path)},
             "result": {"settings": task.base, "passed": True, "value": cal.value, "gain_pct": 0.0, "best": True,
-                       "unit": obj.unit, "objective": asdict(obj), "band_pct": cal.band_pct,
-                       "runs": cal.runs, "base_score": cal.base_score, "engine": cal.engine},
-            "cost": {"usd": spent(), "seconds": cal.hours * 3600 * NOISE_RUNS}}, root))
+                       "unit": obj.unit, "objective": asdict(obj),
+                       "base_score": cal.base_score, "engine": cal.engine},
+            "cost": {"usd": spent(), "seconds": cal.hours * 3600}}, root))
         if grid is None:
             opened = parts.proposer.open(task.base, cal.engine)
             tree.branches[main] = Branch(main, task.base, *opened.main)
@@ -170,9 +155,9 @@ def run(p: Plan, task: Task, parts: Parts, remote: Remote, work: Path, root: Pat
                 state["stopped"] = f"{failed} turns in a row failed"
                 break
             if grid is None:
-                picked = S.pick(tree, left(p, n, budget), cal.band_pct, task.cost_weight, cal.hours)
+                picked = S.pick(tree, left(p, n, budget), 0.0, task.cost_weight, cal.hours)
                 if picked is None:
-                    state["stopped"] = "every branch is within its noise band of its ceiling"
+                    state["stopped"] = "every branch is at its ceiling"
                     break
                 key, sc = picked
                 res = {"score": asdict(sc), "ceiling_pct": tree.branches[key].ceiling_pct}
@@ -208,7 +193,7 @@ def run(p: Plan, task: Task, parts: Parts, remote: Remote, work: Path, root: Pat
                 res["error"] = f"{type(e).__name__}: {e}"[-2000:]
             if node is not None:
                 tree.add(node)
-            res["best"] = node is not None and node.gain_pct is not None and node.gain_pct > best_pct + cal.band_pct
+            res["best"] = node is not None and node.gain_pct is not None and node.gain_pct > best_pct
             if res["best"]:
                 best_turn, best_pct = n, node.gain_pct
                 state.update(wins=state["wins"] + 1, best_pct=best_pct, best_turn=best_turn)

@@ -168,12 +168,12 @@ def test_task_and_objective(tmp_path):
     g = Objective("goodput", "realistic", 0.0)
     assert g.value(r, 2) == 1.0 and g.gain_pct(1.0, 1.5) == pytest.approx(50.0)
     with pytest.raises(ValueError):
-        Task.parse(_bad_regime(tmp_path), ROOT)                  # offline has no latency limit
+        Task.parse(_bad_regime(tmp_path), ROOT)                  # single_stream is not a throughput
 
 
 def _bad_regime(tmp_path):
     p = tmp_path / "bad.toml"
-    p.write_text(task_file(tmp_path).read_text().replace("shared_prefix_multi_turn", "offline"))
+    p.write_text(task_file(tmp_path).read_text().replace("shared_prefix_multi_turn", "single_stream"))
     return p
 
 
@@ -282,8 +282,8 @@ class FakeBench:
     def gate(self, url, base_score, work):
         return {"passed": self.key(self.cur) not in self.failing, "kl": {"verdict": "pass"}, "benchmark": None}
 
-    def measure(self, url, seed, hints=None, band_pct=None):
-        v = self.values[self.key(self.cur)] * (1 + 0.005 * seed)
+    def measure(self, url):
+        v = self.values[self.key(self.cur)]
         return Measured({"regime": "shared_prefix_multi_turn", "objective": "goodput_sittings_per_s", "better": "higher",
                          "valid": True, "value": v, "invalid_reasons": [], "summary": {}}, {"vllm:waiting": 1.0})
 
@@ -305,14 +305,14 @@ def test_search_seeds_branches_tunes_and_records(tmp_path, space):
     tp2 = {"max-num-seqs": 256, "tensor-parallel-size": 2}
     values = {k(base): 10.0, k(spec): 12.0, k({**spec, "max-num-seqs": 512}): 14.0, k(tp2): 30.0}
     replies = [{"main": {"ceiling_pct": 10, "reason": "little KV pressure"},
-                "branches": [{"set": {"speculative-config": SPEC}, "ceiling_pct": 42, "reason": "decode bound"},
+                "branches": [{"set": {"speculative-config": SPEC}, "ceiling_pct": 40, "reason": "decode bound"},
                              {"set": {"tensor-parallel-size": 2}, "ceiling_pct": 40, "reason": "KV room"}]},
                {"reflect": "", "set": {"max-num-seqs": 512}, "hypothesis": "more rows", "expect_pct": 10,
                 "ceiling_pct": None, "reason": ""}]
     recs, stopped = _search(tmp_path, space, replies, values, n="3", unserved={k(tp2)})
     assert stopped == [1] and [r["config"]["turn"] for r in recs] == [0, 1, 2, 3]
     base_v = recs[0]["result"]["value"]
-    assert base_v == pytest.approx(10.05) and recs[0]["result"]["band_pct"] == 5.0
+    assert base_v == 10.0
     t1, t2, t3 = (r["result"] for r in recs[1:])
     assert recs[1]["config"]["group"] is None and t1["settings"] == spec and t1["best"]       # the spec seed: +19%
     assert recs[2]["config"]["group"] == "memory" and t2["gain_pct"] == pytest.approx((14 / base_v - 1) * 100)
@@ -326,7 +326,7 @@ def test_search_seeds_branches_tunes_and_records(tmp_path, space):
     cmd, text = export.report("configs-1", recs, task, "org/m", 8192)
     assert cmd == f"vllm serve org/m --max-model-len 8192 --max-num-seqs 512 --speculative-config '{SPEC}'"
     assert [r["config"]["turn"] for r in export.lineage(recs, 2)] == [0, 1, 2]
-    assert "+39.3%" in text and "turn 2, memory" in text and "3 configs tried" in text
+    assert "+40.0%" in text and "turn 2, memory" in text and "3 configs tried" in text
 
 
 def test_the_autotune_grid_is_measured_against_the_baseline_without_the_proposer(tmp_path):
@@ -344,9 +344,9 @@ def test_the_autotune_grid_is_measured_against_the_baseline_without_the_proposer
     assert "--max-num-batched-tokens 512" in task.space.serve_command(grid[0], "m", None)
     assert export.by_run(reversed(recs))["configs-1"] == recs
     _, text = export.report("configs-1", recs[:1], task, "m", None, grid=recs)       # a search that found nothing
-    assert "auto_tune grid (8 configs, measured the same way): best 14" in text and "is -28.2% against it" in text
+    assert "auto_tune grid (8 configs, measured the same way): best 14" in text and "is -28.6% against it" in text
     near = [*recs[:-1], {**recs[-1], "result": {**recs[-1]["result"], "value": 14.2, "best": False}}]
-    _, text = export.report("configs-1", recs[:1], task, "m", None, grid=near)      # within the noise: still its best
+    _, text = export.report("configs-1", recs[:1], task, "m", None, grid=near)
     assert "best 14.2 " in text
 
 
@@ -358,8 +358,8 @@ def test_search_stops_when_proposals_keep_failing_and_when_converged(tmp_path, s
                       values, n="9")
     assert [bool(r["result"].get("error")) for r in recs[1:]] == [True, True, True]
     (tmp_path / "b").mkdir()
-    recs, _ = _search(tmp_path / "b", space, [{"main": {"ceiling_pct": 1, "reason": ""}, "branches": []}], values)
-    assert len(recs) == 1                                   # within the band of its ceiling from the start
+    recs, _ = _search(tmp_path / "b", space, [{"main": {"ceiling_pct": 0, "reason": ""}, "branches": []}], values)
+    assert len(recs) == 1                                   # at its ceiling from the start
 
 
 def test_search_fails_when_the_served_config_fails_its_gates(tmp_path, space):

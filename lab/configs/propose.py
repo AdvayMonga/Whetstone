@@ -79,7 +79,7 @@ def history(tree: Tree) -> dict:
 
 class Proposer:
     def __init__(self, ask: Ask, space: Space, context: dict):
-        """`context`: the model, objective, limits and noise band, given with every request."""
+        """`context`: the model, objective and limits, given with every request."""
         self.ask, self.space, self.context = ask, space, context
         self.usd = 0.0
 
