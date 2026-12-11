@@ -9,10 +9,12 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import subprocess
 import sys
 import threading
 import time
 import traceback
+from dataclasses import replace
 
 from lab.loop import record
 from lab.targets import engine
@@ -65,6 +67,10 @@ def main(argv: list[str] | None = None) -> int:
         for key in remote.keys(inputs_prefix(a.run)):            # the task, target and traffic, by the store
             remote.get(key, engine.ENV_ROOT / key.removeprefix(inputs_prefix(a.run)))
         t, task = target.load(), Task.parse(engine.ENV_ROOT / a.task, engine.ENV_ROOT)
+        if task.space.flags:                      # every flag of the image served, as the engine's own help lists them
+            out = subprocess.run(task.space.flags.format(image=task.image or task.space.image), shell=True,
+                                 capture_output=True, text=True, check=True).stdout
+            task = replace(task, space=task.space.with_flags(out))
         task, grid = search.autotune(task) if a.grid else (task, None)
         ref = f"references/{t.reference_dir.name}/"     # built once per model, then kept in the store
         if not target.reference_complete(t.reference_dir):

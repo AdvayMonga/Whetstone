@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from lab.configs import export, graph, onboard, score, search
+from lab.configs import export, graph, onboard, propose, score, search
 from lab.configs import space as S
 from lab.configs.bench import Measured, ServeError, benchmark_score, engine_change, parse_metrics
 from lab.configs.propose import ProposalError, Proposer, history, reply
@@ -62,7 +62,7 @@ def test_insystem_space_renders_ablations_as_its_no_flags():
     assert "serve --model openai/gpt-oss-20b --addr 127.0.0.1:8100" in cmd and "--adapt-every-s 0" in cmd
     assert s.serve_command(c, "openai/gpt-oss-20b", None) == \
         "insystem serve --model openai/gpt-oss-20b --adapt-every-s 0 --max-num-seqs 128 --no-prefix-caching"
-    assert s.serve_command(c, "m", None, ("--chat-template", "a  b")).endswith("--chat-template 'a  b'")
+    assert "--chat-template 'a  b' --max-num-seqs" in s.serve_command(c, "m", None, ("--chat-template", "a  b"))
 
 
 def test_onboarding_splits_a_serve_command_into_base_values_fixed_and_deploy_flags(tmp_path):
@@ -101,10 +101,47 @@ def test_onboarding_writes_a_task_and_target_the_search_reads(tmp_path, monkeypa
     t = target.parse(task.target)
     assert t.model == "org/m" and t.max_model_len == 32768 and t.reference_dir.name == "ref-org-m"
     launch = task.space.command(task.base, t.model, 8100, t.max_model_len, task.image, task.fixed)
-    assert "--max-model-len 32768 --max-num-seqs 384 --trust-remote-code" in launch and "--port 1 " not in launch
+    assert "--max-model-len 32768 --trust-remote-code --max-num-seqs 384" in launch and "--port 1 " not in launch
     a.chat_kwargs, a.name = '{"reasoning_effort": "low"}', "acme-low"          # other kwargs, another reference
     t2 = target.parse(Task.parse(tmp_path / onboard.onboard(a, tmp_path), tmp_path).target)
     assert t2.reference_dir.name.startswith("ref-org-m-") and t2.chat_kwargs == {"reasoning_effort": "low"}
+
+
+HELP = """usage: vllm serve [model_tag] [options]
+
+Frontend:
+  --host HOST           Host name.
+  --api-key API_KEY     Not searched.
+
+SchedulerConfig:
+  --max-num-seqs MAX_NUM_SEQS
+                        Maximum number of sequences. (default: 256)
+  --scheduling-policy {fcfs,priority}
+                        The policy.
+  --enable-chunked-prefill, --no-enable-chunked-prefill
+                        Chunk prefills.
+
+ModelConfig:
+  --model MODEL         The model.
+  --max-model-len MAX_MODEL_LEN
+                        Reserved.
+"""
+
+
+def test_flags_of_the_engines_help_become_knobs_of_any_value(space):
+    f = space.with_flags(HELP)
+    assert "host" not in f.knobs and "api-key" not in f.knobs and "max-model-len" not in f.knobs
+    p = f.knobs["scheduling-policy"]
+    assert (p.group, p.kind, p.values) == ("scheduler", "arg", ()) and "{fcfs,priority}" in p.help
+    assert f.knobs["max-num-seqs"].group == "memory" and f.knobs["max-num-seqs"].values == ()   # the TOML's group kept
+    assert f.knobs["model"].kind == "model" and f.knobs["enable-chunked-prefill"].group == "prefill"
+    assert f.normalize({"max-num-seqs": 3000, "scheduling-policy": "priority"}) == \
+        {"max-num-seqs": 3000, "scheduling-policy": "priority"}
+    with pytest.raises(S.ConfigError):
+        f.normalize({"model": "anything"})                 # a model knob takes only the task's checkpoints
+    d = propose.described(f)["knobs"]
+    assert d["scheduling-policy"]["values"] == "any" and "The policy." in d["scheduling-policy"]["help"]
+    assert d["model"]["values"] == [S.DEFAULT]
 
 
 def test_branches_groups_and_task_values(space):
