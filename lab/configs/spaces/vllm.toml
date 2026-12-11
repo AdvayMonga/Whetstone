@@ -18,6 +18,8 @@ flags = "docker run --rm --gpus all {image} --help=all"
 # never knobs: what the launch and the harness own, then the flags that change what the server answers, not how fast
 reserved = ["model", "served-model-name", "host", "port", "max-model-len", "api-key", "config", "device-ids",
             "uds", "grpc-port", "root-path", "data-parallel-supervisor-port", "download-dir", "middleware",
+            "headless", "nnodes", "node-rank", "master-addr", "master-port", "data-parallel-address",
+            "data-parallel-rpc-port",
             "ssl-keyfile", "ssl-certfile", "ssl-ca-certs", "ssl-cert-reqs", "ssl-ciphers", "enable-ssl-refresh",
             "log-config-file", "logging-config",
             "chat-template", "chat-template-content-format", "default-chat-template-kwargs",
