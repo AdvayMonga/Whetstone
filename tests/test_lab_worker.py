@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import stat
 import subprocess
@@ -268,3 +269,49 @@ def test_ab_serves_base_and_change_in_a_b_b_a_order_at_one_load(tmp_path, monkey
     assert [(r["pair"], r["arm"]) for r in out["runs"]] == [(0, "A"), (0, "B"), (1, "B"), (1, "A")]
     assert out["runs"][0]["c"] == 64 and out["runs"][0]["n"] == 500
     assert abs(out["delta_pct"] - 5.0) < 1e-9 and out["ratios"] == [1.05, 1.05]
+
+
+def test_live_ab_serves_once_and_sets_each_arm_on_the_running_engine(tmp_path, monkeypatch):
+    import io
+    import urllib.request
+    from contextlib import nullcontext
+    from evals.loadgen import ab, suite
+    from lab.infra.sandbox import build
+    monkeypatch.setattr(worker.target, "load", lambda: type("T", (), {"engine": None})())
+    monkeypatch.setattr(build, "python_for", lambda tree: sys.executable)
+    monkeypatch.setattr(worker.engine, "using", lambda py: nullcontext())
+    served, state = [], {}
+
+    class Served:
+        def __init__(self, tree, server, log=None, jailed=True, env_extra=None):
+            self.url, self.ready_s = "http://u", 1.0
+            served.append(env_extra)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            pass
+
+        def exclusive(self):
+            pass
+
+    def urlopen(req, timeout):
+        assert req.full_url == "http://u/scheduler/settings"
+        state.update(json.loads(req.data))
+        return io.BytesIO(json.dumps(state).encode())
+    monkeypatch.setattr(serve, "Served", Served)
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(suite.Ctx, "from_target", classmethod(lambda cls, t, url, seed: url))
+    monkeypatch.setattr(ab, "fixed_load", lambda ctx, c, n, start: {
+        "valid": True, "output_tok_per_s": 100.0 + state["max_batch_size"], "start": start})
+    out = worker.job_live_ab({"tree": tmp_path}, tmp_path, {"a": {"max_batch_size": 0}, "b": {"max_batch_size": 5},
+                                                             "pairs": 2, "concurrency": 64, "requests": 500, "seed": 0,
+                                                             "jailed": False}, {})
+    assert served == [{"LIVE_SETTINGS": "1"}]                                       # one launch for all four runs
+    assert [(r["arm"], r["settings"]["max_batch_size"], r["start"]) for r in out["runs"]] == [
+        ("A", 0, 0), ("B", 5, 500), ("B", 5, 1000), ("A", 0, 1500)]                # no run repeats another's prompts
+    assert abs(out["delta_pct"] - 5.0) < 1e-9
+    with pytest.raises(ValueError, match="same settings"):
+        worker.job_live_ab({"tree": tmp_path}, tmp_path, {"a": {"max_batch_size": 1}, "b": {"prefill_step_rows": 1}}, {})
+

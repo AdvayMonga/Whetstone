@@ -10,6 +10,7 @@ Contaminated, NotReady and ValueError are re-raised on the controller. measure, 
   reference  continue the correctness reference in `prior`           -> {complete}; the reference dir in out
   profile  lab.profile.profile under torch, nsys, ncu or py-spy on `tree`   -> {returncode, output, ...}; files in out
   ab       serve `base` and `change` in turn, A B B A, at one fixed load    -> {runs, ratios, delta_pct, ci95}
+  live_ab  serve `tree` once; two live settings in turn, A B B A, at one fixed load   -> as ab
 
     python -m lab.infra.runner.worker has SHA...  |  put SHA < tar  |  run JOB < json > tar      (the worker host's side)
     python -m lab.infra.runner.worker root  |  mkdir PATH  |  workbench < json > json  |  rm NAME    (the agent's side)
@@ -171,6 +172,32 @@ def job_ab(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     return {"runs": runs, **ab.compare(runs), "gpu": gpu.query(), "killed": killed}
 
 
+def job_live_ab(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
+    """`args`: a, b (each arm's live scheduler settings), pairs, concurrency, requests, seed, jailed, workbench.
+    `tree` served once; each run sets its arm's settings on the running engine, then the fixed load: job_ab's result."""
+    import urllib.request
+    from evals.loadgen import ab, suite
+    from lab.infra.sandbox import build
+    from lab.profile import gpu
+    t = target.load()
+    runs = []
+    if args["a"].keys() != args["b"].keys():        # a setting only one arm sets would stay on for the other
+        raise ValueError("live_ab: both arms must set the same settings")
+    with container.quiet(args.get("workbench")) as killed, engine.using(build.python_for(inputs["tree"])), \
+            serve.Served(inputs["tree"], t.engine, log=out / "engine.log", jailed=args["jailed"],
+                         env_extra={"LIVE_SETTINGS": "1"}) as srv:
+        ctx = suite.Ctx.from_target(t, srv.url, seed=args["seed"])
+        for i, arm in enumerate(ab.order(args["pairs"])):
+            req = urllib.request.Request(srv.url + "/scheduler/settings", json.dumps(args[arm.lower()]).encode(),
+                                         {"Content-Type": "application/json"})
+            now = json.load(urllib.request.urlopen(req, timeout=30))
+            got = ab.fixed_load(ctx, args["concurrency"], args["requests"], i * args["requests"])
+            runs.append({"pair": i // 2, "arm": arm, "settings": now, **got})
+            live.emit("ab", pair=i // 2, arm=arm, tok_per_s=got["output_tok_per_s"])
+        srv.exclusive()
+    return {"runs": runs, **ab.compare(runs), "ready_s": srv.ready_s, "gpu": gpu.query(), "killed": killed}
+
+
 def job_step_ab(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     """`args`: candidate (a region override module's source), corpus_class, concurrency, seconds, seed, jailed,
     workbench, replay_every (optional). `tree` served once with step A/B on (lab/kernels/eval/stepab.py) under the
@@ -290,7 +317,7 @@ def _leave_samples(captures: Path) -> None:
 
 
 JOBS = {"test": job_test, "measure": job_measure, "equiv": job_equiv, "reference": job_reference,
-        "profile": job_profile, "ab": job_ab, "step_ab": job_step_ab}
+        "profile": job_profile, "ab": job_ab, "live_ab": job_live_ab, "step_ab": job_step_ab}
 
 # Errors re-raised as themselves on the controller; anything else is a WorkerError.
 _ERRORS = {"GpuBusy": lambda e: serve.GpuBusy(e["apps"]), "Contaminated": lambda e: serve.Contaminated(e["apps"]),
