@@ -119,7 +119,8 @@ class Bench:
             gpu_free()
 
     def gate(self, url: str, base_score: float | None, work: Path) -> dict:
-        """{passed, kl, benchmark}: the KL gate against the reference, and the benchmark's score against the baseline's
+        """{passed, kl, benchmark}: the KL gate against the reference (and its tasks' answers correct), and the
+        benchmark's score against the baseline's
         (`base_score` None: the baseline's own run, which passes by its score)."""
         from lab.gate.correctness import client, run
         from lab.gate.correctness.gate import Thresholds
@@ -127,7 +128,9 @@ class Bench:
         kl = run.candidate(t.reference_dir, url, t.model, work / "kl.json", run.HFEncoder(t.model, t.chat_kwargs),
                            Thresholds(max_kl=t.max_kl, min_length_ratio=t.min_length_ratio), KL_CONCURRENCY,
                            api=client.Api(self.space.api, t.chat_kwargs))
-        out = {"kl": {"verdict": kl["verdict"], "reasons": kl.get("reasons") or []}, "benchmark": None}
+        out = {"kl": {"verdict": kl["verdict"], "reasons": kl.get("reasons") or [],
+                      "accuracy": ((kl.get("metrics") or {}).get("accuracy") or {}).get("tasks") or {}},
+               "benchmark": None}
         passed = kl["verdict"] == "pass"
         b = self.task.benchmark
         if b is not None:

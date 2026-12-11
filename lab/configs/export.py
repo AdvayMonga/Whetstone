@@ -42,6 +42,12 @@ def _flags(space, config: dict) -> str:
     return " ".join([*space.args(config), *(f"{k}={v}" for k, v in space.env(config).items())]) or "(defaults)"
 
 
+def _accuracy(record: dict) -> dict[str, float]:
+    """{task: % of the gate's items the config answered correctly}."""
+    tasks = ((record["result"].get("gates") or {}).get("kl") or {}).get("accuracy") or {}
+    return {t: 100 * v["cand_correct"] / v["n"] for t, v in tasks.items() if v.get("n")}
+
+
 def report(run: str, records: list[dict], task: Task, model: str, max_model_len: int | None,
            grid: list[dict] | None = None) -> tuple[str, str]:
     """The serve command and the report (markdown) of the run's best config; `grid`: an auto_tune grid run's records
@@ -60,6 +66,10 @@ def report(run: str, records: list[dict], task: Task, model: str, max_model_len:
         lines += [f"vLLM's auto_tune grid ({len(grid) - 1} configs, measured the same way): best {g['value']:.4g} "
                   f"with `{_flags(sp, g['settings'])}`; the config above is "
                   f"{task.objective.gain_pct(g['value'], top['result']['value']):+.1f}% against it.", ""]
+    a, b = _accuracy(base), _accuracy(top)
+    if a and b and top is not base:
+        lines += ["Answers correct on the gate's tasks, today's config -> this one: "
+                  + ", ".join(f"{t} {a[t]:.1f}% -> {b[t]:.1f}%" for t in a if t in b) + ".", ""]
     if top is base:
         lines += ["No config beat today's.", ""]
     else:
