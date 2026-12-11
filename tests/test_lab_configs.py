@@ -264,6 +264,8 @@ class FakeBench:
     """Serves configs instantly; `values`: settings (JSON) -> objective headline; `failing`: gates fail;
     `unserved`: never serves."""
 
+    ready_s = 12.5
+
     def __init__(self, values, failing=(), unserved=()):
         self.values, self.failing, self.unserved, self.served = values, failing, unserved, []
 
@@ -312,6 +314,8 @@ def test_search_seeds_branches_tunes_and_records(tmp_path, space):
     recs, stopped = _search(tmp_path, space, replies, values, n="3", unserved={k(tp2)})
     assert stopped == [1] and [r["config"]["turn"] for r in recs] == [0, 1, 2, 3]
     base_v = recs[0]["result"]["value"]
+    assert {r["result"].get("ready_s") for r in recs if not r["result"].get("unserved")} == {12.5}
+    assert recs[0]["result"]["gpu"] is None                         # no GPU on this machine
     assert base_v == 10.0
     t1, t2, t3 = (r["result"] for r in recs[1:])
     assert recs[1]["config"]["group"] is None and t1["settings"] == spec and t1["best"]       # the spec seed: +19%
