@@ -18,9 +18,10 @@ BOOTSTRAP = 2000          # resamples for the ratio's 95% interval
 
 def requests(pool: list[dict], n: int, seed: int, start: int = 0) -> list:
     """`n` requests from `pool` in one seeded order, each salted; the same for every run with the same seed and
-    `start` (the cycle's first position: runs against one engine each take their own, so none repeats a prompt)."""
+    `start` (the first salt: runs against one engine each take their own, so none repeats another's exact prompt)."""
     order = random.Random(seed).sample(pool, len(pool))
-    return list(itertools.islice(W.Cycle(order, "ab", start), n))
+    return [W.to_request(r, rid=f"{r['id']}#ab{start + i}", salt=start + i + 1)
+            for i, r in zip(range(n), itertools.cycle(order))]
 
 
 def fixed_load(ctx, concurrency: int, n: int, start: int = 0) -> dict:

@@ -21,6 +21,7 @@ def test_every_run_gets_the_same_requests_for_one_seed():
     assert [r.id for r in ab.requests(POOL, 12, 8)] != [r.id for r in one]
     later = ab.requests(POOL, 12, 7, start=12)                      # the next run against the same engine
     assert not {r.id for r in later} & {r.id for r in one}
+    assert [r.id.split("#")[0] for r in later] == [r.id.split("#")[0] for r in one]     # the same records, new salts
 
 
 def test_pairs_compare_b_over_a_and_an_invalid_pair_is_left_out():

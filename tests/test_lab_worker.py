@@ -312,4 +312,6 @@ def test_live_ab_serves_once_and_sets_each_arm_on_the_running_engine(tmp_path, m
     assert [(r["arm"], r["settings"]["max_batch_size"], r["start"]) for r in out["runs"]] == [
         ("A", 0, 0), ("B", 5, 500), ("B", 5, 1000), ("A", 0, 1500)]                # no run repeats another's prompts
     assert abs(out["delta_pct"] - 5.0) < 1e-9
+    with pytest.raises(ValueError, match="same settings"):
+        worker.job_live_ab({"tree": tmp_path}, tmp_path, {"a": {"max_batch_size": 1}, "b": {"prefill_step_rows": 1}}, {})
 

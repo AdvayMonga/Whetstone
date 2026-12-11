@@ -181,6 +181,8 @@ def job_live_ab(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     from lab.profile import gpu
     t = target.load()
     runs = []
+    if args["a"].keys() != args["b"].keys():        # a setting only one arm sets would stay on for the other
+        raise ValueError("live_ab: both arms must set the same settings")
     with container.quiet(args.get("workbench")) as killed, engine.using(build.python_for(inputs["tree"])), \
             serve.Served(inputs["tree"], t.engine, log=out / "engine.log", jailed=args["jailed"],
                          env_extra={"LIVE_SETTINGS": "1"}) as srv:
