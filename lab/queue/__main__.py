@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import io
 import os
+import shlex
 import sys
 import tarfile
 import time
@@ -28,6 +29,8 @@ def wait(q: J.Queue, ids: list[str], sleep=time.sleep) -> list[J.Status]:
     seen: set[str] = set()
     while True:
         got = {s.job.id: s for s in q.statuses() if s.job.id in ids}
+        if got.keys() != set(ids):
+            raise ValueError(f"no such job: {', '.join(sorted(set(ids) - got.keys()))}")
         for id in ids:
             if id in got and got[id].end and id not in seen:
                 seen.add(id)
@@ -67,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     remote = open_remote()
     if a.cmd == "submit":
-        command = " ".join(a.command[1:] if a.command[:1] == ["--"] else a.command)
+        command = shlex.join(a.command[1:] if a.command[:1] == ["--"] else a.command)
         if not command:
             ap.error("submit needs a command")
         env = {k: os.environ[k] for k in ("LAB_TARGET",) if k in os.environ}
