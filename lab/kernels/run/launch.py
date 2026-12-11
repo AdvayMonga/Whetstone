@@ -41,18 +41,18 @@ def tidy(v: vm.VM, st: dict) -> bool:
     return True
 
 
-def go(v: vm.VM, run: str, job: list[str]) -> None:
-    """The VM running and set up (created with the service account, or a stopped one started) and `job` (a module and
-    its arguments) started on it with the run, the VM, its instance and its deadline; a VM this call created or
-    started is deleted when a step fails."""
+def go(v: vm.VM, run: str, job: list[str], setup: str = vm.SETUP, minutes: int = vm.MAX_MINUTES) -> None:
+    """The VM running, armed for `minutes` and set up by the script `setup` (created with the service account, or a
+    stopped one started) and `job` (a module and its arguments) started on it with the run, the VM, its instance and
+    its deadline; a VM this call created or started is deleted when a step fails."""
     p = v.provider
     try:
         record = vm.start(v, account=p.account())
         vm.wait_ssh(v, record)
         if vm.left_s(v) < 60:
-            vm.arm(v, record, vm.MAX_MINUTES)
+            vm.arm(v, record, minutes)
         p.allow_stop(v.name)
-        if vm.setup(v):
+        if vm.setup(v, setup):
             raise RuntimeError(f"`lab vm setup` failed on {v.name}")
         record = v.provider.get(v.name)
         deadline = time.time() + vm.left_s(v)

@@ -1,0 +1,29 @@
+# The target: insystem, the Rust engine, serving gpt-oss-20b. Select with LAB_TARGET=evals/targets/insystem.toml.
+
+[model]
+name = "openai/gpt-oss-20b"
+max_model_len = 8192
+
+[engine]
+repo = "../insystem"                         # relative to this repo; LAB_ENGINE_REPO overrides
+python = ".venv/bin/python"                  # on the VM: this environment's interpreter (lab/kernels/insystem/vm-setup.sh)
+api = "vllm"
+launch = "target/release/insystem serve --model ~/models/gpt-oss-20b --device cuda --addr 127.0.0.1:{port}"
+write = ["models/gpt_oss/*"]
+test = "cargo test -q --release"
+lint = "cargo clippy -q --release"
+
+[yardstick]                                  # another engine on the same GPU type and corpus, a fact for the agents
+facts = '''
+vLLM 0.35.0 serving the same corpus on an NVIDIA H200, GPU time of one decode step while every sequence decodes
+(nsys): 3.99 ms with 4 requests in flight, 5.42 ms with 16.
+Its kernels with 16 in flight, ms per step: _matmul_ogs_NNT_bf16xbf16xmxfp4_16x256x128x1_swiglu 2.05 (24.5 launches),
+_matmul_ogs_NNT_bf16xbf16xmxfp4_16x256x128x1 1.41 (24.5), device_kernel 0.45 (49.1), cuBLAS nvjet kernels 0.87 in
+all, splitKreduce_kernel 0.11 (49.1), _reduce_grouped 0.09 (24.5).
+With 4 in flight: _matmul_ogs ..._swiglu 1.25, _matmul_ogs 0.91, device_kernel 0.34, cuBLAS nvjet kernels 0.88 in
+all, splitKreduce_kernel 0.09, _reduce_grouped 0.08.
+The same measurement of this engine's start: 4.45 ms with 4 in flight, 8.00 ms with 16.
+'''
+
+[corpus]
+dir = "evals/regimes"

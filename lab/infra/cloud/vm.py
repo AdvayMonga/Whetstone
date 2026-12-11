@@ -26,6 +26,7 @@ START_TIMEOUT_S = 900.0
 STOP_TIMEOUT_S = 600.0
 SSH_TIMEOUT_S = 300.0
 MAX_MINUTES = 12 * 60    # a started VM is deleted this long after `lab vm start`
+SETUP = "lab/infra/cloud/vm-setup.sh"
 
 
 @dataclass(frozen=True)
@@ -275,9 +276,10 @@ def _lost(vm: VM) -> bool:
         time.sleep(POLL_S)
 
 
-def setup(vm: VM) -> int:
-    """vm-setup.sh on the VM: the engine's venv, the weights, the GPU's counters."""
-    return run(vm, f"bash {vm.env_dir}/lab/infra/cloud/vm-setup.sh {vm.remote_dir}")
+def setup(vm: VM, script: str = SETUP) -> int:
+    """`script` of this environment on the VM, given the engine tree (vm-setup.sh: the engine's venv, the weights, the
+    GPU's counters)."""
+    return run(vm, f"bash {vm.env_dir}/{script} {vm.remote_dir}")
 
 
 def restart(vm: VM) -> bool:
