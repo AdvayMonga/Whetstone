@@ -22,6 +22,7 @@ COMMANDS = {
     "corpus": {"build": "evals.regimes.build_corpus", "fetch": "evals.regimes.fetch_traces", "lengths": "evals.regimes.lengths"},
     "regimes": "evals.loadgen", "clientcheck": "evals.loadgen.clientcheck", "synth": "evals.loadgen.synth",
     "arrivals": "evals.loadgen.arrivals", "traffic": "evals.loadgen.logs", "sim": "evals.sim", "crossover": "lab.profile.crossover",
+    "queue": "lab.queue",
     "vm": "lab.infra.cloud.vm", "gpucheck": "lab.infra.cloud.gpucheck", "jail": "lab.infra.sandbox.container",
     "peaks": "lab.infra.context.peaks", "layers": "lab.infra.context.layers",
     "trace-contract": "lab.infra.runner.trace_contract",
