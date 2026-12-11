@@ -203,7 +203,7 @@ def run(p: Plan, task: Task, parts: Parts, remote: Remote, work: Path, root: Pat
                 except ServeError as e:     # a config that does not serve is measured as failed
                     res.update(passed=False, gain_pct=None, value=None, unserved=str(e)[-2000:])
                 node = Node(n, parent, key, settings, group, res["passed"], res["value"], res["gain_pct"],
-                            (time.monotonic() - t0) / 3600, hyp, expect)
+                            (time.monotonic() - t0) / 3600, hyp, expect, res.get("unserved", "")[-500:])
             except Exception as e:          # noqa: BLE001  a failed proposal is recorded; the run goes on
                 res["error"] = f"{type(e).__name__}: {e}"[-2000:]
             if node is not None:

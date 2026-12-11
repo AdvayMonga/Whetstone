@@ -233,8 +233,10 @@ def test_reply_and_proposal_checks(space):
             proposer(bad).next(t, (), best, {})
     t.add(Node(1, 0, (), {"max-num-seqs": 512}, "memory", True, 10.0, 0.0, 0.1, "a hypothesis"))
     asked = []
+    t.add(Node(2, 0, (), {"block-size": 32}, "memory", False, None, None, 0.1, "another", None, "unrecognized arguments"))
     Proposer(lambda s, u: (asked.append(u) or "{}", 0.0), space, {})._ask("", history(t))
     assert "a hypothesis" not in asked[0] and '"value": 10.0' in asked[0]      # the history is numbers only
+    assert "unrecognized arguments" in asked[0]                                # and why a config did not serve
     with pytest.raises(ProposalError):
         proposer({"set": {"max-num-seqs": 512}, "expect_pct": 1}).next(t, (), best, {})   # already measured
     with pytest.raises(ProposalError):
