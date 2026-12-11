@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -37,6 +38,28 @@ def test_a_fixed_length_answer_runs_to_max_tokens_and_an_early_stop_is_truncated
     finally:
         srv.shutdown()
         plain.shutdown()
+
+
+def test_streamed_reasoning_counts_as_generated_text():
+    from evals.loadgen.client import Row, _Stream
+    s, t = _Stream(), iter([1.0, 2.0, 3.0])
+    for d in ({"reasoning_content": "think"}, {"reasoning": "more"}, {"content": "42"}):
+        s.feed(b"data: " + json.dumps({"choices": [{"delta": d, "finish_reason": None}]}).encode(), lambda: next(t))
+    s.feed(b"data: [DONE]", None)
+    row = s.row(Row("a", "", 0.0, 0.0), Request("a", [], 3), 0.0, 4.0, lambda x: x.split())
+    assert (row.status, row.text, row.ttft_s) == ("ok", "thinkmore42", 1.0)
+
+
+def test_tokens_without_text_are_not_a_silent_drop():
+    from evals.loadgen.client import Row, _Stream
+    def row(usage):
+        s = _Stream()
+        for chunk in ({"choices": [{"delta": {"content": ""}, "finish_reason": "length"}]}, {"choices": [], "usage": usage}):
+            s.feed(b"data: " + json.dumps(chunk).encode(), lambda: 1.0)
+        s.feed(b"data: [DONE]", None)
+        return s.row(Row("a", "", 0.0, 0.0), Request("a", [], 3), 0.0, 4.0, None)
+    assert row({"prompt_tokens": 9, "completion_tokens": 3}).status == "ok"      # a reasoning model's channel header
+    assert row({"prompt_tokens": 9, "completion_tokens": 0}).status == "silent_drop"
 
 
 def test_token_ids_are_sent_as_a_streamed_text_completion():

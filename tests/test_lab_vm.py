@@ -9,6 +9,7 @@ import stat
 
 import pytest
 
+from evals.targets import target
 from lab.infra.cloud import vm as labvm
 from lab.infra.cloud.providers import ProviderError, nebius
 from test_lab_nebius import FAKE as FAKE_NEBIUS
@@ -113,6 +114,7 @@ def test_cli_stop_deletes_unless_keep_disk(fake, monkeypatch, capsys):
 
 def test_run_pushes_runs_in_repo_dir_and_fetches(fake, monkeypatch):
     monkeypatch.setenv("LAB_ENGINE_REPO", str(labvm.engine.ENV_ROOT))     # its sha ships as ENGINE_GIT_SHA
+    monkeypatch.setattr(target, "_cache", {})                                # a target loaded earlier ignores it
     vm = labvm.VM(name="t4", remote_dir="~/repo")
     local = fake / "out"
     assert labvm.run(vm, "python -m lab.profile.profile", fetch_dir="lab/runs", local=local) == 0
@@ -370,3 +372,21 @@ def test_a_provider_error_after_a_dropped_session_still_deletes(fake, monkeypatc
     monkeypatch.setattr(type(vm.provider), "get", flaky_get)
     assert labvm.run(vm, "true", keep=False) == 255
     assert real_get(vm.provider, "t11") is None
+
+
+def test_push_carries_a_complete_reference_so_the_vm_need_not_rebuild_it(fake, monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from evals.targets import target
+    ref = tmp_path / "local" / "equiv" / "ref"
+    ref.mkdir(parents=True)
+    monkeypatch.setattr(target, "load", lambda: SimpleNamespace(reference_dir=ref, engine_repo=tmp_path))
+    monkeypatch.setattr(labvm.engine, "ENV_ROOT", tmp_path)
+    monkeypatch.setenv("LAB_ENGINE_REPO", str(tmp_path))
+    vm = labvm.VM(name="t4", remote_dir="~/repo")
+    record = vm.provider.create("t4", vm.keyfile, True, None) or vm.provider.get("t4")
+    labvm.push(vm, record)
+    assert len([c for c in calls(fake) if c[0] == "rsync"]) == 2                  # incomplete: left for the VM
+    (ref / "meta.json").write_text("{}")
+    labvm.push(vm, record)
+    last = [c for c in calls(fake) if c[0] == "rsync"][-1]
+    assert last[-2:] == [f"{ref}/", "lab@203.0.113.9:~/Whetstone/local/equiv/ref/"]

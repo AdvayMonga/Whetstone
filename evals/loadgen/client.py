@@ -22,6 +22,7 @@ class Request:
     turn_index: int | None = None
     ignore_eos: bool = False          # the server runs to max_tokens past its stop token
     prompt_ids: list[int] | None = None   # token ids sent as a text completion's prompt, in place of `messages`
+    tools: list[dict] | None = None       # the chat request's tool definitions
 
 
 @dataclass
@@ -61,6 +62,8 @@ def _encode(model: str, req: Request, chat_kwargs: dict | None, trace_prefix: st
         body["prompt"] = req.prompt_ids
     else:
         body["messages"] = req.messages
+        if req.tools:
+            body["tools"] = req.tools
     if chat_kwargs and req.prompt_ids is None:
         body["chat_template_kwargs"] = dict(chat_kwargs)
     if req.ignore_eos:            # special tokens kept in the text
@@ -89,7 +92,8 @@ class _Stream:
         chunk = json.loads(line[6:])
         self.usage = chunk.get("usage") or self.usage
         for ch in chunk.get("choices") or []:
-            text = (ch.get("delta") or {}).get("content") or ch.get("text")
+            d = ch.get("delta") or {}           # reasoning models stream their thinking in a field of its own
+            text = d.get("content") or d.get("reasoning_content") or d.get("reasoning") or ch.get("text")
             if text:
                 if self.first is None:
                     self.first = clock()
@@ -111,7 +115,7 @@ class _Stream:
         if self.first is not None:
             row.ttft_s = self.first - scheduled
         recount(row, count_tokens)
-        if not row.text:
+        if not row.text and not (usage and usage.get("completion_tokens")):   # tokens with no text: all template tokens
             row.status, row.detail = "silent_drop", "200 with no generated text"
         elif not self.done and self.finish is None:
             row.status, row.detail = "truncated", "stream ended without a finish reason or [DONE]"

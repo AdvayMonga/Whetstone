@@ -1,0 +1,55 @@
+name: referee
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "evals/**"
+      - "tests/**"
+      - ".github/workflows/referee.yml"
+  pull_request:
+    paths:
+      - "evals/**"
+      - "tests/**"
+      - ".github/workflows/referee.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The referee and gates: the test scripts that need only evals/, synthetic data, CPU.
+  referee:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [compare, rest]      # the slow script runs alone, beside the rest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: .github/workflows/referee.yml
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install pandas pyarrow huggingface_hub safetensors pytest
+      - name: Script tests
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          set -e
+          for t in tests/test_*.py; do
+            case "$t" in
+              tests/test_lab_*|tests/test_regimes.py) continue ;;    # lab.yml, regimes.yml
+              tests/test_compare.py) [ "$PART" = compare ] || continue ;;
+              *) [ "$PART" = rest ] || continue ;;
+            esac
+            grep -qE '^[[:space:]]*(from|import) lab\b' "$t" && continue    # lab.yml runs these
+            echo "== $t"; python "$t"
+          done

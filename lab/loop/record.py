@@ -95,10 +95,11 @@ def report(run: str, records: list[dict]) -> str:
 
 
 def finish(remote: Remote, run: str, state: dict, records: list[dict], stop: Callable[[], None],
-           root: Path = ledger.ROOT) -> None:
-    """The report, the ledger and the final status into the store, then `stop`, which runs even when an upload fails."""
+           root: Path = ledger.ROOT, render: Callable[[str, list[dict]], str] = report) -> None:
+    """The report (`render`ed), the ledger and the final status into the store, then `stop`, which runs even when an
+    upload fails."""
     try:
-        _put(remote, f"{PREFIX}/{run}/report.md", report(run, records))
+        _put(remote, f"{PREFIX}/{run}/report.md", render(run, records))
         sync.push(root, remote)
         record(remote, run, state, root)
     except Exception:                            # noqa: BLE001

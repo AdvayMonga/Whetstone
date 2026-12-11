@@ -1,0 +1,84 @@
+# insystem's search space (lab/configs/space.py): its drop-in image, served by its native command (the vllm form
+# ignores insystem's own flags), and the knobs that command takes. One GPU, gpt-oss-style models, bf16 KV (no
+# parallel, weights or KV-dtype knobs yet).
+
+[server]
+image = "ghcr.io/advaymonga/insystem:0.1.1-vllm"
+serve = "insystem serve --model {model} {max_model_len} --adapt-every-s 0 {args}"
+launch = """docker run --rm --init --name lab-configs --gpus '"device={devices}"' --network host --ipc host {env} \
+  -v $HOME/.cache/huggingface:/root/.cache/huggingface --entrypoint insystem {image} \
+  serve --model {model} --addr 127.0.0.1:{port} {max_model_len} --adapt-every-s 0 {args}"""
+stop = "docker rm -f lab-configs"
+health = "/ready"
+metrics = "/metrics"
+metrics_prefix = "insystem_"
+api = "vllm"
+startup_timeout_s = 1800
+
+# Knob values leave out insystem's own defaults (0.9, 64, 16, 512, 512, depth 2): DEFAULT covers them.
+# --adapt-every-s 0 in both: the engine's own re-planning would move a searched speculation depth under the search.
+[groups.speculation]
+branch = true
+hint = "decode share of step time x (accepted tokens per step - 1) / (1 + draft cost); n-gram drafts, greedy requests only"
+
+[groups.cache]
+hint = "the share of prompt tokens already cached by an earlier turn of the same conversation x prefill's share of step time"
+
+[groups.memory]
+hint = "how often requests wait for KV space (requests_waiting, kv_cache_usage_ratio) x the batch that space would add"
+
+[groups.prefill]
+hint = "how much TTFT or decode stalls from long prefills limit goodput; from the latency percentiles at the goodput load"
+
+[groups.runtime]
+hint = "host time between GPU steps as a share of step time"
+
+[knobs.num-speculative-tokens]
+kind = "arg"
+group = "speculation"
+values = [2, 4, 8]
+
+[knobs.no-prefix-caching]
+kind = "arg"
+group = "cache"
+values = [true]                              # an ablation: prefix caching is on by default
+
+[knobs.kv-store-gb]
+kind = "arg"
+group = "cache"
+values = [16, 64]
+
+[knobs.gpu-memory-utilization]
+kind = "arg"
+group = "memory"
+values = [0.85, 0.92, 0.95]
+
+[knobs.max-num-seqs]
+kind = "arg"
+group = "memory"
+values = [32, 128, 256]
+
+[knobs.block-size]
+kind = "arg"
+group = "memory"
+values = [32]
+
+[knobs.decode-reserve-tokens]
+kind = "arg"
+group = "memory"
+values = [128, 256, 1024]
+
+[knobs.max-num-batched-tokens]
+kind = "arg"
+group = "prefill"
+values = [1024, 2048, 4096, 8192]
+
+[knobs.pipeline-depth]
+kind = "arg"
+group = "runtime"
+values = [1]
+
+[knobs.no-cuda-graphs]
+kind = "arg"
+group = "runtime"
+values = [true]                              # an ablation: decode steps replay CUDA graphs by default
