@@ -183,7 +183,7 @@ class Judge:
             return {n: self.bench(self.s.repo / BIN, self.base, n)["times"] for n in self.s.loads}
 
     def stage(self, code: str, stage: int) -> dict:
-        """{metrics, artifacts} of one of the search's stages. A timed program's score is the geometric mean of
+        """{metrics, artifacts} of one of the judge's stages. A timed program's score is the geometric mean of
         its speedups under the loads; its interval runs from the lowest low end to the highest high end."""
         try:
             built = self.build(code)

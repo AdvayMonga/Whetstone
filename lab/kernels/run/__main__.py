@@ -2,8 +2,8 @@
 when the search ends; `lab kernels status` reads it and deletes the stopped VM. This host only starts it.
 
   lab kernels run --task TASK --regime R   a new run, its kernels captured and timed at regime R's load
-  lab kernels run --task insystem --regime R   both arms on insystem's model directory, serving regime R's corpus
-  lab kernels run --task insystem-agents:USD --regime R   the agents alone, with a budget of USD
+  lab kernels run --task insystem:USD --regime R   agents on insystem's model directory with a budget of USD,
+                                                   serving regime R's corpus
   lab kernels run --run RUN            the stopped run RUN again, from its last saved generation
 """
 from __future__ import annotations
@@ -20,7 +20,7 @@ from lab.kernels.run import launch
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="lab kernels run", description=__doc__.split("\n")[0])
     g = ap.add_mutually_exclusive_group(required=True)
-    g.add_argument("--task", help="the region to search: region:FIRST:LAST; or insystem")
+    g.add_argument("--task", help="the region to search: region:FIRST:LAST; or insystem:USD")
     g.add_argument("--run", help="a stopped run to go on with")
     ap.add_argument("--regime", help="the regime whose load the kernels are captured and timed at (a new run)")
     a = ap.parse_args(argv)

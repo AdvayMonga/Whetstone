@@ -1,1 +1,1 @@
-"""insystem as the kernel search's subject: a model directory is the program, judged inside the engine."""
+"""insystem as the kernel agents' subject: a model directory is the program, judged inside the engine."""

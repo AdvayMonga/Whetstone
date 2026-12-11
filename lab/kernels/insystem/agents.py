@@ -1,8 +1,8 @@
-"""lab kernels insystem-agents --repo DIR --weights DIR --reference FILE --requests FILE --out DIR --budget USD
-                               [--scratch DIR] [--n 4] [--library DIR] [--facts FILE]
+"""lab kernels insystem --repo DIR --weights DIR --reference FILE --requests FILE --out DIR --budget USD
+                        [--scratch DIR] [--n 4] [--library DIR] [--facts FILE]
 
-Agents that each change their own engine checkout, share one board, one GPU and one budget; judged as the search's
-programs are. An agent's session is given the budget a slice at a time and goes on, when its turn ends, for as long
+Agents that each change their own engine checkout, share one board, one GPU and one budget, each program
+judged inside the engine (judge.py). An agent's session is given the budget a slice at a time and goes on, when its turn ends, for as long
 as the budget lasts. A run stopped part way goes on: an agent whose checkout is still on this disk goes on with its
 session, and what a stopped slice had spent is not in the run's dollars (`uncounted_sessions`)."""
 from __future__ import annotations
@@ -15,7 +15,6 @@ import sys
 from pathlib import Path
 
 from lab.kernels.insystem import board
-from lab.kernels.insystem.__main__ import facts
 from lab.kernels.insystem.finish import DETECTOR, finish
 from lab.kernels.insystem.judge import MODEL, Judge, Settings
 
@@ -39,6 +38,35 @@ The best program is the fastest judged one that is faster than the start beyond 
 All agents draw on one budget of ${budget:.2f}; the work ends when it is spent."""
 AGAIN = "This machine stopped and started again. Your session and your checkout are as they were."
 MORE = "Your turn ended. ${left:.2f} of the shared budget is left."
+
+
+GOAL = ("The program is the model directory of an LLM inference engine: every file of it, each after a `//=== path` "
+        "line. `forward.rs` queues one step's kernel launches; `kernels/*.cu` are the CUDA kernels it launches; "
+        "`weights.rs` loads the weights and lays them out. A changed program is built into the engine beside the "
+        "program the run started from.")
+
+
+def setting(s: Settings, gpu: str, times: dict, counters: dict) -> str:
+    """The facts a program is judged under."""
+    return "\n".join([
+        GOAL, "# The setting (facts)",
+        f"GPU: {gpu}; kernels are compiled by nvcc for {s.arch} with -O3 -std=c++17.",
+        f"The engine serves the corpus once under each load: {' and '.join(map(str, s.loads))} requests in flight, as "
+        "many requests served. Each decode step is replayed four times as CUDA graphs: start, program, program, "
+        "start. A load's speedup is the start's total decode time over the program's (`speedup_at_N`), with a 95% "
+        "interval over steps. The score is the geometric mean of the loads' speedups; `ci95_low` is the lowest low "
+        "end of their intervals and `ci95_high` the highest high end.",
+        "Before it is timed a program's outputs are checked against the reference model's log-probabilities; the "
+        "run's winner is checked in six engine modes.",
+        f"The start's time per op of a step, by load: {json.dumps(times)}",
+        "The start's kernels over one decode step of one request, by total time, each with its launches and the ncu "
+        f"counters of its longest launch: {counters.get('ncu') or counters.get('ncu_error')}"])
+
+
+def facts(s: Settings, judge: Judge, gpu: str) -> str:
+    """The setting, from the start measured now."""
+    from lab.kernels.insystem.judge import BIN
+    return setting(s, gpu, judge.baseline(), judge.counters(s.repo / BIN, judge.base))
 
 
 class Pool:
@@ -129,7 +157,7 @@ async def agent(name: str, s: Settings, logs: Path, system: str, pool: Pool, lib
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="lab kernels insystem-agents")
+    ap = argparse.ArgumentParser(prog="lab kernels insystem")
     for name in ("repo", "weights", "reference", "requests", "out"):
         ap.add_argument(f"--{name}", required=True, type=Path)
     ap.add_argument("--budget", required=True, type=float)
@@ -164,7 +192,7 @@ def main(argv: list[str] | None = None) -> int:
         return text
     programs = [{"code": (s.work / "programs" / r["program"]).read_text(), "metrics": r["metrics"]}
                 for r in board.rows(s.work) if "metrics" in r]
-    r = finish(judge, out, "agents", programs, sum(e["usd"] for e in ends) + spent[0], detect.detector(read),
+    r = finish(judge, out, programs, sum(e["usd"] for e in ends) + spent[0], detect.detector(read),
                uncounted_sessions=sum(e["uncounted"] for e in ends))
     print(json.dumps(r))
     return 0

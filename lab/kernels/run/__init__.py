@@ -19,7 +19,7 @@ from lab.targets import engine
 PREFIX = "runs/kernels"
 JOB = "lab.kernels.run.job"            # the module `launch.go` starts on the VM
 INSYSTEM = {"job": "lab.kernels.insystem.job", "setup": "lab/kernels/insystem/vm-setup.sh", "minutes": 48 * 60}
-OWN = {"insystem": INSYSTEM, "insystem-agents": INSYSTEM}      # by the task's name before any `:`
+OWN = {"insystem": INSYSTEM}      # by the task's name before any `:`
 SKIP = ("tree", "samples", "holder")      # the engine tree, the captured samples, the held weights: rebuilt on the VM
 SNAPSHOT = re.compile(r"/(\d+)\.json$")
 

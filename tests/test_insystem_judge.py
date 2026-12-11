@@ -101,19 +101,17 @@ def test_board_keeps_judged_programs_and_posts():
         assert "best" not in again and board.best(j.s.work)["program"] == row["program"]
 
 
-def test_finish_names_the_winner_and_tables_two_runs():
+def test_finish_names_the_winner():
     with tempfile.TemporaryDirectory() as d:
         j = _judge(Path(d), [])
         code = pack(j.s.repo / "models/gpt_oss")
         ok = {"correct": 1.0, "combined_score": 1.1, "ci95_low": 1.05, "ci95_high": 1.15}
         programs = [{"code": code, "metrics": ok}, {"code": code + "x", "metrics": {"correct": 0.0}}]
         (Path(d) / "a").mkdir()
-        r = finish.finish(j, Path(d) / "a", "search", programs, 12.345)
+        r = finish.finish(j, Path(d) / "a", programs, 12.345)
         assert r["winner"] == ok and r["judged"] == 2 and r["correct"] == 1 and r["faster_beyond_noise"] == 1
-        assert finish.finish(j, Path(d) / "a", "agents", programs, 1.0, lambda c, row: "flagged")["winner"] is None
-        head = finish.versus(j, code, code)
-        text = finish.table(r, {**r, "arm": "agents", "winner": None}, head)
-        assert "| Winner's speedup over the start | 1.1000 | none |" in text and "2.2000 (1.0500 to 4.6000)" in text
+        assert (Path(d) / "a/best_program.txt").read_text() == code and r["usd"] == 12.35
+        assert finish.finish(j, Path(d) / "a", programs, 1.0, lambda c, row: "flagged")["winner"] is None
 
 
 def test_agents_share_one_budget_and_go_on_after_a_stop():
@@ -172,7 +170,7 @@ def test_a_try_goes_on_the_board_and_news_is_what_others_added():
 if __name__ == "__main__":
     test_agents_share_one_budget_and_go_on_after_a_stop()
     test_a_try_goes_on_the_board_and_news_is_what_others_added()
-    test_finish_names_the_winner_and_tables_two_runs()
+    test_finish_names_the_winner()
     test_board_keeps_judged_programs_and_posts()
     test_pack_round_trips()
     test_stages()
