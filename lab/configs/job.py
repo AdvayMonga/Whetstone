@@ -85,8 +85,10 @@ def main(argv: list[str] | None = None) -> int:
                 remote.put(ref + p.name, p)
         from lab.kernels.search.llm import Claude
         o = task.objective
+        gpus = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"],
+                              capture_output=True, text=True, check=True).stdout.splitlines()
         proposer = Proposer(Claude(), task.space, {
-            "model": t.model, "objective": {"metric": o.metric, "unit": o.unit, "better": o.better, "regime": o.regime},
+            "model": t.model, "gpus": gpus, "objective": {"metric": o.metric, "unit": o.unit, "better": o.better, "regime": o.regime},
             "limits": {"ttft_s": t.conversational.ttft_s, "tpot_s": t.conversational.tpot_s, "at": "p99"}})
         args = (plan(a.run, a.n, a.budget, gpu_rate()[0], a.vm), task,
                 search.Parts(Bench(task, t), proposer, stop), remote, work)
