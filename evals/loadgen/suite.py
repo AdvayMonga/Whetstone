@@ -67,6 +67,7 @@ class Ctx:
     hints: dict = field(default_factory=dict)   # {regime: {"load" | "concurrency": x}}: where the base's search ended
     bands: dict = field(default_factory=dict)   # {regime: run-to-run band %}: the search's resolution
     tol: float | None = None                    # the search's relative resolution for every regime, over the bands
+    win_only: bool = False             # a hinted search first probes the lowest load a win must pass; a miss ends it
     client_procs: int | None = None             # client processes (default: 4 open loop, 1 closed loop)
     client_cpus: list | None = None             # cores the client runs on (Linux), apart from the server's
     on_rows: object = None             # called with each run_open/run_closed call's rows
@@ -134,7 +135,8 @@ class Ctx:
         hint = (self.hints.get(regime) or {}).get("load")
         if not hint:
             return {"start": start, "rel_tol": tol}
-        return {"start": hint, "rel_tol": tol, "growth": 1 + 2 * tol, "min_load": hint / 16}
+        out = {"start": hint, "rel_tol": tol, "growth": 1 + 2 * tol, "min_load": hint / 16}
+        return {**out, "must_pass": hint * (1 + 2 * tol)} if self.win_only else out   # the first load above the band
 
     @classmethod
     def from_target(cls, t, url: str, **kw) -> "Ctx":

@@ -211,11 +211,13 @@ def summarize(rows: list[Row], limits: Limits, elapsed_s: float | None = None) -
 
 
 def find_goodput(probe: Callable[[float], dict], start: float, max_probes: int = 40, rel_tol: float = 0.1,
-                 min_load: float | None = None, growth: float = 2.0) -> dict:
+                 min_load: float | None = None, growth: float = 2.0, must_pass: float | None = None) -> dict:
     """Highest load x with probe(x)["meets_limits"]: grow or shrink geometrically from `start`, then bisect.
-    Returns {goodput, fails_at (lowest failing load), stopped: resolved|invalid|below_min|probe_budget, probes}."""
+    `must_pass`: the first load probed; a miss there ends the search (stopped: cannot_win).
+    Returns {goodput, fails_at (lowest failing load), stopped: resolved|invalid|below_min|probe_budget|cannot_win,
+    probes}."""
     min_load = start / 16 if min_load is None else min_load
-    probes, lo, hi, x, step, stopped = [], 0.0, None, start, growth, "probe_budget"
+    probes, lo, hi, x, step, stopped = [], 0.0, None, must_pass or start, growth, "probe_budget"
     for _ in range(max_probes):
         s = probe(x)
         probes.append({"load": x, **s})
@@ -226,6 +228,9 @@ def find_goodput(probe: Callable[[float], dict], start: float, max_probes: int =
             lo = x
         else:
             hi = x
+        if must_pass and lo == 0.0:
+            stopped = "cannot_win"
+            break
         if hi is None:
             x *= step
             step = min(step * step, 2.0)

@@ -19,7 +19,7 @@ EQUIV_KEYS = ("verdict", "passed", "reasons", "gates", "metrics", "thresholds", 
 
 
 def bench(wk, tree: Path, regimes, out: Path, seed: int = SEED, **search) -> dict:
-    """The worker's `measure` job on the seen split, passive data into `out`; `search`: hints, bands, tol."""
+    """The worker's `measure` job on the seen split, passive data into `out`; `search`: hints, bands, tol, win_only."""
     out.mkdir(parents=True, exist_ok=True)
     return wk.call("measure", {"tree": tree}, {"names": list(regimes), "split": "seen", "tier": BENCH_TIER,
                                                "seed": seed, "jailed": True, "passive": True, "workbench": None,
@@ -75,6 +75,7 @@ def measure(c: Candidate, cal: Calibration, t: target.Target, wk, work: Path,
     eq = judged(wk, c.tree, cal.reference, work / "equiv", root)
     if not eq["passed"]:
         return Measurement(False, {k: eq.get(k) for k in EQUIV_KEYS}, seconds=time.monotonic() - t0)
-    r = bench(wk, c.tree, cal.regimes, work / "bench", hints=search_hints(cal.baseline.metrics), bands=cal.bands)
+    r = bench(wk, c.tree, cal.regimes, work / "bench", hints=search_hints(cal.baseline.metrics), bands=cal.bands,
+              win_only=True)
     prof = profile(wk, c.tree, work / "profile", t, root)
     return measured(eq, r, work / "bench", prof, t, root, time.monotonic() - t0)

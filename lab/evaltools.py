@@ -36,14 +36,15 @@ def _regimes(args: dict, default: tuple[str, ...]) -> list[str]:
 
 def run_regimes(url: str, t: target.Target, names: list[str], split: str, tier: str, seed: int,
                 rows: list | None = None, hints: dict | None = None, bands: dict | None = None,
-                tol: float | None = None) -> list[dict]:
+                tol: float | None = None, win_only: bool = False) -> list[dict]:
     """Each regime's result; with `rows`, every measured client row is appended to it, tagged with its regime.
     `hints` / `bands`: where the base's searches ended and each regime's noise band; `tol`: the searches' relative
-    resolution, over the bands."""
+    resolution, over the bands; `win_only`: a search that cannot end in a win stops at its first probe."""
     from evals.loadgen import suite
     watch = split == "seen"             # only the seen split's progress goes to the dashboard
     ctx = suite.Ctx.from_target(t, url, split=split, tier=tier, seed=seed, rows=rows, hints=hints or {},
-                                bands=bands or {}, tol=tol, on_rows=_progress if watch else None)
+                                bands=bands or {}, tol=tol, win_only=win_only,
+                                on_rows=_progress if watch else None)
     out = []
     for n in names:
         if watch:
@@ -71,7 +72,8 @@ def headline(results: list[dict]) -> dict:
     for r in results:
         h = {"objective": r["objective"], "value": r["value"], "better": r["better"], "valid": r["valid"],
              "invalid_reasons": r["invalid_reasons"], **({"concurrency": r["concurrency"]} if r.get("concurrency") else {}),
-             **({"sittings_per_s": r["sittings_per_s"]} if r.get("sittings_per_s") else {})}
+             **({"sittings_per_s": r["sittings_per_s"]} if r.get("sittings_per_s") else {}),
+             **({"stopped": "cannot_win"} if r.get("stopped") == "cannot_win" else {})}   # why it has no value
         if r.get("profile"):
             g = out.get(r["regime"])
             h.update(profile=r["profile"], general={"value": g["value"], "valid": g["valid"]} if g else None)

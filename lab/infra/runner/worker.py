@@ -82,7 +82,7 @@ def job_test(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
 
 def job_measure(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     """`args`: names, split, tier, seed, jailed, passive (keep device/telemetry/client rows in `out`), hints, bands,
-    tol.
+    tol, win_only.
     One engine launch per profile, general first; every result and row carries its `profile` (None = general), and a
     profile's passive data lands in `out/profiles/<regime>/`. A failed profile launch makes its regimes invalid; a
     failed general launch, a busy GPU or a contaminated measurement raises."""
@@ -104,7 +104,8 @@ def job_measure(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
                     with serve.Served(inputs["tree"], t.engine, log=out / ENGINE_LOG, jailed=args["jailed"],
                                       artifacts=where, env_extra=profiles.env(t, prof)) as srv:
                         got = run_regimes(srv.url, t, names, args["split"], args["tier"], args["seed"], rows,
-                                          args.get("hints"), args.get("bands"), args.get("tol"))
+                                          args.get("hints"), args.get("bands"), args.get("tol"),
+                                          bool(args.get("win_only")))
                         srv.exclusive()
                     ready[prof] = srv.ready_s
                 except (serve.GpuBusy, serve.Contaminated):

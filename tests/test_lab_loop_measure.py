@@ -66,6 +66,7 @@ def test_measure_benches_a_passing_candidate_from_where_the_baseline_ended(tmp_p
     assert [j for j, _, _ in wk.calls] == ["equiv", "measure", "profile"]
     args = wk.calls[1][2]
     assert args["seed"] == 0 and args["split"] == "seen" and args["bands"] == cal.bands and "hints" in args
+    assert args["win_only"] is True
     assert m.correct and m.metrics["saturated"]["value"] == 150.0 and m.profile["layers"]
 
 
