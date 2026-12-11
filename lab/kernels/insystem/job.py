@@ -1,6 +1,6 @@
-"""The agents on this VM, start to end, with the task's budget (`insystem:USD`), the target's yardstick among their
-facts and ~/reference as their library. The run folder and the ledger go to the store every SAVE_S and at each
-stage; the VM stops itself at the end, also after a failure and before its deadline (`lab kernels status` deletes
+"""The agents on this VM, start to end, with the task's budget and the steps they are scored on
+(`insystem:USD[:decode|prefill]`), the target's yardstick among their facts and ~/reference as their library. The
+run folder and the ledger go to the store every SAVE_S and at each stage; the VM stops itself at the end, also after a failure and before its deadline (`lab kernels status` deletes
 it). `lab kernels run --task insystem:USD` starts it and sends the secrets on stdin (JSON).
 
   python -m lab.kernels.insystem.job --run RUN --task insystem:USD --regime R --vm NAME --instance ID --deadline EPOCH
@@ -33,7 +33,7 @@ def record(run: str, regime: str, out: Path) -> dict:
     rows, best = out / "judge" / "board.jsonl", out / "best_program.txt"
     return ledger.append({
         "kind": "kernels", "run": run, "tool": "kernels.insystem.agents",
-        "config": {"split": "seen", "task": "insystem", "regime": regime,
+        "config": {"split": "seen", "task": "insystem", "target": board.load(out / "judge").target, "regime": regime,
                    "loads": list(board.load(out / "judge").loads), "engine_commit": engine.commit(engine.repo())},
         "result": {"finished": True, "best": r["winner"], **{k: r[k] for k in ("judged", "correct", "faster_beyond_noise")},
                    **({"board": ledger.put_blob(rows, suffix=".jsonl")} if rows.exists() and rows.stat().st_size else {}),
@@ -55,6 +55,7 @@ def experiment(run: str, task: str, regime: str, out: Path, scratch: Path, stage
         agents.main(["--repo", str(engine.repo()), "--weights", str(WEIGHTS), "--reference",
                      str(WEIGHTS / "insystem-reference.json"), "--requests", str(corpus), "--out", str(arm),
                      "--scratch", str(scratch / "agents"), "--budget", task.split(":")[1],
+                     *(["--target", task.split(":")[2]] if task.count(":") > 1 else []),
                      "--facts", str(arm / "facts.txt"), *(["--library", str(library)] if library.is_dir() else [])])
     if not (arm / "ledger_id").exists():
         (arm / "ledger_id").write_text(record(run, regime, arm)["id"])
