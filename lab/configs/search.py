@@ -148,7 +148,7 @@ def run(p: Plan, task: Task, parts: Parts, remote: Remote, work: Path, root: Pat
                 state["stopped"] = f"{failed} turns in a row failed"
                 break
             if grid is None:
-                picked = S.pick(tree, 0.0, task.cost_weight, cal.hours)
+                picked = S.pick(tree, task.cost_weight, cal.hours)
                 if picked is None:
                     state["stopped"] = "every branch is at its ceiling"
                     break
