@@ -3,6 +3,8 @@ import io
 import tarfile
 import time
 
+import pytest
+
 from lab.queue import jobs as J
 from lab.queue import runner as R
 from lab.records.remote import DirRemote
@@ -101,3 +103,18 @@ def test_a_killed_jobs_children_die_and_a_failed_upload_does_not_change_the_verd
     monkeypatch.setattr(remote, "exists", lambda key: (_ for _ in ()).throw(OSError("store down")))
     assert go(tmp_path, remote) == 1 and state(remote, quiet.id) == "done"
 
+
+
+def test_the_runner_powers_the_vm_off_when_it_exits_even_after_a_crash(monkeypatch):
+    offs = []
+    monkeypatch.setattr(R, "power_off", lambda: offs.append(1))
+    monkeypatch.setattr(R, "open_remote", lambda: None)
+    monkeypatch.setattr(R, "loop", lambda *a, **k: 0)
+    assert R.main(["--vm", "v"]) == 0 and offs == [1]
+
+    def boom(*a, **k):
+        raise RuntimeError("store down")
+    monkeypatch.setattr(R, "loop", boom)
+    with pytest.raises(RuntimeError):
+        R.main(["--vm", "v"])
+    assert offs == [1, 1]
