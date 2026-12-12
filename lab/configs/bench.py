@@ -145,8 +145,8 @@ class Bench:
         name, sp = self.task.objective.regime, self.space
         tr = self.task.traffic
         ctx = measure.Ctx.from_target(self.t, url, tier=BENCH_TIER, seed=0,
-                                    **({"workload": str(tr / "requests.jsonl"), "arrivals": str(tr / "arrivals.json")}
-                                       if tr else {}))
+                                      **({"workload": str(tr / "requests.jsonl"), "arrivals": str(tr / "arrivals.json")}
+                                         if tr else {}))
         before = parse_metrics(get(url + sp.metrics)[1], sp.metrics_prefix)
         result = REGIMES[name](ctx)
         after = parse_metrics(get(url + sp.metrics)[1], sp.metrics_prefix)
