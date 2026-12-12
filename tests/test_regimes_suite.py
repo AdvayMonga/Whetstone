@@ -8,6 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from evals.loadgen import measure  # noqa: E402
+from evals.regimes import offline, saturated, single_stream  # noqa: E402
 from evals.loadgen.runner import find_goodput  # noqa: E402
 
 
@@ -102,7 +103,7 @@ def test_single_stream_runs_at_least_min_requests():
     real = measure.warmup
     measure.warmup = lambda ctx, pool: None
     try:
-        measure.single_stream(ctx)
+        single_stream.run(ctx)
     finally:
         measure.warmup = real
     assert seen == {"c": 1, "d": ctx.final_s, "m": 100, "x": ctx.final_s * measure.MAX_STRETCH}
@@ -114,14 +115,14 @@ def _saturated(capacity: int, hints: dict | None = None) -> tuple[dict, list[int
     ctx = measure.Ctx("u", "m", hints=hints or {})
     ctx.pool = lambda cls=None: [{"id": "a", "prompt": "x"}]
     ctx.run_closed = lambda reqs, c, duration: (calls.append(c) or c, 1.0)
-    real = measure.warmup, measure.summarize
+    real = measure.warmup, saturated.summarize
     measure.warmup = lambda ctx, pool: None
-    measure.summarize = lambda c, limits, elapsed: {"valid": True, "meets_limits": c <= capacity, "invalid_reasons": [],
-                                                  "good_req_per_s": float(min(c, capacity))}
+    saturated.summarize = lambda c, limits, elapsed: {"valid": True, "meets_limits": c <= capacity, "invalid_reasons": [],
+                                                    "good_req_per_s": float(min(c, capacity))}
     try:
-        return measure.saturated(ctx), calls
+        return saturated.run(ctx), calls
     finally:
-        measure.warmup, measure.summarize = real
+        measure.warmup, saturated.summarize = real
 
 
 def test_saturated_starts_at_the_bases_concurrency():
@@ -207,16 +208,16 @@ def test_offline_sends_the_whole_pool_at_once():
     ctx = measure.Ctx("u", "m")
     ctx.pool = lambda cls=None: [{"id": f"r{k}", "prompt": "p", "max_tokens": 4} for k in range(9)]
     ctx.run_closed = lambda reqs, c, duration, procs=None: seen.update(n=len(list(reqs)), c=c, d=duration, p=procs) or ([], 3.0)
-    real = measure.warmup, measure.summarize
+    real = measure.warmup, offline.summarize
     measure.warmup = lambda ctx, pool: None
     summary = {"valid": True, "invalid_reasons": [], "output_tok_per_s": 100.0, "meets_limits": True, "error": 0}
-    measure.summarize = lambda rows, limits, elapsed: dict(summary)
+    offline.summarize = lambda rows, limits, elapsed: dict(summary)
     try:
-        res = measure.offline(ctx)
+        res = offline.run(ctx)
         summary["error"] = 2                                       # rejected records: no offline number
-        rejected = measure.offline(ctx)
+        rejected = offline.run(ctx)
     finally:
-        measure.warmup, measure.summarize = real
+        measure.warmup, offline.summarize = real
     assert seen == {"n": 9, "c": 9, "d": None, "p": 4} and res["value"] == 100.0 and res["objective"] == "output_tok_per_s"
     assert rejected["value"] is None and not rejected["valid"] and rejected["invalid_reasons"] == ["2 requests rejected"]
 
