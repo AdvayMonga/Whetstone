@@ -21,13 +21,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       - run: pip install pytest pytest-asyncio "pyarrow>=17" transformers jinja2
       - name: Cache raw traces
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/inference-server/traces
           key: traces-${{ hashFiles('evals/traces/fetch_traces.py') }}
