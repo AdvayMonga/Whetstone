@@ -159,7 +159,7 @@ def test_every_regime_runs_on_a_fake_engine():
 
 
 def test_every_regime_runs_from_a_workload_file():
-    """One workload file is the pool for every regime; bursty has no arrival times."""
+    """One workload file is the pool for every regime; bursty and the elastic regimes have no arrival times."""
     recs = [{"id": f"w-{k}", "prompt": f"question {k}", "max_tokens": 16, "build_prompt_tokens": 3, "subset": "s"}
             for k in range(30)]
     recs += [{"id": f"c-{k}", "max_tokens": 16, "subset": "multi", "messages": [
@@ -179,7 +179,7 @@ def test_every_regime_runs_from_a_workload_file():
         assert len(ctx.pool("spike")) == len(ctx.pool(None)) == 40
         for name, fn in REGIMES.items():
             res = fn(ctx, max_concurrency=8) if name == "saturated" else fn(ctx)
-            if name == "bursty":
+            if name in ("bursty", "mixed_1", "mixed_2", "mixed_3"):
                 assert not res["valid"] and "arrival times" in res["invalid_reasons"][0], res
             else:
                 assert res["regime"] == name and res["valid"] and res["value"] is not None, (name, res)
@@ -201,6 +201,30 @@ def test_cold_start_measures_launch_to_correct_token():
     assert res["warm"]["first_correct_token_s"] is not None
     bad = cold_start.run(f"http://127.0.0.1:{port}", "m", cmd, expect="43", timeout_s=3, poll_s=0.05, warm=False)
     assert not bad["valid"] and "expected '43'" in bad["cold"]["detail"], bad
+
+
+def test_an_elastic_request_is_judged_by_its_own_kinds_limits():
+    from evals.loadgen.client import Row
+    from evals.regimes import elastic
+    def row(rid, ttft):
+        return Row(id=rid, status="ok", scheduled_s=0.0, lag_s=0.0, ttft_s=ttft, e2e_s=ttft + 0.1, n_tokens=10, tpot_s=0.01)
+    kinds = {"a": "cold_start", "b": "steady_interactive"}
+    by = {"cold_start": Limits(5.0, 0.1), "steady_interactive": Limits(1.0, 0.1)}
+    slow_cold = [row(f"a#{i}", 3.0) for i in range(99)] + [row("b#0", 0.5)]
+    s = elastic.judge(slow_cold, kinds, by, Limits(2.0, 0.1))
+    assert s["meets_limits"] and s["attainment"] == 1.0                      # 3 s is fine for a cold start
+    assert s["by_kind"]["cold_start"]["n"] == 99
+    slow_steady = [row(f"b#{i}", 3.0) for i in range(100)]
+    assert not elastic.judge(slow_steady, kinds, by, Limits(2.0, 0.1))["meets_limits"]
+
+
+def test_elastic_limits_come_from_the_corpus_classes():
+    from evals.regimes import elastic
+    from evals.traces import CORPUS_DIR
+    by = elastic.limits(measure.Ctx("u", "m", corpus=str(CORPUS_DIR)))
+    assert by["cold_start"] == Limits(5.0, 0.1) and by["steady_interactive"] == Limits(1.0, 0.1)
+    trace = measure.Ctx("u", "m", corpus=str(CORPUS_DIR)).pool("mixed_1")
+    assert {r.get("regime") for r in trace} <= set(by)                      # every labelled kind has limits
 
 
 if __name__ == "__main__":
