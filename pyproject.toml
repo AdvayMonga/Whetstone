@@ -6,16 +6,16 @@ requires-python = ">=3.11"
 dependencies = []          # the referee and the regimes are stdlib; heavier pieces are extras
 
 [project.optional-dependencies]
-agents = ["claude-agent-sdk>=0.2.161"]                       # lab/agent.py: the Claude provider
+agents = ["claude-agent-sdk>=0.2.190"]                       # lab/agent.py: the Claude provider
 correctness = ["huggingface_hub", "pandas", "pyarrow", "transformers"]   # task sets, tokenizer
 workloads = ["huggingface_hub", "pandas", "pyarrow"]                # lab workloads fetch
-corpus = ["pyarrow>=17", "transformers", "jinja2"]            # WildChat shards; build_corpus tokenizes
-kernels = ["torch>=2.4"]
-evolve = ["torch>=2.4", "openevolve==0.4.0"]           # lab/kernels/evolve: OpenEvolve, the A/B baseline
-kernel-search = ["torch>=2.4", "anthropic>=1.15", "fastembed==0.9.0"]       # lab/kernels/search: our layer-1 generator
-store = ["boto3", "duckdb>=1.1", "pytz", "zstandard"]                # lab/records/: R2 sync, the SQL index, the query tool
-search = ["fastembed==0.9.0"]                                # lab/records/search.py: local embeddings for `search`
-dev = ["pytest>=8.0", "pytest-asyncio>=0.23", "pytest-xdist>=3", "ruff>=0.16.9", "moto>=5"]
+corpus = ["pyarrow>=26.0.1", "transformers", "jinja2"]            # WildChat shards; build_corpus tokenizes
+kernels = ["torch>=2.15.0"]
+evolve = ["torch>=2.15.0", "openevolve==0.4.1"]           # lab/kernels/evolve: OpenEvolve, the A/B baseline
+kernel-search = ["torch>=2.15.0", "anthropic>=2.17.0", "fastembed==0.9.1"]       # lab/kernels/search: our layer-1 generator
+store = ["boto3", "duckdb>=2.0.1", "pytz", "zstandard"]                # lab/records/: R2 sync, the SQL index, the query tool
+search = ["fastembed==0.9.1"]                                # lab/records/search.py: local embeddings for `search`
+dev = ["pytest>=9.2.0", "pytest-asyncio>=1.5.0", "pytest-xdist>=3.8.0", "ruff>=0.17.6", "moto>=5.2.6"]
 
 [project.scripts]
 lab = "lab.cli:main"         # `pip install -e .` puts `lab` on PATH (bin/lab works without installing)
