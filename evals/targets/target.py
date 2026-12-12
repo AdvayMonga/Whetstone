@@ -97,7 +97,7 @@ def parse(path: Path) -> Target:
         tasks=tuple(c.get("tasks") or ("mmlu_pro", "math", "code", "needle")),
         max_kl=float(c.get("max_kl", 0.01)), min_length_ratio=float(c.get("min_length_ratio", 0.90)),
         layers={k: tuple(v) for k, v in (raw.get("layers") or {}).items()},
-        corpus_dir=ENV_ROOT / raw.get("corpus", {}).get("dir", "evals/regimes"), raw=raw)
+        corpus_dir=ENV_ROOT / raw.get("corpus", {}).get("dir", "evals/traces"), raw=raw)
 
 
 _cache: dict[str, Target] = {}

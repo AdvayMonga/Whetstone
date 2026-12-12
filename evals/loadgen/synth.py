@@ -13,7 +13,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-from evals.regimes import CORPUS_DIR, TraceRequest, load_manifest, load_trace
+from evals.traces import CORPUS_DIR, TraceRequest, load_manifest, load_trace
 
 JITTER = 0.1                # each gap is scaled by exp(N(0, JITTER))
 MIN_REQUESTS = 2000         # fewest requests in a generated pool

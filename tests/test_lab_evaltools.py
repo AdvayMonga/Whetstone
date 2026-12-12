@@ -15,7 +15,7 @@ from lab.budget import Budget
 from lab.session import Session
 from lab.tools import Toolbox
 from lab.workspace import Workspace
-from evals.loadgen import suite
+from evals.loadgen import measure
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lab_fixtures import make_repo  # noqa: E402
@@ -104,13 +104,13 @@ def lab(tmp_path, monkeypatch):
     tb.serve_jailed = False
     tb.bench_default_regimes = ("single_stream",)
     from evals.loadgen import runner
-    saved, think, lag = dict(suite.TIERS["min"]), suite.ARRIVALS, runner.MAX_CLIENT_LAG_S
+    saved, think, lag = dict(measure.TIERS["min"]), measure.ARRIVALS, runner.MAX_CLIENT_LAG_S
     runner.MAX_CLIENT_LAG_S = 0.05      # a loose lag bound for wiring tests
-    suite.TIERS["min"].update(probe_s=1.0, final_s=1.5)
-    suite.TIERS["full"].update(probe_s=1.0, final_s=1.5)
-    suite.ARRIVALS = fast_arrivals()
+    measure.TIERS["min"].update(probe_s=1.0, final_s=1.5)
+    measure.TIERS["full"].update(probe_s=1.0, final_s=1.5)
+    measure.ARRIVALS = fast_arrivals()
     yield tb, s
-    suite.TIERS["min"].update(saved); suite.TIERS["full"].update(probe_s=60.0, final_s=600.0); suite.ARRIVALS = think
+    measure.TIERS["min"].update(saved); measure.TIERS["full"].update(probe_s=60.0, final_s=600.0); measure.ARRIVALS = think
     runner.MAX_CLIENT_LAG_S = lag
     target._cache.clear()
 
@@ -256,7 +256,7 @@ def test_submit_reports_no_heldout_delta_without_a_seen_delta(lab, monkeypatch, 
     # only on the corpus version it was measured on
     import dataclasses
 
-    from evals.regimes import CORPUS_DIR
+    from evals.traces import CORPUS_DIR
     from evals.loadgen.workload import corpus_version
     t = dataclasses.replace(target.load(), corpus_dir=CORPUS_DIR)
     ledger.append({"kind": "noise", "result": {**band, "target": t.name, "corpus_version": "old", "band_pct": 3.0}}, root)

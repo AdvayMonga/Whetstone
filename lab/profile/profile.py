@@ -49,7 +49,7 @@ def workload(n: int, max_tokens: int, seed: int = 0, corpus_class: str | None = 
     if prompt_len is not None:
         return (synthetic(n, prompt_len, max_tokens, seed), synthetic(warmup, prompt_len, max_tokens, seed + 1),
                 {"kind": "synthetic", "prompt_len": prompt_len, "seed": seed})
-    from evals import regimes as corpus
+    from evals import traces as corpus
     d = corpus_dir or corpus.CORPUS_DIR
 
     def chats(seed, k):
@@ -190,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:
     src = ap.add_mutually_exclusive_group(required=True)
     src.add_argument("--corpus-class", help="seen-split requests drawn from this corpus class")
     src.add_argument("--synthetic", action="store_true", help="random token ids of --prompt-len")
-    ap.add_argument("--corpus-dir", help="default: this repo's evals/regimes/")
+    ap.add_argument("--corpus-dir", help="default: this repo's evals/traces/")
     ap.add_argument("--tree", help="the engine tree to serve; default the target's engine repo")
     ap.add_argument("--jailed", action="store_true", help="serve it in the jail")
     ap.add_argument("--seed", type=int, default=0)

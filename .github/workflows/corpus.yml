@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Provenance of evals/regimes/: rebuilds it from the pinned raw traces and asserts the committed bytes.
+  # Provenance of evals/traces/: rebuilds it from the pinned raw traces and asserts the committed bytes.
   corpus:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, 'corpus')
     runs-on: ubuntu-latest
@@ -30,9 +30,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/inference-server/traces
-          key: traces-${{ hashFiles('evals/regimes/fetch_traces.py') }}
+          key: traces-${{ hashFiles('evals/traces/fetch_traces.py') }}
       - name: Fetch and verify raw traces
-        run: python evals/regimes/fetch_traces.py
+        run: python evals/traces/fetch_traces.py
       - name: Corpus provenance tests
         env:
           CORPUS_REQUIRE_RAW: "1"
