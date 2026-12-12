@@ -9,7 +9,8 @@ def fact(cls: str) -> tuple:
     return (f"the {cls} trace (20 real minutes crossing idle restarts, bursts and steady traffic) open loop at a searched "
             "multiple of its real request rate, shape kept as in bursty (tier min: its peak window); each request "
             "judged by the limits of the kind it is labelled with",
-            "the highest multiple at which >= 99% of requests meet their own kind's limits", "per kind")
+            "the highest multiple at which >= 99% of requests meet their own kind's limits",
+            "per kind: TTFT cold_start 5 s, spike 2 s, steady_interactive 1 s; TPOT 100 ms")
 
 
 def limits(ctx: M.Ctx) -> dict:
@@ -34,6 +35,7 @@ def judge(rows: list, kinds: dict, by: dict, default: Limits) -> dict:
     return {**s, "attainment": good / s["n"] if s["n"] else 0.0,
             "meets_limits": bool(s["n"]) and good / s["n"] >= ATTAINMENT,
             "good_req_per_s": good / s["elapsed_s"] if s["elapsed_s"] else 0.0,
+            "limits": {k: p["limits"] for k, p in per.items()},
             "by_kind": {k: {"n": p["n"], "attainment": p["attainment"], "limits": p["limits"]} for k, p in per.items()}}
 
 
