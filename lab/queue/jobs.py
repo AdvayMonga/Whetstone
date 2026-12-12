@@ -7,7 +7,7 @@ set of keys it has:
   queue/jobs/<id>/lost-<n>.json    attempt n's VM went away under it
   queue/jobs/<id>/cancel.json      asked to stop
   queue/jobs/<id>/end.json         how it ended: {state: done | failed | killed | cancelled, reason, seconds, ...}
-  queue/jobs/<id>/out.tgz          its output dir and log
+  queue/jobs/<id>/out-<n>.tgz      attempt n's output dir and log (end.json names the one it goes with)
 """
 
 from __future__ import annotations
