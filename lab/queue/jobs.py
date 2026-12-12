@@ -163,7 +163,8 @@ class Queue:
 def runnable(statuses: list[Status]) -> list[Status]:
     """The waiting jobs that may start now, urgent first, then oldest first."""
     done = {s.job.id for s in statuses if s.state == "done"}
-    ok = [s for s in statuses if s.state == "waiting" and not s.cancel and set(s.job.after) <= done]
+    ok = [s for s in statuses if s.state == "waiting" and not s.cancel and s.attempts < MAX_ATTEMPTS
+          and set(s.job.after) <= done]
     return sorted(ok, key=lambda s: (not s.job.urgent, s.job.submitted_at))
 
 

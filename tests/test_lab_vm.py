@@ -51,7 +51,7 @@ def fake_again(tmp_path, monkeypatch):
 SPAWNED: list = []
 
 
-def _fake_spawn(argv, log):
+def _fake_spawn(argv, log, name):
     SPAWNED.append(argv)
     return 4242
 

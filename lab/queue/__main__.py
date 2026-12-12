@@ -1,4 +1,4 @@
-"""The experiment queue: submit a job, see its state, wait for it, fetch its output, cancel it."""
+"""The experiment queue: submit a job, see its state, wait for it, fetch its output, cancel it; the night's summary."""
 
 from __future__ import annotations
 
@@ -71,6 +71,8 @@ def main(argv: list[str] | None = None) -> int:
     f = sub.add_parser("fetch", help="a job's output dir and log")
     f.add_argument("id")
     f.add_argument("dest", type=Path)
+    sm = sub.add_parser("summary", help="what ended and what it cost over the last hours")
+    sm.add_argument("--hours", type=float, default=12)
     a = ap.parse_args(argv)
     remote = open_remote()
     if a.cmd == "submit":
@@ -92,6 +94,9 @@ def main(argv: list[str] | None = None) -> int:
             J.cancel(remote, id)
     elif a.cmd == "fetch":
         fetch(remote, a.id, a.dest)
+    elif a.cmd == "summary":
+        from lab.queue.coordinator import summary
+        print(summary(remote, a.hours))
     return 0
 
 
