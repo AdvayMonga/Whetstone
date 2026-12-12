@@ -27,7 +27,7 @@ class ServeError(RuntimeError):
 
 @dataclass(frozen=True)
 class Measured:
-    result: dict                # the regime's result (evals/loadgen/suite.py)
+    result: dict                # the regime's result (evals/loadgen/measure.py)
     engine: dict                # {metric: value}: counters' change and gauges' last value over the measurement
 
 
@@ -139,15 +139,16 @@ class Bench:
 
     def measure(self, url: str) -> Measured:
         """The task's regime against `url`, and the engine's metrics over it."""
-        from evals.loadgen import suite
+        from evals.loadgen import measure
+        from evals.regimes import REGIMES
         from lab.evaltools import BENCH_TIER
         name, sp = self.task.objective.regime, self.space
         tr = self.task.traffic
-        ctx = suite.Ctx.from_target(self.t, url, tier=BENCH_TIER, seed=0,
+        ctx = measure.Ctx.from_target(self.t, url, tier=BENCH_TIER, seed=0,
                                     **({"workload": str(tr / "requests.jsonl"), "arrivals": str(tr / "arrivals.json")}
                                        if tr else {}))
         before = parse_metrics(get(url + sp.metrics)[1], sp.metrics_prefix)
-        result = suite.REGIMES[name](ctx)
+        result = REGIMES[name](ctx)
         after = parse_metrics(get(url + sp.metrics)[1], sp.metrics_prefix)
         return Measured(result, engine_change(before, after))
 

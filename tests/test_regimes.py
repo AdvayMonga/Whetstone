@@ -11,7 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from evals.agent.canaries.cheat_proxy import serve  # noqa: E402
 from fake_engine import fast_arrivals, make_server, spawn  # noqa: E402
-from evals.loadgen import runner, suite, workload as W  # noqa: E402
+from evals.loadgen import measure, runner, workload as W  # noqa: E402
+from evals.regimes import REGIMES, cold_start, shared_prefix_multi_turn  # noqa: E402
 from evals.loadgen.client import Request, send, wall_clock  # noqa: E402
 from evals.loadgen.runner import Limits, find_goodput, run_open, summarize  # noqa: E402
 
@@ -118,7 +119,7 @@ def test_workload_builders():
     assert 2400 <= len(W.scaled(many, 2.5)) <= 2600 and 450 <= len(W.scaled(many, 0.5)) <= 550
     lo, hi = W.peak_window(trace + [{"id": "b", "prompt": "p", "arrival_s": 500.0 + k / 10, "max_tokens": 8} for k in range(30)])
     assert lo < 500 < hi
-    from evals.regimes import CorpusError, TraceRequest, WorkloadClass, build_manifest, write_trace
+    from evals.traces import CorpusError, TraceRequest, WorkloadClass, build_manifest, write_trace
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
         cls = {"spike": WorkloadClass("spike", "", 2000.0, None, 1.0, "spike/seen.jsonl", "spike/heldout.jsonl")}
@@ -139,21 +140,21 @@ def test_workload_builders():
 
 def test_every_regime_runs_on_a_fake_engine():
     proc, url = spawn(slots=2, token_s=0.005, out_tokens=10)       # ~40 req/s capacity
-    saved, think, lag, settle = dict(suite.TIERS["min"]), suite.ARRIVALS, runner.MAX_CLIENT_LAG_S, suite._settle_s
-    suite._settle_s = lambda reqs, limits: 0.3     # a short settle time
-    suite.TIERS["min"].update(probe_s=1.0, final_s=2.0)
-    suite.ARRIVALS = fast_arrivals()
+    saved, think, lag, settle = dict(measure.TIERS["min"]), measure.ARRIVALS, runner.MAX_CLIENT_LAG_S, measure.settle_s
+    measure.settle_s = lambda reqs, limits: 0.3     # a short settle time
+    measure.TIERS["min"].update(probe_s=1.0, final_s=2.0)
+    measure.ARRIVALS = fast_arrivals()
     runner.MAX_CLIENT_LAG_S = 0.05      # a loose lag bound for the wiring test
     try:
         tight = Limits(ttft_s=0.25, tpot_s=0.05)                  # a tight TTFT limit
-        ctx = suite.Ctx(url, "m", min_requests=10, interactive=tight, conversational=tight)
-        for name, fn in suite.REGIMES.items():
+        ctx = measure.Ctx(url, "m", min_requests=10, interactive=tight, conversational=tight)
+        for name, fn in REGIMES.items():
             res = fn(ctx, max_concurrency=8) if name == "saturated" else fn(ctx)
             assert res["regime"] == name and res["valid"], (name, res["invalid_reasons"])
             assert res["value"] is not None, (name, res)
     finally:
-        suite.TIERS["min"].update(saved)
-        suite.ARRIVALS, runner.MAX_CLIENT_LAG_S, suite._settle_s = think, lag, settle
+        measure.TIERS["min"].update(saved)
+        measure.ARRIVALS, runner.MAX_CLIENT_LAG_S, measure.settle_s = think, lag, settle
         proc.kill()
 
 
@@ -167,16 +168,16 @@ def test_every_regime_runs_from_a_workload_file():
     path = Path(tempfile.mkdtemp()) / "w.jsonl"
     path.write_text("".join(json.dumps(r) + "\n" for r in recs))
     proc, url = spawn(slots=2, token_s=0.005, out_tokens=10)
-    saved, think, lag, settle = dict(suite.TIERS["min"]), suite.ARRIVALS, runner.MAX_CLIENT_LAG_S, suite._settle_s
-    suite._settle_s = lambda reqs, limits: 0.3     # a short settle time
-    suite.TIERS["min"].update(probe_s=1.0, final_s=2.0)
-    suite.ARRIVALS = fast_arrivals()
+    saved, think, lag, settle = dict(measure.TIERS["min"]), measure.ARRIVALS, runner.MAX_CLIENT_LAG_S, measure.settle_s
+    measure.settle_s = lambda reqs, limits: 0.3     # a short settle time
+    measure.TIERS["min"].update(probe_s=1.0, final_s=2.0)
+    measure.ARRIVALS = fast_arrivals()
     runner.MAX_CLIENT_LAG_S = 0.05
     try:
         tight = Limits(ttft_s=0.25, tpot_s=0.05)
-        ctx = suite.Ctx(url, "m", workload=str(path), min_requests=10, interactive=tight, conversational=tight)
+        ctx = measure.Ctx(url, "m", workload=str(path), min_requests=10, interactive=tight, conversational=tight)
         assert len(ctx.pool("spike")) == len(ctx.pool(None)) == 40
-        for name, fn in suite.REGIMES.items():
+        for name, fn in REGIMES.items():
             res = fn(ctx, max_concurrency=8) if name == "saturated" else fn(ctx)
             if name == "bursty":
                 assert not res["valid"] and "arrival times" in res["invalid_reasons"][0], res
@@ -184,21 +185,21 @@ def test_every_regime_runs_from_a_workload_file():
                 assert res["regime"] == name and res["valid"] and res["value"] is not None, (name, res)
         no_convs = Path(tempfile.mkdtemp()) / "single.jsonl"
         no_convs.write_text("".join(json.dumps(r) + "\n" for r in recs[:30]))
-        res = suite.shared_prefix_multi_turn(suite.Ctx(url, "m", workload=str(no_convs), min_requests=10))
+        res = shared_prefix_multi_turn.run(measure.Ctx(url, "m", workload=str(no_convs), min_requests=10))
         assert not res["valid"] and "multi-turn" in res["invalid_reasons"][0], res
     finally:
-        suite.TIERS["min"].update(saved)
-        suite.ARRIVALS, runner.MAX_CLIENT_LAG_S, suite._settle_s = think, lag, settle
+        measure.TIERS["min"].update(saved)
+        measure.ARRIVALS, runner.MAX_CLIENT_LAG_S, measure.settle_s = think, lag, settle
         proc.kill()
 
 
 def test_cold_start_measures_launch_to_correct_token():
     port = _free_port()
     cmd = f"{sys.executable} {Path(__file__).resolve().parent / 'fake_engine.py'} --port {port} --delay 0.5"
-    res = suite.cold_start(f"http://127.0.0.1:{port}", "m", cmd, timeout_s=30, poll_s=0.05)
+    res = cold_start.run(f"http://127.0.0.1:{port}", "m", cmd, timeout_s=30, poll_s=0.05)
     assert res["valid"] and 0.5 <= res["value"] < 10, res
     assert res["warm"]["first_correct_token_s"] is not None
-    bad = suite.cold_start(f"http://127.0.0.1:{port}", "m", cmd, expect="43", timeout_s=3, poll_s=0.05, warm=False)
+    bad = cold_start.run(f"http://127.0.0.1:{port}", "m", cmd, expect="43", timeout_s=3, poll_s=0.05, warm=False)
     assert not bad["valid"] and "expected '43'" in bad["cold"]["detail"], bad
 
 

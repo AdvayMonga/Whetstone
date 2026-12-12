@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from evals.regimes import CORPUS_DIR, SPLITS, CorpusError, TraceRequest, WorkloadClass, build_manifest, corpus_version, load_manifest, load_trace, read_trace, sample, write_trace
+from evals.traces import CORPUS_DIR, SPLITS, CorpusError, TraceRequest, WorkloadClass, build_manifest, corpus_version, load_manifest, load_trace, read_trace, sample, write_trace
 
-sys.path.insert(0, str(Path(__file__).parent.parent / "evals" / "regimes"))
+sys.path.insert(0, str(Path(__file__).parent.parent / "evals" / "traces"))
 import build_corpus as bc  # noqa: E402
 import lengths  # noqa: E402
 
@@ -25,7 +25,7 @@ HAVE_RAW = all(os.path.exists(RAW / f)
 # with CORPUS_REQUIRE_RAW=1 a missing cache fails instead of skipping
 REQUIRE_RAW = os.environ.get("CORPUS_REQUIRE_RAW") == "1"
 needs_raw = pytest.mark.skipif(not HAVE_RAW and not REQUIRE_RAW, reason=f"raw traces absent "
-                               f"from {RAW}; run evals/regimes/fetch_traces.py")
+                               f"from {RAW}; run evals/traces/fetch_traces.py")
 # tests that read held-out traces skip without them
 HAVE_HELDOUT = all(os.path.exists(CORPUS_DIR / name / "heldout.jsonl") for name in CLASSES)
 needs_heldout = pytest.mark.skipif(not HAVE_HELDOUT, reason="held-out traces absent; lab store pull --corpus")
@@ -73,7 +73,7 @@ def test_committed_corpus_verifies_and_every_class_is_non_empty():
 def test_committed_corpus_is_what_the_builder_produces(tmp_path):
     """The data on disk is what build_corpus.py produces from the pinned raw inputs, plus the reference lengths."""
     if not (CORPUS_DIR / ".seed").exists():
-        pytest.skip("no evals/regimes/.seed: pull it with `lab store pull --corpus`")
+        pytest.skip("no evals/traces/.seed: pull it with `lab store pull --corpus`")
     rebuilt = bc.build_corpus(tmp_path, int((CORPUS_DIR / ".seed").read_text()))
     measured = lengths.read(CORPUS_DIR)
     if any(n is not None for ns in measured.values() for n in ns):
@@ -157,7 +157,7 @@ def test_no_oracle_is_set_and_lengths_are_all_or_nothing():
             turns = r.expected_turn_output_tokens
             assert turns and len(turns) == len([m for m in r.messages if m["role"] == "user"])
             assert turns[-1] == r.expected_output_tokens
-    assert len({r.expected_output_tokens is None for r in every}) == 1, "evals/regimes/lengths.py measures every record"
+    assert len({r.expected_output_tokens is None for r in every}) == 1, "evals/traces/lengths.py measures every record"
 
 
 @pytest.mark.needs_host

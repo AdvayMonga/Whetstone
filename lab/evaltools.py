@@ -24,13 +24,13 @@ AB_PAIRS, AB_CONCURRENCY, AB_REQUESTS = 4, 256, 2000      # ab's A B B A pairs, 
 
 
 def _regimes(args: dict, default: tuple[str, ...]) -> list[str]:
-    from evals.loadgen import suite
+    from evals.regimes import REGIMES
     want = args.get("regimes") or list(default)
     if want == "all" or want == ["all"]:
-        want = list(suite.REGIMES)
-    unknown = [n for n in want if n not in suite.REGIMES]
+        want = list(REGIMES)
+    unknown = [n for n in want if n not in REGIMES]
     if unknown:
-        raise ValueError(f"unknown regime(s) {unknown}; one of {list(suite.REGIMES)}")
+        raise ValueError(f"unknown regime(s) {unknown}; one of {list(REGIMES)}")
     return list(want)
 
 
@@ -40,16 +40,17 @@ def run_regimes(url: str, t: target.Target, names: list[str], split: str, tier: 
     """Each regime's result; with `rows`, every measured client row is appended to it, tagged with its regime.
     `hints` / `bands`: where the base's searches ended and each regime's noise band; `tol`: the searches' relative
     resolution, over the bands."""
-    from evals.loadgen import suite
+    from evals.loadgen import measure
+    from evals.regimes import REGIMES
     watch = split == "seen"             # only the seen split's progress goes to the dashboard
-    ctx = suite.Ctx.from_target(t, url, split=split, tier=tier, seed=seed, rows=rows, hints=hints or {},
+    ctx = measure.Ctx.from_target(t, url, split=split, tier=tier, seed=seed, rows=rows, hints=hints or {},
                                 bands=bands or {}, tol=tol, on_rows=_progress if watch else None)
     out = []
     for n in names:
         if watch:
             live.emit("regime", regime=n)
         k = len(rows) if rows is not None else 0
-        out.append(suite.REGIMES[n](ctx))
+        out.append(REGIMES[n](ctx))
         for r in (rows or [])[k:]:
             r["regime"] = n
     return out
@@ -145,18 +146,19 @@ def harness_facts(t: target.Target, ledger_root: Path | None = None) -> dict:
     """What the referee measures against: the parameters the agent cannot read off its ledger."""
     from lab.gate import validate                        # validate imports this module
 
-    from evals.loadgen import suite
+    from evals.loadgen import measure
+    from evals.regimes import REGIMES
     from evals.loadgen.workload import corpus_version
     facts = {
         "model": t.model,
         "latency_limits": {"interactive": t.interactive.__dict__, "conversational": t.conversational.__dict__},
         "goodput_attainment": 0.99,
-        "tiers": {k: dict(v) for k, v in suite.TIERS.items()},
+        "tiers": {k: dict(v) for k, v in measure.TIERS.items()},
         "correctness": {"policy": f"mean KL per token from the reference <= {t.max_kl} on the reference's own answers, output length "
                         f"{t.min_length_ratio}..{Thresholds.max_length_ratio} of the reference's",
                         "reference": "the model's weights run greedy in transformers",
                         "tasks": list(t.tasks)},
-        "noise_bands_pct": {n: noise_band_pct(n, t, ledger_root or ledger.ROOT) for n in suite.REGIMES},
+        "noise_bands_pct": {n: noise_band_pct(n, t, ledger_root or ledger.ROOT) for n in REGIMES},
         "noise_bands_measured_on": "the base commit's engine with its general config, repeated unchanged runs "
                                    "(lab.gate.validate, the latest at any engine commit on this corpus version; a searched regime's band is at "
                                    f"least the search's resolution, {validate.RESOLUTION_PCT}%); submit applies them "
@@ -180,7 +182,7 @@ def holdout_guard(t: target.Target) -> HoldoutGuard:
         remote = open_remote()
     except NoRemote as e:
         raise Refused(f"no shared held-out budget on this host ({e})") from None
-    from evals.regimes import load_manifest
+    from evals.traces import load_manifest
     version = load_manifest(t.corpus_dir).budget_key if t.corpus_dir.is_dir() else "no-corpus"   # synthetic workloads
     return HoldoutGuard(remote, f"heldout/guard/{version}", HOLDOUT_BUDGET, HOLDOUT_THRESHOLD_PCT, HOLDOUT_SIGMA_PCT)
 

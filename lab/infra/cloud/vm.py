@@ -213,7 +213,7 @@ def push(vm: VM, record: Record) -> None:
     """Rsync both working trees, minus .git and everything .gitignore excludes, plus the held-out traces and the
     target's correctness reference when it is complete here (so the VM need not rebuild it)."""
     for local, remote, keep in ((engine.repo(), vm.remote_dir, []),
-                                (engine.ENV_ROOT, vm.env_dir, ["--include=evals/regimes/*/heldout.jsonl"])):
+                                (engine.ENV_ROOT, vm.env_dir, ["--include=evals/traces/*/heldout.jsonl"])):
         # .venv and local/runs are excluded by name, so --delete leaves them on the VM
         _rsync(vm, "--delete", "--exclude=.git", "--exclude=.venv", "--exclude=__pycache__", "--exclude=/local/runs",
                *keep, "--filter=:- .gitignore",

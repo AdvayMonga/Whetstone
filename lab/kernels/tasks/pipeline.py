@@ -24,7 +24,7 @@ CAPTURE_TOKENS = 256          # each capture request's answer length
 def steady(cls: str, n: int) -> tuple[int, int]:
     """(requests, in flight) for a capture of corpus class `cls` at load `n`: 3x `n` requests at `n` in flight; a class
     with fewer seen requests runs them all at a third as many in flight."""
-    from evals import regimes as corpus
+    from evals import traces as corpus
     have = len(corpus.load_trace(cls, "seen")[1])
     total = min(3 * n, have)
     return total, max(1, min(n, total // 3))

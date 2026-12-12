@@ -142,7 +142,7 @@ def test_run_in_the_environment_dir(fake, monkeypatch):
     cmd = [c for c in log if c[0] == "ssh" and c[-1].startswith("cd ")][-1][-1]
     assert cmd.startswith("cd ~/env && ") and 'PATH="$HOME/env/bin:$HOME/repo/.venv/bin:$PATH" timeout --signal=TERM --kill-after=60 180m lab regimes' in cmd
     rsyncs = [c for c in log if c[0] == "rsync"]
-    assert "--include=evals/regimes/*/heldout.jsonl" in rsyncs[1]                     # held-out traces travel
+    assert "--include=evals/traces/*/heldout.jsonl" in rsyncs[1]                     # held-out traces travel
     assert [r[-2] for r in rsyncs[-3:]] == ["lab@203.0.113.9:~/env/out/", "lab@203.0.113.9:~/env/local/ledger/",
                                             "lab@203.0.113.9:~/env/local/runs/"]      # a lab run is always brought home
     assert "--exclude=workspace/" in rsyncs[-1]
