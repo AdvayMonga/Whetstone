@@ -4,7 +4,8 @@
 
 A job runs in its own copy of its trees with LAB_JOB_OUT naming its output dir; what it prints is out/log.txt. It is
 killed when it passes its time limit, when its log and the GPU have both been still for its stall limit, or when it
-is cancelled. Its output dir goes to the store as out-<attempt>.tgz, then its end.json; its ledger is pushed."""
+is cancelled. Its output dir goes to the store as out-<attempt>.tgz, then its end.json; its ledger is pushed. When the
+runner exits, for any reason, it powers the VM off."""
 
 from __future__ import annotations
 
@@ -147,6 +148,11 @@ def loop(remote: Remote, vm: str, root: Path, only: str | None = None, venv: Pat
     return n
 
 
+def power_off() -> None:
+    """Power this VM off, which ends its GPU billing."""
+    subprocess.run(["sudo", "shutdown", "-h", "now"], check=False)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m lab.queue.runner", description=__doc__.split("\n")[0])
     ap.add_argument("--vm", required=True, help="this VM's name, written into each claim")
@@ -154,7 +160,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--venv", type=Path, help="the engine's venv: its bin is first on a job's PATH")
     ap.add_argument("--idle", type=float, default=5, help="minutes to wait for another job before exiting")
     a = ap.parse_args(argv)
-    loop(open_remote(), a.vm, Path.home() / "queue", a.only, a.venv, a.idle * 60)
+    try:
+        loop(open_remote(), a.vm, Path.home() / "queue", a.only, a.venv, a.idle * 60)
+    finally:
+        power_off()
     return 0
 
 
