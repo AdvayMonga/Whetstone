@@ -9,15 +9,14 @@ from typing import Callable
 
 from evals.targets import target
 from lab.budget import Budget
-from lab.evaltools import aggregate, delta_pct
+from lab.goal import Goal
 from lab.loop import record as R
 from lab.loop.calibrate import calibrate
 from lab.loop.gaps import gaps
 from lab.loop.measure import measure
-from lab.loop.types import Calibration, Candidate, Gap, Measurement, Pushed
+from lab.loop.types import Candidate, Gap, Measurement, Pushed
 from lab.records import ledger
 from lab.records.remote import Remote
-from lab.task import Task, score
 
 MAX_FAILED_TURNS = 3        # the run stops after this many failed turns in a row
 
@@ -52,23 +51,23 @@ def plan(run: str, n: str | None, budget_usd: float | None, gpu_usd_per_hour: fl
     return Plan(run, turns, budget_usd, gpu_usd_per_hour, vm)
 
 
-def compare(best: Measurement, m: Measurement, cal: Calibration, task: Task) -> dict:
-    """The task's score of `m` against `best`: each regime's change judged against its noise band, and `win`."""
-    better = {n: m.metrics[n]["better"] for n in cal.regimes}
-    return score({n: aggregate(best.metrics[n], delta_pct(best.metrics[n], m.metrics[n]), better[n], cal.bands[n])
-                  for n in cal.regimes}, task, better)
+def compare(best: Measurement, m: Measurement, goal: Goal) -> dict:
+    """`m`'s gain on the goal against `best`, and `win`: any gain."""
+    g = goal.gain_pct(best.value, m.value)
+    return {"gain_pct": g, "win": g is not None and g > 0}
 
 
-def body(m: Measurement, s: dict) -> str:
-    """A win's pull request text: each regime's value and gain, and the gate's verdict."""
-    rows = [f"- {n}: {m.metrics[n]['value']:g} ({g:+.1f}%)" for n, g in s["gains_pct"].items() if g is not None]
-    return "\n".join(["Measured on the seen split against the best before it.", "", *rows, "",
-                      f"Correctness gate: {m.equiv['verdict']}."])
+def body(m: Measurement, s: dict, goal: Goal) -> str:
+    """A win's pull request text: the goal's value and gain, and the checks' verdict."""
+    return "\n".join(["Measured against the best before it.", "",
+                      f"- {goal.regime}: {m.value:g} {goal.unit} ({s['gain_pct']:+.1f}%)", "",
+                      f"Correctness check: {m.gates['kl']['verdict']}."])
 
 
-def run(p: Plan, task: Task, t: target.Target, wk, parts: Parts, remote: Remote, work: Path, onto: str,
+def run(p: Plan, task: str, goal: Goal, t: target.Target, wk, parts: Parts, remote: Remote, work: Path, onto: str,
         root: Path = ledger.ROOT) -> list[dict]:
-    """The run's records: the baseline, then one a turn; the first win's PR targets `onto`, each later one the last win."""
+    """The run's records: the baseline, then one a turn; the first win's PR targets `onto`, each later one the last win.
+    `task`: the task TOML (relative to this repo) whose `goal` the worker measures."""
     budget = Budget(float("inf") if p.budget_usd is None else p.budget_usd)
     records, mark = [], time.monotonic()
     state = {"state": "running", "stage": "calibrate", "turn": 0, "wins": 0, "vm": p.vm}
@@ -83,8 +82,7 @@ def run(p: Plan, task: Task, t: target.Target, wk, parts: Parts, remote: Remote,
 
     try:
         R.record(remote, p.run, state, root)
-        regimes = tuple(dict.fromkeys((*task.regimes, *task.constraints)))
-        cal = calibrate(t, regimes, wk, work / "calibrate", root)
+        cal = calibrate(t, task, goal, wk, work / "calibrate", root)
         records.append(R.baseline(cal, p.run, spent(), root))
         best, best_m, failed = Candidate(work / "calibrate" / "base"), cal.baseline, 0
         for n in itertools.count(1) if p.turns is None else range(1, p.turns + 1):
@@ -111,9 +109,9 @@ def run(p: Plan, task: Task, t: target.Target, wk, parts: Parts, remote: Remote,
                     m = measure(c, cal, t, wk, work / f"turn-{n}" / "measure", root)
                     result.update(candidate=c.note, patch=c.patch, **R.measurement(m), win=False)
                     if m.correct:
-                        result["score"] = compare(best_m, m, cal, task)
+                        result["score"] = compare(best_m, m, goal)
                         if result["score"]["win"]:
-                            pr = parts.push(c, body(m, result["score"]), f"perf/{p.run}-{n}", onto)
+                            pr = parts.push(c, body(m, result["score"], goal), f"perf/{p.run}-{n}", onto)
                             result.update(win=True, pr=asdict(pr))
                             best, best_m, onto = c, m, pr.branch
                             state["wins"] += 1

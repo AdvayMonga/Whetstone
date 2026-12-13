@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from lab.goal import Goal
 from lab.infra.context.peaks import Peaks
 
 
@@ -16,21 +17,24 @@ class Candidate:
 
 @dataclass(frozen=True)
 class Measurement:
-    correct: bool                                     # the gate passed
-    equiv: dict                                       # the gate's verdict, reasons, metrics and thresholds
-    metrics: dict = field(default_factory=dict)       # {regime: headline}; empty when the gate failed
-    calibrated: dict = field(default_factory=dict)    # {regime: the value against its ceiling}
+    correct: bool                                     # the checks passed (lab/evaluate.py)
+    gates: dict                                       # the checks' verdicts
+    value: float | None = None                        # the goal's value; None when a check failed or no load held
+    regime: dict = field(default_factory=dict)        # the regime's headline, validity and summary
     profile: dict = field(default_factory=dict)       # bundle (ledger blob), layers, kernels; or error
-    artifacts: dict = field(default_factory=dict)     # the bench's passive data as ledger blobs
     gpu: dict | None = None
     seconds: float = 0.0
+
+    @property
+    def score(self) -> float | None:
+        """The customer's benchmark score, when the goal has one."""
+        return (self.gates.get("benchmark") or {}).get("score")
 
 
 @dataclass(frozen=True)
 class Calibration:
-    regimes: tuple[str, ...]
-    bands: dict                 # {regime: noise band %}
-    reference: Path             # the reference answers the gate compares against
+    task: str                   # the task TOML, relative to this repo, the worker reads the goal from
+    goal: Goal
     peaks: Peaks
     commit: str                 # the engine commit measured
     baseline: Measurement

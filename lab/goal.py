@@ -7,6 +7,7 @@ corpus. Each search reads its own section beside these.
 """
 from __future__ import annotations
 
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -59,6 +60,11 @@ class Goal:
     def record(self) -> dict:
         """What a run's records keep of the goal."""
         return {"metric": self.metric, "regime": self.regime, "gpu_usd_per_hour": self.gpu_usd_per_hour}
+
+    @classmethod
+    def load(cls, path: Path, root: Path) -> "Goal":
+        """The goal of the task TOML at `path`."""
+        return cls.parse(tomllib.loads(Path(path).read_text()), Path(path), root)
 
     @classmethod
     def parse(cls, raw: dict, path: Path, root: Path) -> "Goal":

@@ -1,4 +1,4 @@
-"""The config search: its space, task, score, proposals, bench helpers, the search over fakes, and the graph."""
+"""The config search: its space, task, score, proposals, the evaluator's helpers, the search over fakes, and the graph."""
 from __future__ import annotations
 
 import argparse
@@ -10,11 +10,12 @@ import pytest
 
 from lab.configs import export, graph, onboard, propose, score, search
 from lab.configs import space as S
-from lab.configs.bench import Measured, ServeError, benchmark_score, engine_change, parse_metrics
+from lab.configs.server import ServeError
 from lab.configs.propose import ProposalError, Proposer, history, reply
 from lab.configs.task import Task
-from lab.goal import Benchmark, Goal
 from lab.configs.tree import Branch, Node, Tree
+from lab.evaluate import benchmark_score, engine_change, parse_metrics
+from lab.goal import Benchmark, Goal
 from lab.loop.loop import plan
 from lab.records.remote import DirRemote
 
@@ -249,7 +250,7 @@ def test_reply_and_proposal_checks(space):
                   "ceiling_pct": 1, "reason": ""}]}).open(best, {})
 
 
-# bench helpers
+# the evaluator's helpers
 
 def test_metrics_and_benchmark(tmp_path):
     page = lambda n, g: (f"# TYPE vllm:prefix_cache_hits counter\nvllm:prefix_cache_hits_total{{a=\"1\"}} {n}\n"
@@ -263,11 +264,26 @@ def test_metrics_and_benchmark(tmp_path):
         benchmark_score(Benchmark("exit 3", "acc", 1.0, 30), "u", "m", tmp_path / "b.log")
 
 
+
+def test_the_evaluator_measures_only_what_passes_its_checks(tmp_path, monkeypatch):
+    from evals.targets import target
+    from lab.evaluate import Evaluator
+    ev = Evaluator(Goal("realistic", "goodput"), target.Target.__new__(target.Target), "vllm")
+    measured = []
+    monkeypatch.setattr(ev, "check", lambda url, base, work: {"passed": url == "ok", "kl": {}, "benchmark": None})
+    monkeypatch.setattr(ev, "measure", lambda url: measured.append(url) or (
+        {"valid": True, "value": 6.0, "invalid_reasons": [], "summary": {}}, {"m": 1.0}))
+    assert ev.evaluate("bad", 1, None, tmp_path) == {"passed": False, "gates": ev.check("bad", None, tmp_path),
+                                                     "value": None} and measured == []
+    r = ev.evaluate("ok", 2, None, tmp_path)
+    assert r["passed"] and r["value"] == 3.0 and r["regime"]["value"] == 6.0 and r["engine"] == {"m": 1.0}
+
+
 # the search
 
 class FakeBench:
-    """Serves configs instantly; `values`: settings (JSON) -> objective headline; `failing`: gates fail;
-    `unserved`: never serves."""
+    """The server and the evaluator: serves configs instantly; `values`: settings (JSON) -> regime headline;
+    `failing`: the checks fail; `unserved`: never serves."""
 
     ready_s = 12.5
 
@@ -286,14 +302,14 @@ class FakeBench:
         self.served.append(config)
         yield "http://127.0.0.1:8100"
 
-    def gate(self, url, base_score, work):
-        return {"passed": self.key(self.cur) not in self.failing, "benchmark": None,
-                "kl": {"verdict": "pass", "accuracy": {"math": {"n": 200, "cand_correct": 150 + len(self.cur)}}}}
-
-    def measure(self, url):
+    def evaluate(self, url, gpus, base_score, work):
+        gates = {"passed": self.key(self.cur) not in self.failing, "benchmark": None,
+                 "kl": {"verdict": "pass", "accuracy": {"math": {"n": 200, "cand_correct": 150 + len(self.cur)}}}}
+        if not gates["passed"]:
+            return {"passed": False, "gates": gates, "value": None}
         v = self.values[self.key(self.cur)]
-        return Measured({"regime": "shared_prefix_multi_turn", "objective": "goodput_sittings_per_s", "better": "higher",
-                         "valid": True, "value": v, "invalid_reasons": [], "summary": {}}, {"vllm:waiting": 1.0})
+        return {"passed": True, "gates": gates, "value": v / gpus, "engine": {"vllm:waiting": 1.0},
+                "regime": {"value": v, "valid": True, "invalid_reasons": [], "summary": {}}}
 
 
 def _search(tmp_path, space, replies, values, n="4", **bench):
@@ -301,8 +317,8 @@ def _search(tmp_path, space, replies, values, n="4", **bench):
     asked = iter(replies)
     prop = Proposer(lambda s, u: (json.dumps(next(asked)), 0.0), task.space, {})
     stopped = []
-    recs = search.run(plan("configs-1", n, None), task, search.Parts(FakeBench(values, **bench), prop,
-                                                                     lambda: stopped.append(1)),
+    fb = FakeBench(values, **bench)
+    recs = search.run(plan("configs-1", n, None), task, search.Parts(fb, fb, prop, lambda: stopped.append(1)),
                       DirRemote(tmp_path / "store"), tmp_path / "work", tmp_path / "ledger")
     return recs, stopped
 
@@ -346,7 +362,8 @@ def test_the_autotune_grid_is_measured_against_the_baseline_without_the_proposer
     k = FakeBench.key
     values = {k({"max-num-seqs": 256}): 10.0, **{k(c): 10.0 + c["max-num-batched-tokens"] / 1024 for c in grid}}
     prop = Proposer(lambda s, u: pytest.fail("the grid asks no model"), task.space, {})
-    recs = search.run(plan("configs-1", None, None), task, search.Parts(FakeBench(values), prop, lambda: None),
+    fb = FakeBench(values)
+    recs = search.run(plan("configs-1", None, None), task, search.Parts(fb, fb, prop, lambda: None),
                       DirRemote(tmp_path / "store"), tmp_path / "work", tmp_path / "ledger", grid=grid)
     assert [r["config"]["turn"] for r in recs] == list(range(9))
     assert {r["config"]["group"] for r in recs[1:]} == {"auto_tune"} and recs[1]["config"]["parent"] == 0
@@ -375,5 +392,5 @@ def test_search_stops_when_proposals_keep_failing_and_when_converged(tmp_path, s
 
 def test_search_fails_when_the_served_config_fails_its_gates(tmp_path, space):
     k = FakeBench.key
-    with pytest.raises(RuntimeError, match="fails the gates"):
+    with pytest.raises(RuntimeError, match="fails the checks"):
         _search(tmp_path, space, [], {k({"max-num-seqs": 256}): 10.0}, failing={k({"max-num-seqs": 256})})
