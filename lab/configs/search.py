@@ -17,6 +17,7 @@ from lab.configs.task import Task
 from lab.configs.tree import Branch, Node, Tree
 from lab.loop import record as R
 from lab.loop.loop import Plan
+from lab.profile import gpu
 from lab.records import ledger
 from lab.records.remote import Remote
 from lab.targets import engine
@@ -40,6 +41,7 @@ class Calibration:
     base_score: float | None    # the baseline's benchmark score
     gates: dict                 # the baseline's gate result
     engine: dict                # the baseline's engine metrics
+    ready_s: float              # its launch, to serving
     hours: float                # the measurement's hours
 
 
@@ -53,7 +55,7 @@ def calibrate(task: Task, parts: Parts, work: Path) -> Calibration:
     if r["value"] is None:
         raise RuntimeError(f"the config served today has no valid measurement: {r['regime'].get('invalid_reasons')}")
     return Calibration(r["value"], (r["gates"].get("benchmark") or {}).get("score"), r["gates"], r["engine"],
-                       (time.monotonic() - t0) / 3600)
+                       parts.server.ready_s, (time.monotonic() - t0) / 3600)
 
 
 def _repo_path(p: Path) -> str:
@@ -63,10 +65,11 @@ def _repo_path(p: Path) -> str:
 
 
 def trial(task: Task, parts: Parts, cal: Calibration, settings: Config, work: Path) -> dict:
-    """`settings` served, checked and, when it passes, measured: {passed, gates, value, gain_pct, regime, engine}."""
+    """`settings` served, checked and, when it passes, measured: {passed, gates, value, gain_pct, ready_s, regime,
+    engine}."""
     with parts.server.serve(settings, work) as url:
         r = parts.evaluator.evaluate(url, task.space.gpus(settings), cal.base_score, work)
-    return {**r, "gain_pct": task.goal.gain_pct(cal.value, r["value"])}
+    return {**r, "gain_pct": task.goal.gain_pct(cal.value, r["value"]), "ready_s": parts.server.ready_s}
 
 
 def report(run: str, records: list[dict]) -> str:
@@ -117,6 +120,7 @@ def run(p: Plan, task: Task, parts: Parts, remote: Remote, work: Path, root: Pat
     try:
         R.record(remote, p.run, state, root)
         cal = calibrate(task, parts, work / "calibrate")
+        g = gpu.query()                             # the machine every value of this run was measured on
         main = space.branch(task.base)
         tree.add(Node(0, None, main, task.base, None, True, cal.value, 0.0, cal.hours))
         records.append(ledger.append({
@@ -124,7 +128,8 @@ def run(p: Plan, task: Task, parts: Parts, remote: Remote, work: Path, root: Pat
                                                        "task": _repo_path(task.path)},
             "result": {"settings": task.base, "passed": True, "value": cal.value, "gain_pct": 0.0, "best": True,
                        "unit": goal.unit, "objective": goal.record(),
-                       "base_score": cal.base_score, "gates": cal.gates, "engine": cal.engine},
+                       "base_score": cal.base_score, "gates": cal.gates, "engine": cal.engine, "ready_s": cal.ready_s,
+                       "gpu": g and {"name": g["name"], "driver_version": g["driver_version"]}},
             "cost": {"usd": spent(), "seconds": cal.hours * 3600}}, root))
         if grid is None:
             opened = parts.proposer.open(task.base, cal.engine)

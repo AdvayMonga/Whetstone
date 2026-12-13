@@ -57,6 +57,7 @@ class Server:
                 except OSError:
                     pass
                 time.sleep(POLL_S)
+            self.ready_s = time.monotonic() - t0        # launch to serving
             yield url
         finally:
             if proc.poll() is None:
