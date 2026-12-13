@@ -11,7 +11,8 @@ import time
 
 from evals.targets import target
 
-from . import suite
+from . import measure
+from evals.regimes import REGIMES, cold_start
 from .workload import corpus_version
 
 
@@ -31,14 +32,14 @@ def main():
     target.add_argument(ap)
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")
-    r.add_argument("regimes", help=f"comma-separated, or 'all': {', '.join(suite.REGIMES)}")
+    r.add_argument("regimes", help=f"comma-separated, or 'all': {', '.join(REGIMES)}")
     r.add_argument("--url", required=True)
     r.add_argument("--corpus", help="corpus dir (default: the target's; synthetic prompts if it does not exist)")
     r.add_argument("--workload", help="a local/workloads/*.jsonl file (lab workloads) instead of the corpus")
     r.add_argument("--synthetic", action="store_true",
                    help="traffic generated fresh from the corpus's seen split (evals/loadgen/synth.py), by --seed; nothing kept")
     r.add_argument("--split", choices=("seen", "heldout"), default="seen")
-    r.add_argument("--tier", choices=tuple(suite.TIERS), default="min")
+    r.add_argument("--tier", choices=tuple(measure.TIERS), default="min")
     r.add_argument("--seed", type=int, default=0); r.add_argument("--timeout", type=float, default=600.0)
     r.add_argument("--tokenizer", help="re-count output tokens with this HF tokenizer (default: server usage)")
     r.add_argument("--client-procs", type=int, help="client processes (default: 4 open loop, 1 closed loop)")
@@ -53,19 +54,19 @@ def main():
     t = target.load(a.target)
 
     if a.cmd == "cold-start":
-        res = suite.cold_start(a.url, t.model, a.cmd, a.expect, a.timeout, warm=not a.no_warm, log_dir=a.log_dir)
+        res = cold_start.run(a.url, t.model, a.cmd, a.expect, a.timeout, warm=not a.no_warm, log_dir=a.log_dir)
         report = {"model": t.model, "url": a.url, "at": time.strftime("%Y-%m-%dT%H:%M:%S"), "results": [res]}
     else:
-        names = list(suite.REGIMES) if a.regimes == "all" else a.regimes.split(",")
-        unknown = [n for n in names if n not in suite.REGIMES]
+        names = list(REGIMES) if a.regimes == "all" else a.regimes.split(",")
+        unknown = [n for n in names if n not in REGIMES]
         if unknown:
-            ap.error(f"unknown regime(s) {unknown}; one of {list(suite.REGIMES)}")
+            ap.error(f"unknown regime(s) {unknown}; one of {list(REGIMES)}")
         count = None
         if a.tokenizer:
             from transformers import AutoTokenizer
             tok = AutoTokenizer.from_pretrained(a.tokenizer)
             count = lambda s: tok.encode(s, add_special_tokens=False)
-        ctx = suite.Ctx.from_target(t, a.url, split=a.split, tier=a.tier, seed=a.seed, timeout=a.timeout, count_tokens=count,
+        ctx = measure.Ctx.from_target(t, a.url, split=a.split, tier=a.tier, seed=a.seed, timeout=a.timeout, count_tokens=count,
                                      tol=a.tol, client_procs=a.client_procs, client_cpus=_cpus(a.client_cpus))
         if a.corpus:
             ctx.corpus = a.corpus
@@ -73,7 +74,7 @@ def main():
         ctx.synthetic = a.synthetic
         results = []
         for n in names:
-            res = suite.REGIMES[n](ctx)
+            res = REGIMES[n](ctx)
             results.append(res)
             print(f"{n}: {res['objective']} = {res['value']}" + ("" if res["valid"] else f"  INVALID: {res['invalid_reasons']}"),
                   file=sys.stderr)

@@ -7,5 +7,5 @@ __pycache__/
 *.egg-info/
 .DS_Store
 .vibe-wise/
-evals/regimes/*/heldout.jsonl
-evals/regimes/.seed
+evals/traces/*/heldout.jsonl
+evals/traces/.seed

@@ -258,8 +258,8 @@ def test_ab_serves_base_and_change_in_a_b_b_a_order_at_one_load(tmp_path, monkey
         def exclusive(self):
             pass
     monkeypatch.setattr(serve, "Served", Served)
-    from evals.loadgen import suite
-    monkeypatch.setattr(suite.Ctx, "from_target", classmethod(lambda cls, t, url, seed: url))
+    from evals.loadgen import measure
+    monkeypatch.setattr(measure.Ctx, "from_target", classmethod(lambda cls, t, url, seed: url))
     speed = {"u-base": 100.0, "u-change": 105.0}
     monkeypatch.setattr(ab, "fixed_load", lambda ctx, c, n: {"valid": True, "output_tok_per_s": speed[ctx], "c": c, "n": n})
     out = worker.job_ab({"base": tmp_path / "base", "change": tmp_path / "change"}, tmp_path,

@@ -15,3 +15,28 @@ the load regimes, the correctness gate and the engine comparison. `lab` lists ev
    it pass"). State a brief plan for multi-step work; check off as you go.
 4. **Concise code docs.** Comments and docstrings are short one-liners; details and explanation
    go in chat, not source.
+
+## PR titles
+
+`[Type][Area] short imperative summary`, about 70 characters at most; detail goes in the body.
+Exactly one type and one area. `[CI]`, `[Docs]` and `[Release]` take no area.
+Example: `[Feat][Lab] configs: sustained closed-loop load search`.
+
+| Type | Use |
+|---|---|
+| `[Perf]` | Faster or cheaper, same answers |
+| `[Feat]` | New capability or flag |
+| `[Fix]` | Wrong behaviour corrected |
+| `[Refactor]` | Restructure, no behaviour change |
+| `[Test]` | Tests only |
+| `[CI]` | Workflows |
+| `[Docs]` | README and other docs |
+| `[Release]` | Version bumps |
+
+| Area | Covers |
+|---|---|
+| `[Lab]` | Loop, worker, configs, proposer |
+| `[Judge]` | Scoring, including the insystem judge |
+| `[Referee]` | Correctness gate |
+| `[Regimes]` | Load regime definitions |
+| `[Evals]` | The rest of `evals/`: tasks, corpus, engine comparison |

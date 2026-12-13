@@ -22,7 +22,9 @@ _matmul_ogs_NNT_bf16xbf16xmxfp4_16x256x128x1 1.41 (24.5), device_kernel 0.45 (49
 all, splitKreduce_kernel 0.11 (49.1), _reduce_grouped 0.09 (24.5).
 With 4 in flight: _matmul_ogs ..._swiglu 1.25, _matmul_ogs 0.91, device_kernel 0.34, cuBLAS nvjet kernels 0.88 in
 all, splitKreduce_kernel 0.09, _reduce_grouped 0.08.
-The same measurement of this engine's start: 4.45 ms with 4 in flight, 8.00 ms with 16.
+vLLM's median time to the first token of a prompt it has not seen, one request at a time, over HTTP: 29 ms over
+32 prompts of 840 tokens on average, 679 ms over 16 prompts of 4550 tokens on average (the first prompts of a new
+shape include what it compiles then).
 '''
 
 [corpus]

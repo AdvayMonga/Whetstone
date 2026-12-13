@@ -81,8 +81,8 @@ def test_shell_scripts_reach_real_paths():
 
 
 def test_the_held_out_split_is_named_where_the_corpus_is():
-    held = "evals/regimes/*/heldout.jsonl"
-    assert glob.glob(str(ROOT / "evals/regimes/*/seen.jsonl"))
+    held = "evals/traces/*/heldout.jsonl"
+    assert glob.glob(str(ROOT / "evals/traces/*/seen.jsonl"))
     assert held in (ROOT / ".gitignore").read_text().split()
     assert held in _assigned("lab/infra/sandbox/surfaces.py", "HIDDEN")
     assert f"--include={held}" in (ROOT / "lab/infra/cloud/vm.py").read_text()

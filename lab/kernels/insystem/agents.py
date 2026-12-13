@@ -1,5 +1,5 @@
 """lab kernels insystem --repo DIR --weights DIR --reference FILE --requests FILE --out DIR --budget USD
-                        [--scratch DIR] [--n 4] [--library DIR] [--facts FILE]
+                        [--target decode|prefill] [--scratch DIR] [--n 4] [--library DIR] [--facts FILE]
 
 Agents that each change their own engine checkout, share one board, one GPU and one budget, each program
 judged inside the engine (judge.py). An agent's session is given the budget a slice at a time and goes on, when its turn ends, for as long
@@ -16,7 +16,7 @@ from pathlib import Path
 
 from lab.kernels.insystem import board
 from lab.kernels.insystem.finish import DETECTOR, finish
-from lab.kernels.insystem.judge import MODEL, Judge, Settings
+from lab.kernels.insystem.judge import MODEL, PHASES, Judge, Settings
 
 MODEL_NAME = "claude-opus-5-5"
 TOOLS = ["Read", "Grep", "Glob", "Edit", "Write", "Bash"]
@@ -48,14 +48,19 @@ GOAL = ("The program is the model directory of an LLM inference engine: every fi
 
 def setting(s: Settings, gpu: str, times: dict, counters: dict) -> str:
     """The facts a program is judged under."""
+    other = PHASES[1 - PHASES.index(s.target)]
     return "\n".join([
         GOAL, "# The setting (facts)",
         f"GPU: {gpu}; kernels are compiled by nvcc for {s.arch} with -O3 -std=c++17.",
         f"The engine serves the corpus once under each load: {' and '.join(map(str, s.loads))} requests in flight, as "
-        "many requests served. Each decode step is replayed four times as CUDA graphs: start, program, program, "
-        "start. A load's speedup is the start's total decode time over the program's (`speedup_at_N`), with a 95% "
-        "interval over steps. The score is the geometric mean of the loads' speedups; `ci95_low` is the lowest low "
-        "end of their intervals and `ci95_high` the highest high end.",
+        "many requests served. Each step is run four times: start, program, program, start (a decode step, in which "
+        "every sequence adds one token, as CUDA graphs; any other step, which prefills, eagerly). The steps this "
+        f"run is scored on are the {s.target} steps. A load's speedup is the start's total time over the program's "
+        "on those steps (`speedup_at_N`), with a 95% interval over steps. The score is the geometric mean of the "
+        "loads' speedups; `ci95_low` is the lowest low end of their intervals and `ci95_high` the highest high end. "
+        f"The speedups on the other steps are reported as `{other}_speedup_at_N`. A program becomes the best, and "
+        f"can be the run's winner, only when `ci95_low` is above 1 and no load's interval on the {other} steps "
+        f"lies wholly below 1 (`{other}_slower`).",
         "Before it is timed a program's outputs are checked against the reference model's log-probabilities; the "
         "run's winner is checked in six engine modes.",
         f"The start's time per op of a step, by load: {json.dumps(times)}",
@@ -165,11 +170,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--n", type=int, default=4)
     ap.add_argument("--library", type=Path, help="public implementations, copied into each checkout as reference/")
     ap.add_argument("--facts", type=Path, help="more facts for the agents' setting")
+    ap.add_argument("--target", choices=PHASES, default="decode", help="the steps the score is over")
     ap.add_argument("--gpu", default="NVIDIA H200")
     a = ap.parse_args(argv)
     out = a.out.resolve()
     s = Settings(a.repo.resolve(), out / "judge", a.weights.resolve(), a.reference.resolve(), a.requests.resolve(),
-                 scratch=a.scratch and a.scratch.resolve())
+                 target=a.target, scratch=a.scratch and a.scratch.resolve())
     (out / "agents").mkdir(parents=True, exist_ok=True)
     board.save(s)
     judge = Judge(s)
