@@ -105,7 +105,7 @@ def test_a_search_that_dies_still_charges_what_it_spent(tb, monkeypatch, tmp_pat
     def dies(t, cs, start, out, *a, **k):
         out.mkdir(parents=True)
         (out / "calls.jsonl").write_text(json.dumps({"usd": 1.25}) + "\n" + json.dumps({"usd": 0.5}) + "\n")
-        raise RuntimeError("lab.kernels.search exited 1")
+        raise RuntimeError("lab.kernels.evsearch exited 1")
     monkeypatch.setattr(pipeline, "search", dies)
     h = next(s for s in tb.specs() if s.name == "hypothesis").fn
     k = h({"hypothesis": "fuse", "rationale": "r", "layer": "kernels"}).split()[1]

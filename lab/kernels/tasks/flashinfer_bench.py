@@ -242,7 +242,7 @@ def solution(name: str, program: str, author: str = AUTHOR) -> dict:
             "spec": {"language": "triton" if "triton" in program else "python", "target_hardware": ["cuda"],
                      "entry_point": "main.py::kernel", "dependencies": [], "destination_passing_style": False},
             "sources": [{"path": "main.py", "content": program}],
-            "description": f"lab.kernels.search program {digest}"}
+            "description": f"lab.kernels.evsearch program {digest}"}
 
 
 def _trace_set(name: str, program: str, dest: Path) -> list[str]:
@@ -358,10 +358,10 @@ def summary(rows: list[dict]) -> dict:
 
 
 def run(names: list[str], arms: str, out: Path, extra: list[str]) -> dict:
-    """Each definition through lab.kernels.search.ab's arms, then each arm's winner through `score`.
+    """Each definition through lab.kernels.ab's arms, then each arm's winner through `score`.
     Writes <out>/flashinfer_bench.json."""
     from lab.kernels.tasks import shapes as shapes_mod
-    from lab.kernels.search import ab
+    from lab.kernels import ab
     from lab.kernels.tasks import load
     out = Path(out)
     fetch([n.removeprefix("fib:") for n in names])
@@ -399,9 +399,9 @@ def main(argv: list[str] | None = None) -> int:
     sc.add_argument("--definition", required=True)
     sc.add_argument("--program", required=True)
     sc.add_argument("--out", required=True)
-    rn = sub.add_parser("run", help="definitions through lab.kernels.search.ab's arms, then score (GPU, model calls)")
+    rn = sub.add_parser("run", help="definitions through lab.kernels.ab's arms, then score (GPU, model calls)")
     rn.add_argument("--definitions", required=True, help="comma-separated fib:NAME")
-    rn.add_argument("--arms", default="openevolve,kernels.search")
+    rn.add_argument("--arms", default="kernels.agents")
     rn.add_argument("--out", required=True)
     of = sub.add_parser("_official")
     of.add_argument("config")

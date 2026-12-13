@@ -1,6 +1,7 @@
 """The judge: a program built into the engine beside the base, checked against the reference and timed by a b b a
 replays of the steps served under each load, decode steps apart from the steps that prefill. One GPU job at a
-time."""
+time. The engine's commands are the target's `[agents]` table (`Settings.engine`); its bench prints JSON:
+{times, kernels, ab: {speedup, ci95, steps, buckets, prefill: {speedup, ci95, steps}}}."""
 from __future__ import annotations
 
 import fcntl
@@ -16,18 +17,11 @@ from pathlib import Path
 from typing import Callable
 
 from lab.kernels.eval import ncu
-from lab.kernels.insystem.program import unpack
-from lab.kernels.search.evaluate import CHECK, COUNTERS, PRECHECK, TIMED, WINNER
+from lab.kernels.agents.engine.program import unpack
+from lab.kernels.evaluate import CHECK, COUNTERS, PRECHECK, TIMED, WINNER
 
-MODEL = "models/gpt_oss"
-BIN = "target/release/insystem"
+BUILT = "engine"                                 # a built program's binary, beside its `kernels`
 QUICK = [[]]                                     # the check a timed program takes: the defaults
-FULL = [["--no-cuda-graphs", "--pipeline-depth", "1"], ["--pipeline-depth", "1"], ["--no-cuda-graphs"], [],
-        ["--kv-cache-gb", "2", "--max-num-batched-tokens", "64", "--repeat", "2"],
-        ["--num-speculative-tokens", "4", "--max-num-seqs", "4"]]
-SKIP, COUNT = 4000, 430                          # the launches ncu passes over, then profiles: one decode step
-PROFILED = ("--no-cuda-graphs", "--pipeline-depth", "1", "--concurrency", "1", "--limit", "1",
-            "--max-output-tokens", "40")
 TIMEOUT_S = 1200                                 # the longest one build, check, bench or profile may run
 Run = Callable[[list, Path, dict], tuple[int, str]]
 PHASES = ("decode", "prefill")
@@ -55,7 +49,7 @@ class Settings:
     weights: Path               # the model's weights
     reference: Path             # the check's reference answers
     requests: Path              # the corpus the bench serves
-    arch: str = "sm_90a"
+    engine: dict                # the target's `[agents]` table: the program, how it is built, checked and benched
     loads: tuple = (4, 16)      # requests in flight, each timed with as many requests served
     target: str = "decode"      # the steps the score is over: "decode", or "prefill" (every other step)
     slots: int = 4
@@ -81,8 +75,15 @@ def shell(argv: list, cwd: Path, env: dict) -> tuple[int, str]:
 class Judge:
     def __init__(self, s: Settings, run: Run = shell):
         self.s, self.run = s, run
-        self.base = s.repo / "kernels" / "build" / s.arch
+        self.base = s.repo / s.engine["base_kernels"].format(arch=s.engine["arch"])
         self.scratch = s.scratch or s.work
+
+    def fill(self, argv: list, **more) -> list[str]:
+        """`argv` of the target with its {names} filled."""
+        s = self.s
+        known = {"arch": s.engine["arch"], "weights": s.weights, "reference": s.reference, "requests": s.requests,
+                 "base_kernels": self.base, "base_program": s.repo / s.engine["program"], **more}
+        return [str(a).format(**known) for a in argv]
 
     @contextmanager
     def slot(self):
@@ -114,16 +115,16 @@ class Judge:
                 return out
             if not slot.exists():
                 shutil.copytree(self.s.repo, slot, symlinks=True)
-            unpack(code, slot / MODEL)
+            unpack(code, slot / self.s.engine["program"], self.s.engine["suffixes"])
             shutil.rmtree(out, ignore_errors=True)
             out.mkdir(parents=True)
-            for argv, env in (
-                    (["tools/build-kernels.sh", self.s.arch, out / "kernels"], {}),
-                    (["cargo", "build", "-q", "--release"], {"INSYSTEM_AB_BASE": str(self.s.repo / MODEL)})):
-                rc, text = self.run(argv, slot, env)
+            for step in self.s.engine["build"]:
+                env = step.get("env", {})
+                rc, text = self.run(self.fill(step["argv"], kernels=out / "kernels"), slot,
+                                    dict(zip(env, self.fill(env.values()))))
                 if rc:
                     raise ValueError(text[-3000:])
-            shutil.copy2(slot / BIN, out / "insystem")
+            shutil.copy2(slot / self.s.engine["binary"], out / BUILT)
             (out / "ok").touch()
             return out
 
@@ -138,19 +139,16 @@ class Judge:
     def check(self, built: Path, modes: list) -> str | None:
         """Why the program fails the check in one of `modes`, or None."""
         for mode in modes:
-            rc, text = self.run([built / "insystem", "check", "--model", self.s.weights, "--reference",
-                                 self.s.reference, "--device", "cuda", "--kernels", built / "kernels",
-                                 "--max-num-seqs", "16", *mode], self.s.repo, {})
+            rc, text = self.run([*self.fill(self.s.engine["check"], binary=built / BUILT, kernels=built / "kernels"),
+                                 *mode], self.s.repo, {})
             if rc:
                 return f"check {' '.join(mode) or 'defaults'}: {text[-1500:]}"
         return None
 
     def bench(self, binary: Path, kernels: Path, load: int, *more) -> dict:
         """The bench's result on the corpus with `load` requests in flight."""
-        rc, text = self.run([binary, "bench", "--model", self.s.weights, "--device", "cuda", "--kernels", kernels,
-                             "--requests", self.s.requests, "--concurrency", load,
-                             "--limit", load, "--max-model-len", "8192",
-                             "--max-output-tokens", "200", *more], self.s.repo, {})
+        rc, text = self.run([*self.fill(self.s.engine["bench"], binary=binary, kernels=kernels, load=load), *more],
+                            self.s.repo, {})
         if rc:
             raise ValueError(text[-3000:])
         return json.loads(text)
@@ -158,12 +156,12 @@ class Judge:
     def counters(self, binary: Path, kernels: Path) -> dict:
         """{ncu: the kernels of one decode step, longest first, each with its launches, total time and the counters
         of its longest launch}, or {ncu_error}."""
+        skip, count = self.s.engine["profile_launches"]
         flags = [f for f in ncu.flags() if f not in ("--profile-from-start", "off")] + ["--replay-mode", "application"]
         with self.gpu():
-            rc, text = self.run([*self.s.ncu, *flags, "--launch-skip", SKIP, "--launch-count", COUNT, binary, "bench",
-                                 "--model", self.s.weights, "--device", "cuda", "--kernels", kernels, "--requests",
-                                 self.s.requests, "--max-model-len", "8192", *PROFILED], self.s.repo, {})
-        rows = ncu.parse(text, top=COUNT)["kernels"]
+            rc, text = self.run([*self.s.ncu, *flags, "--launch-skip", skip, "--launch-count", count,
+                                 *self.fill(self.s.engine["profile"], binary=binary, kernels=kernels)], self.s.repo, {})
+        rows = ncu.parse(text, top=count)["kernels"]
         if rc or not rows:
             return {"ncu_error": text[-1500:] or "ncu printed no metrics"}
         by = {}
@@ -187,7 +185,7 @@ class Judge:
             if load is None:
                 return {"metrics": {"correct": 1.0}, "artifacts": {}}
             try:
-                r = self.bench(built / "insystem", built / "kernels", load, "--ab", "--base-kernels", self.base)
+                r = self.bench(built / BUILT, built / "kernels", load, *self.fill(self.s.engine["ab"]))
             except ValueError as e:
                 return {"metrics": {"correct": 0.0}, "artifacts": {"error": str(e)}}
         try:
@@ -202,7 +200,7 @@ class Judge:
     def baseline(self) -> dict:
         """The base's time per op of a decode step, by phase, under each load."""
         with self.gpu():
-            return {n: self.bench(self.s.repo / BIN, self.base, n)["times"] for n in self.s.loads}
+            return {n: self.bench(self.s.repo / self.s.engine["binary"], self.base, n)["times"] for n in self.s.loads}
 
     def stage(self, code: str, stage: int) -> dict:
         """{metrics, artifacts} of one of the judge's stages. A timed program's score is the geometric mean of
@@ -216,15 +214,15 @@ class Judge:
         if stage == PRECHECK:
             return {"metrics": {"correct": 1.0}, "artifacts": {}}
         if stage == COUNTERS:
-            return {"metrics": {}, "artifacts": self.counters(built / "insystem", built / "kernels")}
+            return {"metrics": {}, "artifacts": self.counters(built / BUILT, built / "kernels")}
         with self.gpu():
-            why = self.check(built, FULL if stage in (CHECK, WINNER) else QUICK)
+            why = self.check(built, self.s.engine["check_modes"] if stage in (CHECK, WINNER) else QUICK)
             if why:
                 return {"metrics": {"correct": 0.0}, "artifacts": {"error": why}}
             if stage != TIMED:
                 return {"metrics": {"correct": 1.0}, "artifacts": {}}
             try:
-                rs = {n: self.bench(built / "insystem", built / "kernels", n, "--ab", "--base-kernels", self.base)
+                rs = {n: self.bench(built / BUILT, built / "kernels", n, *self.fill(self.s.engine["ab"]))
                       for n in self.s.loads}
             except ValueError as e:
                 return {"metrics": {"correct": 0.0}, "artifacts": {"error": str(e)}}

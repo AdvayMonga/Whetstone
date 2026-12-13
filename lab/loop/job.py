@@ -55,7 +55,7 @@ def prepare(repo: Path, origin: str, onto: str, commit: str) -> None:
 
 def parts(provider, instance: str) -> loop.Parts:
     """The loop's parts on this VM: the model's pick, WAYS, pull requests on the engine repo, this VM's stop."""
-    from lab.kernels.search.llm import Claude
+    from lab.kernels.llm import Claude
     return loop.Parts(functools.partial(pick, ask=Claude()), functools.partial(turn, ways=WAYS),
                       lambda c, body, branch, onto: push(c, body, engine.repo(), branch, onto),
                       lambda: provider.stop_id(instance), lambda g: way(g.layer) in WAYS)
