@@ -5,7 +5,7 @@ from evals.loadgen import measure as M, workload as W
 from evals.loadgen.runner import summarize
 
 FACT = ("closed loop over every corpus class at a searched number of clients; each level scores the requests sent "
-        "in a window after a lead-in (the clients' first requests land at once) and before a tail (the scored "
+        "in a window after a lead-in (the clients' opening requests land at once) and before a tail (the scored "
         "requests finish under the same load)", "goodput, good requests/s", "conversational")
 
 
