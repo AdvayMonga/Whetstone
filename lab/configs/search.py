@@ -61,13 +61,6 @@ def _repo_path(p: Path) -> str:
     return p.relative_to(engine.ENV_ROOT).as_posix() if p.is_relative_to(engine.ENV_ROOT) else str(p)
 
 
-def left(p: Plan, n: int, budget: Budget) -> float:
-    """The share of the run left before turn `n`: of its turns, of its budget, the smaller."""
-    shares = ([1 - (n - 1) / p.turns] if p.turns else []) + ([budget.remaining_usd / p.budget_usd]
-                                                             if p.budget_usd else [])
-    return min(shares, default=1.0)
-
-
 def trial(task: Task, bench, cal: Calibration, settings: Config, work: Path) -> dict:
     """`settings` served, gated and, when it passes, measured: {passed, gates, value, gain_pct, regime, engine}."""
     with bench.serve(settings, work) as url:
@@ -155,7 +148,7 @@ def run(p: Plan, task: Task, parts: Parts, remote: Remote, work: Path, root: Pat
                 state["stopped"] = f"{failed} turns in a row failed"
                 break
             if grid is None:
-                picked = S.pick(tree, left(p, n, budget), 0.0, task.cost_weight, cal.hours)
+                picked = S.pick(tree, task.cost_weight, cal.hours)
                 if picked is None:
                     state["stopped"] = "every branch is at its ceiling"
                     break

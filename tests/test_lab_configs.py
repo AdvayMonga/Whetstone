@@ -188,25 +188,27 @@ def _tree(*branches):
     return t
 
 
-def test_score_follows_potential_early_and_the_best_late():
+def test_score_follows_the_gain_a_branch_can_still_reach():
     t = _tree(((), 20.0), ((("speculative-config", SPEC),), 40.0))
     t.add(Node(1, 0, (), {"max-num-seqs": 512}, "memory", True, 10.8, 8.0, 0.1))
     spec = (("speculative-config", SPEC),)
-    assert score.pick(t, 1.0, 2.0, 0.0, 0.1)[0] == spec           # untried, high ceiling: 40 vs 8 + 12
-    assert score.pick(t, 0.0, 2.0, 0.0, 0.1)[0] == ()             # no budget left: the best so far
+    assert score.pick(t, 0.0, 0.1)[0] == spec                     # untried, high ceiling: 40 vs 8 + 12
+    t.add(Node(2, 0, spec, dict(spec), None, True, 11.5, 15.0, 0.1))
+    t.branches[spec].ceiling_pct = 15.0
+    assert score.pick(t, 0.0, 0.1)[0] == ()                       # spec capped at 15: main can still reach 20
 
 
 def test_misses_cost_confidence_and_dead_or_converged_branches_close():
     spec = (("speculative-config", SPEC),)
     t = _tree(((), 30.0), (spec, 30.0))
     t.add(Node(1, 0, spec, {}, None, False, None, None, 0.1))     # the seed failed a gate: closed
-    assert score.score(t, spec, 1.0, 2.0, 0.0, 0.1).room_pct == 0.0
+    assert score.score(t, spec, 0.0, 0.1).room_pct == 0.0
     t.add(Node(2, 0, (), {"a": 1}, "memory", True, 11.0, 10.0, 0.1, expect_pct=25.0))   # missed by 15
-    s = score.score(t, (), 1.0, 2.0, 0.0, 0.1)
+    s = score.score(t, (), 0.0, 0.1)
     assert s.confidence == 0.5 and s.room_pct == 20.0 and s.score == pytest.approx(20.0)
-    assert score.score(t, (), 1.0, 2.0, 100.0, 0.1).score == pytest.approx(10.0)   # an hour of trial costs 100 %
-    t.branches[()].ceiling_pct = 11.0
-    assert score.pick(t, 1.0, 2.0, 0.0, 0.1) is None              # within the band of its ceiling
+    assert score.score(t, (), 100.0, 0.1).score == pytest.approx(10.0)   # an hour of trial costs 100 %
+    t.branches[()].ceiling_pct = 10.0
+    assert score.pick(t, 0.0, 0.1) is None                        # at its ceiling
 
 
 # proposals

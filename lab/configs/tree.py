@@ -50,11 +50,11 @@ class Tree:
     def measured(self, settings: Config) -> bool:
         return any(n.settings == settings for n in self.nodes)
 
-    def misses(self, key: tuple, band_pct: float) -> int:
-        """Trials on `key` that fell short of their expected gain by more than the noise band."""
+    def misses(self, key: tuple) -> int:
+        """Trials on `key` that fell short of their expected gain."""
         gain = {n.turn: n.gain_pct for n in self.nodes}
         return sum(1 for n in self.trials(key) if n.expect_pct is not None and n.gain_pct is not None
-                   and gain.get(n.parent) is not None and n.expect_pct - (n.gain_pct - gain[n.parent]) > band_pct)
+                   and gain.get(n.parent) is not None and n.expect_pct > n.gain_pct - gain[n.parent])
 
     def revise(self, key: tuple, ceiling_pct: float, reason: str) -> None:
         b = self.branches[key]
