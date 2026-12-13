@@ -164,6 +164,14 @@ def select(task: Task, sets: dict, k: int = 8, bins: int = 4) -> dict:
     return out
 
 
+def seen_only(sets: dict) -> dict:
+    """`sets` without its held-out shapes, what is keyed by one, or where the split was cut: what a search may read."""
+    seen = {json.dumps(list(s)) for s in sets["seen"]}
+    by_shape = ("calls", "ints", "sources")
+    return {**{k: {x: n for x, n in v.items() if x in seen} if k in by_shape else v
+               for k, v in sets.items() if k not in ("cut", "cut_by")}, "heldout": []}
+
+
 def write(path: Path, sets: dict) -> Path:
     Path(path).write_text(json.dumps({k: [list(s) for s in v] if k in ("seen", "heldout") else v
                                       for k, v in sets.items()}, indent=1))

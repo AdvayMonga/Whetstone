@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 from collections import Counter
+from pathlib import Path
 
 import pytest
 
@@ -66,3 +67,34 @@ def test_agents_judge_their_programs_and_the_run_ends_with_a_record(tmp_path, mo
     assert (out / "best_program.py").read_text() == FAST and r["nodes"] == 2 and r["cost"]["usd"] == 1.234
     rec = next(x for x in ledger.records(ledger.ROOT) if x["id"] == r["ledger"])
     assert rec["tool"] == "kernels.agents" and rec["result"]["best"] == r["best"]
+
+
+def test_no_file_an_arm_can_reach_holds_a_held_out_shape(tmp_path, monkeypatch):
+    monkeypatch.setenv("LAB_NO_JAIL", "1")
+    from lab.kernels import ab
+    from lab.kernels.tasks import load
+    from lab.kernels.tasks.shapes import seen_only
+    t = load("toy_rmsnorm")
+    held = [list(x) for x in t.heldout_default]
+    sets = {"seen": list(t.seen_default), "heldout": list(t.heldout_default), "cut": {"0": held[0]},
+            "calls": {json.dumps(list(s)): 1 for s in (*t.seen_default, *t.heldout_default)}}
+    assert seen_only(sets) == {"seen": sets["seen"], "heldout": [],
+                               "calls": {json.dumps(list(s)): 1 for s in t.seen_default}}
+    found = []
+
+    def arm(a, out, seed):
+        given = json.loads(Path(a.shapes).read_text())
+        texts = [p.read_text() for p in tmp_path.rglob("*") if p.is_file()]
+        found.append((given["heldout"], [h for h in held if any(json.dumps(h) in x for x in texts)]))
+        (out / "best_program.py").write_text((Path(ab.__file__).parent / "evolve/seeds/toy_rmsnorm.py").read_text())
+        return {"ledger": None}
+    saved = dict(ab.ARMS)
+    ab.ARMS["kernels.agents"] = arm
+    try:
+        assert ab.main(["--task", t.name, "--out", str(tmp_path / "ab"), "--device", "cpu", "--seeds", "2"], sets=sets) == 0
+    finally:
+        ab.ARMS.update(saved)
+    assert found == [([], []), ([], [])]                      # the second seed ran before the first was gated
+    rows = json.loads((tmp_path / "ab" / "ab.json").read_text())
+    assert len(rows) == 2 and all(r["heldout_speedup"] > 0 and r["gates_passed"] for r in rows)
+    assert not any("shapes.json" == p.name for p in tmp_path.rglob("*"))

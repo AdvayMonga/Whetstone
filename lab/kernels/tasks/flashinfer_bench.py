@@ -360,7 +360,6 @@ def summary(rows: list[dict]) -> dict:
 def run(names: list[str], arms: str, out: Path, extra: list[str]) -> dict:
     """Each definition through lab.kernels.ab's arms, then each arm's winner through `score`.
     Writes <out>/flashinfer_bench.json."""
-    from lab.kernels.tasks import shapes as shapes_mod
     from lab.kernels import ab
     from lab.kernels.tasks import load
     out = Path(out)
@@ -369,8 +368,8 @@ def run(names: list[str], arms: str, out: Path, extra: list[str]) -> dict:
     for name in names:
         d = out / name.replace(":", "-")
         d.mkdir(parents=True, exist_ok=True)
-        shapes = shapes_mod.write(d / "shapes.json", shape_sets(load(name)))
-        ab.main(["--task", name, "--shapes", str(shapes), "--out", str(d), "--arms", arms, *extra])
+        (d / "shapes.json").unlink(missing_ok=True)      # an earlier run's: it held the held-out workloads
+        ab.main(["--task", name, "--out", str(d), "--arms", arms, *extra], sets=shape_sets(load(name)))
         for r in json.loads((d / "ab.json").read_text()):
             arm_dir = d / f"{r['arm']}-{r['seed']}"
             s = score(name, arm_dir / "best_program.py", arm_dir / "official")

@@ -313,8 +313,8 @@ def run(names: list[str], arms: str, out: Path, extra: list[str]) -> dict:
     for name in names:
         d = out / name.replace(":", "-")
         d.mkdir(parents=True, exist_ok=True)
-        shapes = shapes_mod.write(d / "shapes.json", shapes_mod.split(load(name), Counter()))
-        ab.main(["--task", name, "--shapes", str(shapes), "--out", str(d), "--arms", arms, *extra])
+        (d / "shapes.json").unlink(missing_ok=True)      # an earlier run's: it held the held-out shapes
+        ab.main(["--task", name, "--out", str(d), "--arms", arms, *extra], sets=shapes_mod.split(load(name), Counter()))
         for r in json.loads((d / "ab.json").read_text()):
             arm_dir = d / f"{r['arm']}-{r['seed']}"
             s = score(name, arm_dir / "best_program.py", arm_dir / "official")

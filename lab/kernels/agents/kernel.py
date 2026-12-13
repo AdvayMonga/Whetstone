@@ -4,7 +4,7 @@
 Agents on one kernel task: each changes its own `program.py`, they share one board (kernel_board.py), one GPU and one
 budget (sessions.py), and every program is judged by the jailed evaluator. At the end the
 top judged programs take the winner's check, are read for gaming and are re-timed, as the evolutionary search's are (promote.py). Run
-again with the same --out, a run that stopped goes on."""
+again with the same --out, a run that stopped goes on. No file under --out holds a held-out shape."""
 from __future__ import annotations
 
 import argparse
@@ -23,6 +23,7 @@ from lab.kernels.agents.rows import rows
 from lab.kernels.agents.sessions import MODEL_NAME, Pool, sessions
 from lab.kernels.library import block as other_implementations
 from lab.kernels import detect
+from lab.kernels.tasks.shapes import seen_only
 from lab.kernels.promote import DETECTOR, RETIME, TIMING_SHAPES, exclude, stations
 from lab.kernels.agents.kernel_board import PROGRAM
 from lab.kernels.evaluate import Evaluator
@@ -90,7 +91,7 @@ def run(argv: list[str] | None = None) -> dict:
     a = ap.parse_args(argv)
     task, out = load_task(a), Path(a.out).resolve()
     tol = tolerances(_target_tolerances(task))
-    sets, program = prepare(task, _shapes(task, a), out, a.device, tol, TIMING_SHAPES, a.initial, region_args(a))
+    sets, program = prepare(task, seen_only(_shapes(task, a)), out, a.device, tol, TIMING_SHAPES, a.initial, region_args(a))
     start = program.read_text()
     system = "\n\n".join(f for f in (system_message(task), setting(task, sets, a.device, tol),
                                      other_implementations(stations(task, sets))) if f)
