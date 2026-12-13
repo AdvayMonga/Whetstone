@@ -38,6 +38,7 @@ class Parts:
 class Calibration:
     value: float                # the baseline's objective
     base_score: float | None    # the baseline's benchmark score
+    gates: dict                 # the baseline's gate result
     engine: dict                # the baseline's engine metrics
     ready_s: float              # its launch, to serving
     hours: float                # the measurement's hours
@@ -54,7 +55,7 @@ def calibrate(task: Task, bench, work: Path) -> Calibration:
     value = task.objective.value(m.result, task.space.gpus(task.base))
     if value is None:
         raise RuntimeError(f"the config served today has no valid measurement: {m.result.get('invalid_reasons')}")
-    return Calibration(value, (gate.get("benchmark") or {}).get("score"), m.engine, bench.ready_s,
+    return Calibration(value, (gate.get("benchmark") or {}).get("score"), gate, m.engine, bench.ready_s,
                        (time.monotonic() - t0) / 3600)
 
 
@@ -62,13 +63,6 @@ def _repo_path(p: Path) -> str:
     """`p` relative to this repo when inside it."""
     p = p.resolve()
     return p.relative_to(engine.ENV_ROOT).as_posix() if p.is_relative_to(engine.ENV_ROOT) else str(p)
-
-
-def left(p: Plan, n: int, budget: Budget) -> float:
-    """The share of the run left before turn `n`: of its turns, of its budget, the smaller."""
-    shares = ([1 - (n - 1) / p.turns] if p.turns else []) + ([budget.remaining_usd / p.budget_usd]
-                                                             if p.budget_usd else [])
-    return min(shares, default=1.0)
 
 
 def trial(task: Task, bench, cal: Calibration, settings: Config, work: Path) -> dict:
@@ -142,7 +136,7 @@ def run(p: Plan, task: Task, parts: Parts, remote: Remote, work: Path, root: Pat
                                                        "task": _repo_path(task.path)},
             "result": {"settings": task.base, "passed": True, "value": cal.value, "gain_pct": 0.0, "best": True,
                        "unit": obj.unit, "objective": asdict(obj),
-                       "base_score": cal.base_score, "engine": cal.engine, "ready_s": cal.ready_s,
+                       "base_score": cal.base_score, "gates": cal.gates, "engine": cal.engine, "ready_s": cal.ready_s,
                        "gpu": g and {"name": g["name"], "driver_version": g["driver_version"]}},
             "cost": {"usd": spent(), "seconds": cal.hours * 3600}}, root))
         if grid is None:
@@ -162,7 +156,7 @@ def run(p: Plan, task: Task, parts: Parts, remote: Remote, work: Path, root: Pat
                 state["stopped"] = f"{failed} turns in a row failed"
                 break
             if grid is None:
-                picked = S.pick(tree, left(p, n, budget), 0.0, task.cost_weight, cal.hours)
+                picked = S.pick(tree, task.cost_weight, cal.hours)
                 if picked is None:
                     state["stopped"] = "every branch is at its ceiling"
                     break

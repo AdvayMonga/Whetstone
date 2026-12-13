@@ -18,6 +18,7 @@ from lab.configs.task import Benchmark, Task
 
 POLL_S = 2.0
 KL_CONCURRENCY = 32
+TOL = 0.03                  # a load search resolves to 3 %
 SAMPLE = re.compile(r"^([A-Za-z_:][\w:]*)(\{[^}]*\})?\s+(\S+)")
 
 
@@ -120,7 +121,8 @@ class Bench:
             gpu_free()
 
     def gate(self, url: str, base_score: float | None, work: Path) -> dict:
-        """{passed, kl, benchmark}: the KL gate against the reference, and the benchmark's score against the baseline's
+        """{passed, kl, benchmark}: the KL gate against the reference (and its tasks' answers correct), and the
+        benchmark's score against the baseline's
         (`base_score` None: the baseline's own run, which passes by its score)."""
         from lab.gate.correctness import client, run
         from lab.gate.correctness.gate import Thresholds
@@ -128,7 +130,9 @@ class Bench:
         kl = run.candidate(t.reference_dir, url, t.model, work / "kl.json", run.HFEncoder(t.model, t.chat_kwargs),
                            Thresholds(max_kl=t.max_kl, min_length_ratio=t.min_length_ratio), KL_CONCURRENCY,
                            api=client.Api(self.space.api, t.chat_kwargs))
-        out = {"kl": {"verdict": kl["verdict"], "reasons": kl.get("reasons") or []}, "benchmark": None}
+        out = {"kl": {"verdict": kl["verdict"], "reasons": kl.get("reasons") or [],
+                      "accuracy": ((kl.get("metrics") or {}).get("accuracy") or {}).get("tasks") or {}},
+               "benchmark": None}
         passed = kl["verdict"] == "pass"
         b = self.task.benchmark
         if b is not None:
@@ -145,7 +149,7 @@ class Bench:
         from lab.evaltools import BENCH_TIER
         name, sp = self.task.objective.regime, self.space
         tr = self.task.traffic
-        ctx = measure.Ctx.from_target(self.t, url, tier=BENCH_TIER, seed=0,
+        ctx = measure.Ctx.from_target(self.t, url, tier=BENCH_TIER, seed=0, tol=TOL,
                                       **({"workload": str(tr / "requests.jsonl"), "arrivals": str(tr / "arrivals.json")}
                                          if tr else {}))
         before = parse_metrics(get(url + sp.metrics)[1], sp.metrics_prefix)
