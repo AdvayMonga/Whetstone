@@ -37,7 +37,12 @@ def main(argv: list[str] | None = None) -> int:
         if st is None or st["state"] == "done":
             print(f"lab kernels run: {a.run} is {'not in the store' if st is None else 'done'}", file=sys.stderr)
             return 2
-        run, task, regime = a.run, st["task"], st["regime"]
+        run, regime = a.run, st["regime"]
+        try:
+            plan = runs.plan(st["task"], regime)
+        except ValueError as e:
+            print(f"lab kernels run: {e}", file=sys.stderr)
+            return 2
         v = vm.VM(name=st["vm"])
         record = v.provider.get(v.name)
         if record is not None and record.state == "running":
@@ -51,6 +56,7 @@ def main(argv: list[str] | None = None) -> int:
             if a.task.split(":")[0] not in runs.OWN:
                 task_name(a.task)
             pipeline.specs((a.regime,))
+            plan = runs.plan(a.task, a.regime)
         except (argparse.ArgumentTypeError, ValueError) as e:
             print(f"lab kernels run: {e}", file=sys.stderr)
             return 2
@@ -62,8 +68,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"lab kernels run: nothing was started. A VM named {v.name} already exists: `lab vm stop` deletes "
                   "it, or set LAB_VM to another name.", file=sys.stderr)
             return 2
-        run, task, regime = f"kgen-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}", a.task, a.regime
-    launch.go(v, run, **runs.plan(task, regime))
+        run = f"kgen-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
+    launch.go(v, run, **plan)
     print(f"{run}: running on {v.name}; `lab kernels status --run {run}` reads it. The VM stops itself at the end; "
           "`lab kernels status` then deletes it.")
     return 0

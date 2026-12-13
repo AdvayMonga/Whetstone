@@ -25,11 +25,17 @@ SNAPSHOT = re.compile(r"/(\d+)\.json$")
 
 def plan(task: str, regime: str) -> dict:
     """`launch.go`'s arguments for a run of `task`: the job, and for a task in OWN its setup script and how long the
-    VM may live."""
-    own = dict(OWN.get(task.split(":")[0], {}))
+    VM may live. ValueError for a task no job here runs (a run started under an older task name)."""
+    kind = task.split(":")[0]
+    if kind not in (*OWN, "region"):
+        raise ValueError(f"no job runs the task {task}")
+    own = dict(OWN.get(kind, {}))
     if own:                                      # the agents on the target's engine: its own setup script
         from evals.targets import target
-        own["setup"] = target.load().raw["agents"]["setup"]
+        spec = target.load()
+        if "agents" not in spec.raw:
+            raise ValueError(f"the target {spec.name} has no [agents] table")
+        own["setup"] = spec.raw["agents"]["setup"]
     return {"job": [own.pop("job", JOB), "--task", task, "--regime", regime], **own}
 
 

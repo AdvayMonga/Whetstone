@@ -11,6 +11,7 @@ import argparse
 import asyncio
 import json
 import os
+import shlex
 import sys
 from pathlib import Path
 
@@ -50,8 +51,9 @@ def workspace(out: Path, name: str, start: str) -> tuple[Path, bool]:
     if not kept:
         ws.mkdir(parents=True)
         (ws / PROGRAM).write_text(start)
-    env = " ".join(f"{k}={os.environ[k]}" for k in ("KERNEL_EVAL_CONFIG", "KERNELS_EVAL_LOG"))
-    run = f'{env} PYTHONPATH={ROOT} exec {sys.executable} -m lab.kernels.agents.kernel_board --work {out / "judge"} --agent {name}'
+    env = " ".join(f"{k}={shlex.quote(v)}" for k, v in os.environ.items() if k.startswith(("KERNEL_EVAL_", "KERNELS_EVAL_")))
+    run = (f'{env} PYTHONPATH={ROOT} exec {sys.executable} -m lab.kernels.agents.kernel_board '
+           f'--work {shlex.quote(str(out / "judge"))} --agent {name}')
     for cmd, args in (("judge", 'judge "$@"'), ("check", 'check "$@"'), ("time", 'time "$@"'), ("board", '"$@"')):
         (ws / cmd).write_text(f"#!/bin/bash\n{run} {args}\n")
         (ws / cmd).chmod(0o755)
