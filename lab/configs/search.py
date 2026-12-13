@@ -10,7 +10,7 @@ from typing import Callable
 
 from lab.budget import Budget
 from lab.configs import score as S
-from lab.configs.bench import ServeError
+from lab.configs.server import ServeError
 from lab.configs.propose import Proposer
 from lab.configs.space import Config
 from lab.configs.task import Task
@@ -28,7 +28,8 @@ AUTOTUNE = {"max-num-seqs": (128, 256), "max-num-batched-tokens": (512, 1024, 20
 
 @dataclass(frozen=True)
 class Parts:
-    bench: object               # lab.configs.bench.Bench: serve, gate, measure
+    server: object              # lab.configs.server.Server: serves a config
+    evaluator: object           # lab.evaluate.Evaluator: checks and measures what is served
     proposer: Proposer
     stop: Callable[[], None]    # this host stops itself
 
@@ -42,18 +43,17 @@ class Calibration:
     hours: float                # the measurement's hours
 
 
-def calibrate(task: Task, bench, work: Path) -> Calibration:
-    """The base config served, gated and measured; raises when it fails a gate or has no valid measurement."""
+def calibrate(task: Task, parts: Parts, work: Path) -> Calibration:
+    """The base config served, checked and measured; raises when it fails a check or has no valid measurement."""
     t0 = time.monotonic()
-    with bench.serve(task.base, work) as url:
-        gate = bench.gate(url, None, work / "gate")
-        if not gate["passed"]:
-            raise RuntimeError(f"the config served today fails the gates: {gate}")
-        m = bench.measure(url)
-    value = task.goal.value(m.result, task.space.gpus(task.base))
-    if value is None:
-        raise RuntimeError(f"the config served today has no valid measurement: {m.result.get('invalid_reasons')}")
-    return Calibration(value, (gate.get("benchmark") or {}).get("score"), gate, m.engine, (time.monotonic() - t0) / 3600)
+    with parts.server.serve(task.base, work) as url:
+        r = parts.evaluator.evaluate(url, task.space.gpus(task.base), None, work)
+    if not r["passed"]:
+        raise RuntimeError(f"the config served today fails the checks: {r['gates']}")
+    if r["value"] is None:
+        raise RuntimeError(f"the config served today has no valid measurement: {r['regime'].get('invalid_reasons')}")
+    return Calibration(r["value"], (r["gates"].get("benchmark") or {}).get("score"), r["gates"], r["engine"],
+                       (time.monotonic() - t0) / 3600)
 
 
 def _repo_path(p: Path) -> str:
@@ -62,17 +62,11 @@ def _repo_path(p: Path) -> str:
     return p.relative_to(engine.ENV_ROOT).as_posix() if p.is_relative_to(engine.ENV_ROOT) else str(p)
 
 
-def trial(task: Task, bench, cal: Calibration, settings: Config, work: Path) -> dict:
-    """`settings` served, gated and, when it passes, measured: {passed, gates, value, gain_pct, regime, engine}."""
-    with bench.serve(settings, work) as url:
-        g = bench.gate(url, cal.base_score, work / "gate")
-        if not g["passed"]:
-            return {"passed": False, "gates": g, "value": None, "gain_pct": None}
-        m = bench.measure(url)
-    value = task.goal.value(m.result, task.space.gpus(settings))
-    return {"passed": True, "gates": g, "value": value, "gain_pct": task.goal.gain_pct(cal.value, value),
-            "regime": {k: m.result.get(k) for k in ("value", "valid", "invalid_reasons", "summary")},
-            "engine": m.engine}
+def trial(task: Task, parts: Parts, cal: Calibration, settings: Config, work: Path) -> dict:
+    """`settings` served, checked and, when it passes, measured: {passed, gates, value, gain_pct, regime, engine}."""
+    with parts.server.serve(settings, work) as url:
+        r = parts.evaluator.evaluate(url, task.space.gpus(settings), cal.base_score, work)
+    return {**r, "gain_pct": task.goal.gain_pct(cal.value, r["value"])}
 
 
 def report(run: str, records: list[dict]) -> str:
@@ -122,7 +116,7 @@ def run(p: Plan, task: Task, parts: Parts, remote: Remote, work: Path, root: Pat
 
     try:
         R.record(remote, p.run, state, root)
-        cal = calibrate(task, parts.bench, work / "calibrate")
+        cal = calibrate(task, parts, work / "calibrate")
         main = space.branch(task.base)
         tree.add(Node(0, None, main, task.base, None, True, cal.value, 0.0, cal.hours))
         records.append(ledger.append({
@@ -178,7 +172,7 @@ def run(p: Plan, task: Task, parts: Parts, remote: Remote, work: Path, root: Pat
                         res["ceiling_pct"], res["ceiling_reason"] = pr.ceiling
                 res.update(settings=settings, hypothesis=hyp, expect_pct=expect)
                 try:
-                    res.update(trial(task, parts.bench, cal, settings, work / f"turn-{n}"))
+                    res.update(trial(task, parts, cal, settings, work / f"turn-{n}"))
                 except ServeError as e:     # a config that does not serve is measured as failed
                     res.update(passed=False, gain_pct=None, value=None, unserved=str(e)[-2000:])
                 node = Node(n, parent, key, settings, group, res["passed"], res["value"], res["gain_pct"],

@@ -81,8 +81,8 @@ def main(argv: list[str] | None = None) -> int:
     from lab.infra.cloud import providers
     from lab.infra.runner import worker
     from lab.kernels.run.job import detach
+    from lab.goal import Goal
     from lab.records.remote import open_remote
-    from lab.task import Task
     remote, provider = open_remote(), providers.load(os.environ.get("LAB_VM_PROVIDER", "nebius"))
     work = engine.ENV_ROOT / "local" / "runs" / "loop" / a.run
     work.mkdir(parents=True, exist_ok=True)
@@ -103,8 +103,9 @@ def main(argv: list[str] | None = None) -> int:
         prepare(engine.repo(), a.origin, a.onto, a.commit)
         env = {"LAB_TARGET": os.environ["LAB_TARGET"], "LAB_ENGINE_REPO": str(engine.repo())}
         wk = worker.Remote([], str(engine.ENV_ROOT), engine.python(), env, sudo=True)
-        args = (loop.plan(a.run, a.n, a.budget, gpu_rate()[0], a.vm), Task.parse(engine.ENV_ROOT / a.task),
-                target.load(), wk, parts(provider, a.instance), remote, work, a.onto)
+        goal = Goal.load(engine.ENV_ROOT / a.task, engine.ENV_ROOT)
+        args = (loop.plan(a.run, a.n, a.budget, gpu_rate()[0], a.vm), a.task, goal, target.load(), wk,
+                parts(provider, a.instance), remote, work, a.onto)
     except BaseException as e:                   # noqa: BLE001  the VM is stopped whatever happened
         traceback.print_exc()
         record.finish(remote, a.run, {"state": "failed", "reason": f"{type(e).__name__}: {e}"[-2000:], "vm": a.vm},

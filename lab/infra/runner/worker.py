@@ -7,6 +7,7 @@ Contaminated, NotReady and ValueError are re-raised on the controller. measure, 
   test     lint + the engine's suite on `tree`                      -> {lint, tests}
   measure  serve `tree`, run regimes; passive data into out          -> {results, ready_s}
   equiv    serve `tree`, the correctness gate against `reference`   -> the gate's result; outputs in out
+  evaluate serve `tree`, lab/evaluate.py on a task's goal          -> {passed, gates, value, regime, gpu}
   reference  continue the correctness reference in `prior`           -> {complete}; the reference dir in out
   profile  lab.profile.profile under torch, nsys, ncu or py-spy on `tree`   -> {returncode, output, ...}; files in out
   ab       serve `base` and `change` in turn, A B B A, at one fixed load    -> {runs, ratios, delta_pct, ci95}
@@ -150,6 +151,22 @@ def job_equiv(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     return {**res, "killed": killed}
 
 
+def job_evaluate(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
+    """`args`: task (a task TOML, relative to this repo), base_score, jailed, workbench. `tree` served, checked and
+    measured on the task's goal by lab/evaluate.py, the evaluator every search shares."""
+    from lab.evaluate import Evaluator
+    from lab.goal import Goal
+    from lab.infra.sandbox import build
+    from lab.profile import gpu
+    t = target.load()
+    goal = Goal.load(engine.ENV_ROOT / args["task"], engine.ENV_ROOT)
+    with engine.using(build.python_for(inputs["tree"])), container.quiet(args.get("workbench")) as killed, \
+            serve.Served(inputs["tree"], t.engine, log=out / ENGINE_LOG, jailed=args["jailed"]) as srv:
+        res = Evaluator(goal, t, t.engine.api).evaluate(srv.url, 1, args.get("base_score"), out)
+        srv.exclusive()
+    return {**res, "gpu": gpu.query(), "killed": killed}
+
+
 def job_ab(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     """`args`: pairs, concurrency, requests, seed, jailed, workbench. `base` (A) and `change` (B) served one at a time
     in `evals.loadgen.ab.order`, each at the same fixed load: {runs, ratios, geomean, median, ci95, delta_pct}."""
@@ -289,8 +306,8 @@ def _leave_samples(captures: Path) -> None:
         (captures / "samples.at").write_text(str(dest))
 
 
-JOBS = {"test": job_test, "measure": job_measure, "equiv": job_equiv, "reference": job_reference,
-        "profile": job_profile, "ab": job_ab, "step_ab": job_step_ab}
+JOBS = {"test": job_test, "measure": job_measure, "equiv": job_equiv, "evaluate": job_evaluate,
+        "reference": job_reference, "profile": job_profile, "ab": job_ab, "step_ab": job_step_ab}
 
 # Errors re-raised as themselves on the controller; anything else is a WorkerError.
 _ERRORS = {"GpuBusy": lambda e: serve.GpuBusy(e["apps"]), "Contaminated": lambda e: serve.Contaminated(e["apps"]),

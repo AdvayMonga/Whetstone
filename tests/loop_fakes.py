@@ -1,4 +1,4 @@
-"""Fakes for the run's parts: a worker that answers measure, equiv, profile and reference jobs, and a target."""
+"""Fakes for the run's parts: a worker that answers evaluate, profile and reference jobs, and a target."""
 from __future__ import annotations
 
 import json
@@ -11,7 +11,7 @@ GPU = {"name": "Fake GPU", "driver_version": "1.0"}
 
 
 class FakeWorker:
-    """`values`: {tree name: saturated tokens/s}; `failing`: tree names the gate fails; `shares`: the profile's
+    """`values`: {tree name: the goal's value, higher is better}; `failing`: tree names the checks fail; `shares`: the profile's
     kernel and decode seconds of a 10 s window."""
 
     def __init__(self, values: dict | None = None, failing: tuple = (), shares: tuple = (4.0, 7.0)):
@@ -21,17 +21,15 @@ class FakeWorker:
         self.calls.append((job, {k: Path(v).name for k, v in inputs.items()}, args))
         return getattr(self, job)(inputs, args, Path(out))
 
-    def measure(self, inputs, args, out):
-        base = self.values.get(inputs["tree"].name, 100.0)
-        (out / "client_rows.jsonl").write_text("")
-        return {"results": [{"regime": n, "objective": "tokens_per_s", "value": base + args["seed"], "better": "higher",
-                             "valid": True, "invalid_reasons": [], "profile": None} for n in args["names"]],
-                "ready_s": 1.0, "gpu": GPU}
-
-    def equiv(self, inputs, args, out):
+    def evaluate(self, inputs, args, out):
         ok = inputs["tree"].name not in self.failing
-        return {"verdict": "pass" if ok else "fail", "passed": ok, "reasons": [] if ok else ["kl too high"],
-                "gates": {}, "metrics": {}, "thresholds": {}, "killed": []}
+        gates = {"passed": ok, "kl": {"verdict": "pass" if ok else "fail", "reasons": [] if ok else ["kl too high"]},
+                 "benchmark": None}
+        if not ok:
+            return {"passed": False, "gates": gates, "value": None, "gpu": GPU, "killed": []}
+        v = self.values.get(inputs["tree"].name, 100.0)
+        return {"passed": True, "gates": gates, "value": v, "regime": {"value": v, "valid": True}, "engine": {},
+                "gpu": GPU, "killed": []}
 
     def profile(self, inputs, args, out):
         kernel_s, decode_s = self.shares

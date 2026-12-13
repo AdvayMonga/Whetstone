@@ -106,7 +106,7 @@ def _job(tmp_path, monkeypatch, run, prepared=None):
     monkeypatch.setattr(job, "parts", lambda provider, instance: "parts")
     monkeypatch.setattr("lab.budget.gpu_rate", lambda: (3.0, True))
     monkeypatch.setattr("evals.targets.target.load", lambda: "target")
-    monkeypatch.setattr("lab.task.Task.parse", lambda path: f"task {path.name}")
+    monkeypatch.setattr("lab.goal.Goal.load", lambda path, root: f"goal {path.name}")
     monkeypatch.setattr(loop, "run", run)
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"LAB_TARGET": "t.toml", "ANTHROPIC_API_KEY": "sk-test"})))
     monkeypatch.setenv("LAB_TARGET", "t.toml")
@@ -120,13 +120,14 @@ def test_the_job_hands_the_loop_its_plan_the_task_and_the_engines_branch(tmp_pat
     import os
     seen = {}
 
-    def run(plan, task, t, wk, parts, remote, work, onto):
-        seen.update(plan=plan, task=task, onto=onto, work=work, key=os.environ.get("ANTHROPIC_API_KEY"))
+    def run(plan, task, goal, t, wk, parts, remote, work, onto):
+        seen.update(plan=plan, task=task, goal=goal, onto=onto, work=work, key=os.environ.get("ANTHROPIC_API_KEY"))
     prepared = []
     remote, p, argv = _job(tmp_path, monkeypatch, run, prepared)
     assert job.main([*argv, "--n", "loop", "--budget", "40"]) == 0
     assert prepared == [(tmp_path, "https://github.com/o/r.git", "main", "abc")]
-    assert seen["plan"] == loop.Plan("run-1", None, 40.0, 3.0, "lab-gpu") and seen["task"] == "task t.toml"
+    assert seen["plan"] == loop.Plan("run-1", None, 40.0, 3.0, "lab-gpu") and seen["task"] == "lab/tasks/t.toml"
+    assert seen["goal"] == "goal t.toml"
     assert seen["onto"] == "main" and seen["work"] == tmp_path / "local" / "runs" / "loop" / "run-1"
     assert seen["key"] == "sk-test" and p.stopped == []          # the loop's own finish stops the VM
 
