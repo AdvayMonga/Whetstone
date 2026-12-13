@@ -6,7 +6,7 @@ import hashlib
 
 import pytest
 
-from evals.regimes import chat_template as CT
+from evals.traces import chat_template as CT
 
 MODEL = "fake/instruct-model"
 OVERHEAD = 7

@@ -49,13 +49,13 @@ def validate(t: target.Target, noise_runs: int = 3, regimes: list[str] | None = 
              out: Path | None = None, root: Path = ledger.ROOT, wk=None) -> dict:
     """The engine's HEAD commit measured `noise_runs` times as `measure` jobs on the worker; one `noise` record a
     regime."""
-    from evals.loadgen import suite
+    from evals.regimes import REGIMES
     from lab.infra.sandbox import grader
     wk = wk or worker.load()
     out = out or (target.ENV_ROOT / "local" / "validate" / t.name)
     out.mkdir(parents=True, exist_ok=True)
     report: dict = {"target": t.name, "model": t.model, "noise": {}, "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
-    names = regimes or list(suite.REGIMES)
+    names = regimes or list(REGIMES)
     if noise_runs > 0 and names:
         values: dict[str, list] = {n: [] for n in names}
         searched: set[str] = set()

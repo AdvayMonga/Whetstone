@@ -25,9 +25,9 @@ def requests(pool: list[dict], n: int, seed: int) -> list:
 def fixed_load(ctx, concurrency: int, n: int) -> dict:
     """Warm the engine, then `n` requests closed loop at `concurrency`: `summarize`'s fields (output_tok_per_s over
     the time the set took)."""
-    from .suite import _warmup
+    from .measure import warmup
     pool = ctx.pool(None)
-    _warmup(ctx, pool)
+    warmup(ctx, pool)
     rows, elapsed = ctx.run_closed(requests(pool, n, ctx.seed), concurrency, None)
     return summarize(rows, ctx.conversational, elapsed)
 

@@ -153,7 +153,7 @@ def job_equiv(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
 def job_ab(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     """`args`: pairs, concurrency, requests, seed, jailed, workbench. `base` (A) and `change` (B) served one at a time
     in `evals.loadgen.ab.order`, each at the same fixed load: {runs, ratios, geomean, median, ci95, delta_pct}."""
-    from evals.loadgen import ab, suite
+    from evals.loadgen import ab, measure
     from lab.infra.sandbox import build
     from lab.profile import gpu
     t = target.load()
@@ -163,7 +163,7 @@ def job_ab(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
             tree = inputs["base" if arm == "A" else "change"]
             with engine.using(build.python_for(tree)), \
                     serve.Served(tree, t.engine, log=out / f"engine-{i}.log", jailed=args["jailed"]) as srv:
-                ctx = suite.Ctx.from_target(t, srv.url, seed=args["seed"])
+                ctx = measure.Ctx.from_target(t, srv.url, seed=args["seed"])
                 got = ab.fixed_load(ctx, args["concurrency"], args["requests"])
                 srv.exclusive()
             runs.append({"pair": i // 2, "arm": arm, "ready_s": srv.ready_s, **got})
@@ -175,7 +175,7 @@ def job_step_ab(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     """`args`: candidate (a region override module's source), corpus_class, concurrency, seconds, seed, jailed,
     workbench, replay_every (optional). `tree` served once with step A/B on (lab/kernels/eval/stepab.py) under the
     load: the score, the replayed steps' score, and the client's summary."""
-    from evals.loadgen import ab, suite
+    from evals.loadgen import ab, measure
     from evals.loadgen.runner import summarize
     from lab.infra.sandbox import build
     from lab.kernels.eval import stepab
@@ -184,7 +184,7 @@ def job_step_ab(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     with container.quiet(args.get("workbench")) as killed:
         with engine.using(build.python_for(tree)), \
                 serve.Served(tree, t.engine, log=out / "engine.log", jailed=args["jailed"], env_extra=env) as srv:
-            ctx = suite.Ctx.from_target(t, srv.url, seed=args["seed"])
+            ctx = measure.Ctx.from_target(t, srv.url, seed=args["seed"])
             pool = ctx.pool(args["corpus_class"])
             reqs = ab.requests(pool, max(len(pool), 4 * args["concurrency"]), args["seed"])
             rows, elapsed = ctx.run_closed(reqs, args["concurrency"], args["seconds"])

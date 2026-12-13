@@ -1,6 +1,6 @@
 """Download the raw inputs of the real-trace corpus into a local cache, pinned and verified.
 
-    .venv/bin/python evals/regimes/fetch_traces.py [--cache ~/.cache/inference-server/traces]
+    .venv/bin/python evals/traces/fetch_traces.py [--cache ~/.cache/inference-server/traces]
 
 The WildChat parquet shards are then reduced to `wildchat/conversations.jsonl` (needs pyarrow).
 """
