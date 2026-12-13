@@ -12,6 +12,7 @@ The ways an inference server gets used. One file per regime; each has `run` and 
 | `short_prompt_long_output` | short questions, long answers | prompts ≤ 512 tokens, Poisson arrivals, 1,024-token answers | goodput, req/s |
 | `shared_prefix_multi_turn` | chat with history | conversations under one shared system prompt, each turn resends its history | goodput, sittings/s |
 | `overload` | more than it can take | real timing at 2× its goodput | good req/s; explicit errors allowed, silent drops invalid |
+| `sustained` | as many users as it can hold, steadily | all traffic, closed loop, clients searched up and down; only requests between a lead-in and a tail are scored | goodput, req/s |
 | `offline` | batch jobs | every request at once | output tokens/s, no latency limit |
 | `cold_start` | starting the server | launch with empty compile caches, ask one fixed question | seconds to first correct token (cold and warm) |
 
