@@ -12,7 +12,8 @@ from lab.configs import export, graph, onboard, propose, score, search
 from lab.configs import space as S
 from lab.configs.bench import Measured, ServeError, benchmark_score, engine_change, parse_metrics
 from lab.configs.propose import ProposalError, Proposer, history, reply
-from lab.configs.task import Benchmark, Objective, Task
+from lab.configs.task import Task
+from lab.goal import Benchmark, Goal
 from lab.configs.tree import Branch, Node, Tree
 from lab.loop.loop import plan
 from lab.records.remote import DirRemote
@@ -30,8 +31,8 @@ def space():
 
 def task_file(tmp_path, objective="goodput", extra=""):
     p = tmp_path / "task.toml"
-    p.write_text(f'[search]\nspace = "{VLLM.relative_to(ROOT)}"\nobjective = "{objective}"\n'
-                 f'regime = "shared_prefix_multi_turn"\ngpu_usd_per_hour = 2.0\ncost_weight = 0.0\n'
+    p.write_text(f'[goal]\nregime = "shared_prefix_multi_turn"\nmetric = "{objective}"\ngpu_usd_per_hour = 2.0\n'
+                 f'[configs]\nspace = "{VLLM.relative_to(ROOT)}"\ncost_weight = 0.0\n'
                  f'base = {{ "max-num-seqs" = 256 }}\n{extra}')
     return p
 
@@ -95,15 +96,15 @@ def test_onboarding_writes_a_task_and_target_the_search_reads(tmp_path, monkeypa
     task = Task.parse(tmp_path / onboard.onboard(a, tmp_path), tmp_path)
     assert task.base == {"max-num-seqs": 384} and task.fixed == ("--trust-remote-code",)
     assert task.deploy == ("--port", "1") and task.image == "vllm/vllm-openai:v0.32.0"
-    assert task.benchmark.score == "acc" and task.target == tmp_path / "local/customers/acme/target.toml"
+    assert task.goal.benchmark.score == "acc" and task.goal.target == tmp_path / "local/customers/acme/target.toml"
     from evals.targets import target
     monkeypatch.setenv("LAB_ENGINE_REPO", str(tmp_path))
-    t = target.parse(task.target)
+    t = target.parse(task.goal.target)
     assert t.model == "org/m" and t.max_model_len == 32768 and t.reference_dir.name == "ref-org-m"
     launch = task.space.command(task.base, t.model, 8100, t.max_model_len, task.image, task.fixed)
     assert "--max-model-len 32768 --trust-remote-code --max-num-seqs 384" in launch and "--port 1 " not in launch
     a.chat_kwargs, a.name = '{"reasoning_effort": "low"}', "acme-low"          # other kwargs, another reference
-    t2 = target.parse(Task.parse(tmp_path / onboard.onboard(a, tmp_path), tmp_path).target)
+    t2 = target.parse(Task.parse(tmp_path / onboard.onboard(a, tmp_path), tmp_path).goal.target)
     assert t2.reference_dir.name.startswith("ref-org-m-") and t2.chat_kwargs == {"reasoning_effort": "low"}
 
 
@@ -156,25 +157,26 @@ def test_branches_groups_and_task_values(space):
         space.with_values({"nope": [1]})
 
 
-def test_task_and_objective(tmp_path):
+def test_task_and_goal(tmp_path):
     t = Task.parse(task_file(tmp_path, "cost", '[benchmark]\ncmd = "x"\nscore = "acc"\nmax_drop = 1\n'), ROOT)
-    assert t.base == {"max-num-seqs": 256} and t.benchmark.score == "acc" and t.traffic is None
-    assert Task.parse(task_file(tmp_path, extra='[traffic]\ndir = "local/customers/acme"\n'), ROOT).traffic \
+    assert t.base == {"max-num-seqs": 256} and t.goal.benchmark.score == "acc" and t.goal.traffic is None
+    assert Task.parse(task_file(tmp_path, extra='[traffic]\ndir = "local/customers/acme"\n'), ROOT).goal.traffic \
         == ROOT / "local/customers/acme"
-    o = t.objective
+    o = t.goal
     r = {"valid": True, "value": 2.0, "summary": {"output_tok_per_s": 1000.0}}
     assert o.value(r, 2) == pytest.approx(2.0 * 2 / 3.6e6 * 1e6)
     assert o.gain_pct(10.0, 8.0) == pytest.approx(20.0)        # cheaper is better
     assert o.value({"valid": False, "value": 2.0}, 1) is None
-    g = Objective("goodput", "realistic", 0.0)
+    g = Goal("realistic", "goodput")
     assert g.value(r, 2) == 1.0 and g.gain_pct(1.0, 1.5) == pytest.approx(50.0)
     with pytest.raises(ValueError):
-        Task.parse(_bad_regime(tmp_path), ROOT)                  # single_stream is not a throughput
+        Task.parse(_regime(tmp_path, "nope"), ROOT)
+    assert Task.parse(_regime(tmp_path, "single_stream"), ROOT).goal.better == "lower"     # a latency
 
 
-def _bad_regime(tmp_path):
-    p = tmp_path / "bad.toml"
-    p.write_text(task_file(tmp_path).read_text().replace("shared_prefix_multi_turn", "single_stream"))
+def _regime(tmp_path, name):
+    p = tmp_path / "other.toml"
+    p.write_text(task_file(tmp_path).read_text().replace("shared_prefix_multi_turn", name))
     return p
 
 

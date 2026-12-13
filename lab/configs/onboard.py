@@ -162,12 +162,14 @@ def onboard(a, root: Path = engine.ENV_ROOT) -> Path:
         traffic = d / "traffic"
         print(json.dumps(logs.build(a.log, root / traffic)), file=sys.stderr)
     regime = a.regime or ("realistic" if traffic else "shared_prefix_multi_turn")
-    search = {"space": space_path.as_posix(), "target": (d / "target.toml").as_posix(), "objective": a.objective,
-              "regime": regime, "gpu_usd_per_hour": a.gpu_usd_per_hour, "cost_weight": 1.0, "base": base,
-              "values": values, "fixed": fixed, "deploy": owned, "image": a.image or space.image}
+    goal = {"regime": regime, "metric": a.objective, "gpu_usd_per_hour": a.gpu_usd_per_hour,
+            "target": (d / "target.toml").as_posix()}
+    configs = {"space": space_path.as_posix(), "cost_weight": 1.0, "base": base, "values": values, "fixed": fixed,
+               "deploy": owned, "image": a.image or space.image}
     lines = [f"# {a.name}'s config search (lab configs onboard): their serving today as the base.",
-             f"# their serve command: {a.serve}", "", "[search]"]
-    lines += [f"{k} = {_toml(v)}" for k, v in search.items() if v not in ({}, [], None)]
+             f"# their serve command: {a.serve}", "", "[goal]"]
+    lines += [f"{k} = {_toml(v)}" for k, v in goal.items()]
+    lines += ["", "[configs]"] + [f"{k} = {_toml(v)}" for k, v in configs.items() if v not in ({}, [], None)]
     if traffic:
         lines += ["", "[traffic]", f"dir = {_toml(traffic.as_posix())}"]
     if a.eval:

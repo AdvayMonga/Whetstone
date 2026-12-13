@@ -84,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
             for p in sorted(t.reference_dir.iterdir(), key=lambda p: p.name == "meta.json"):
                 remote.put(ref + p.name, p)
         from lab.kernels.llm import Claude
-        o = task.objective
+        o = task.goal
         gpus = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"],
                               capture_output=True, text=True, check=True).stdout.splitlines()
         proposer = Proposer(Claude(), task.space, {
