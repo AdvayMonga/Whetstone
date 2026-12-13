@@ -15,9 +15,20 @@ metrics_prefix = "vllm:"
 api = "vllm"
 startup_timeout_s = 1800
 flags = "docker run --rm --gpus all {image} --help=all"
-reserved = ["model", "served-model-name", "host", "port", "max-model-len", "api-key", "config", "device-ids"]
+# never knobs: what the launch and the harness own, then the flags that change what the server answers, not how fast
+reserved = ["model", "served-model-name", "host", "port", "max-model-len", "api-key", "config", "device-ids",
+            "uds", "grpc-port", "root-path", "data-parallel-supervisor-port", "download-dir", "middleware",
+            "headless", "nnodes", "node-rank", "master-addr", "master-port", "data-parallel-address",
+            "data-parallel-rpc-port",
+            "ssl-keyfile", "ssl-certfile", "ssl-ca-certs", "ssl-cert-reqs", "ssl-ciphers", "enable-ssl-refresh",
+            "log-config-file", "logging-config",
+            "chat-template", "chat-template-content-format", "default-chat-template-kwargs",
+            "trust-request-chat-template", "response-role", "generation-config", "override-generation-config",
+            "tool-call-parser", "tool-parser-plugin", "tool-server", "tool-strict-level", "enable-auto-tool-choice",
+            "exclude-tools-when-tool-choice-none", "reasoning-parser", "reasoning-parser-plugin",
+            "return-tokens-as-token-ids", "tokens-only", "lora-modules"]
 
-# vLLM's own flag groups -> the groups below; a group left out (Frontend, Logging, LoRA, ...) is not searched.
+# vLLM's own flag groups -> the groups below.
 [flag_groups]
 options = "runtime"
 ModelConfig = "weights"
@@ -29,6 +40,13 @@ SchedulerConfig = "scheduler"
 CompilationConfig = "runtime"
 KernelConfig = "runtime"
 VllmConfig = "runtime"
+Frontend = "runtime"
+LoadConfig = "weights"
+MambaConfig = "runtime"
+MultiModalConfig = "runtime"
+LoRAConfig = "weights"
+LoggingConfig = "runtime"
+ObservabilityConfig = "runtime"
 
 # Branch groups: each choice is its own branch, re-tuned before branches are compared.
 [groups.speculation]
