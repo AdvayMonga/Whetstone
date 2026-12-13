@@ -8,7 +8,7 @@ import random
 import re
 import tokenize
 
-from lab.kernels.search.program import Idea, Program
+from lab.kernels.evsearch.program import Idea, Program
 
 FLOOR = 0.05                 # added to each draw weight, so the weakest program can still be picked
 CLOSE = 0.88                 # cosine of two ideas' texts at which they are close

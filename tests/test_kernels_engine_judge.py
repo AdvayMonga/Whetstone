@@ -1,4 +1,4 @@
-"""The insystem judge with a fake engine: pack/unpack, build once, check then time, a failed build or check."""
+"""The engine judge (lab/kernels/agents/engine) with a fake engine and the insystem target's commands: pack/unpack, build once, check then time, a failed build or check."""
 import json
 import sys
 import tempfile
@@ -6,10 +6,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from lab.kernels.insystem import board, finish  # noqa: E402
-from lab.kernels.insystem.judge import Judge, Settings  # noqa: E402
-from lab.kernels.insystem.program import pack, unpack  # noqa: E402
-from lab.kernels.search.evaluate import CHECK, COUNTERS, PRECHECK, TIMED, Evaluator  # noqa: E402
+from lab.kernels.agents.engine import board, finish  # noqa: E402
+from lab.kernels.agents.engine.judge import Judge, Settings  # noqa: E402
+from lab.kernels.agents.engine.program import pack, unpack  # noqa: E402
+from lab.kernels.evaluate import CHECK, COUNTERS, PRECHECK, TIMED, Evaluator  # noqa: E402
+from evals.targets import target  # noqa: E402
+
+ENGINE = target.parse(Path(__file__).resolve().parents[1] / "evals/targets/insystem.toml").raw["agents"]
+SUFFIXES = ENGINE["suffixes"]
 
 
 def _repo(root: Path) -> Path:
@@ -20,7 +24,7 @@ def _repo(root: Path) -> Path:
     return repo
 
 
-def _judge(root: Path, calls: list, fail: str = "", target: str = "decode", prefill: dict | None = None) -> Judge:
+def _judge(root: Path, calls: list, fail: str = "", scored: str = "decode", prefill: dict | None = None) -> Judge:
     def run(argv, cwd, env):
         argv = [str(a) for a in argv]
         calls.append(argv)
@@ -39,19 +43,19 @@ def _judge(root: Path, calls: list, fail: str = "", target: str = "decode", pref
                                          "buckets": {}, "prefill": prefill or {"steps": 0}}})
         return 0, ""
     repo = _repo(root)
-    return Judge(Settings(repo, root / "work", root / "w", root / "ref.json", root / "req.jsonl", target=target), run)
+    return Judge(Settings(repo, root / "work", root / "w", root / "ref.json", root / "req.jsonl", ENGINE, target=scored), run)
 
 
 def test_pack_round_trips():
     with tempfile.TemporaryDirectory() as d:
         model = _repo(Path(d)) / "models/gpt_oss"
-        code = pack(model)
+        code = pack(model, SUFFIXES)
         (model / "kernels/moe.cu").write_text("changed")
         (model / "kernels/extra.cu").write_text("x")
-        unpack(code, model)
-        assert pack(model) == code and not (model / "kernels/extra.cu").exists()
+        unpack(code, model, SUFFIXES)
+        assert pack(model, SUFFIXES) == code and not (model / "kernels/extra.cu").exists()
         try:
-            unpack("//=== ../x.rs\nfn x() {}\n", model)
+            unpack("//=== ../x.rs\nfn x() {}\n", model, SUFFIXES)
             raise AssertionError("a path outside the model was written")
         except ValueError:
             pass
@@ -61,7 +65,7 @@ def test_stages():
     with tempfile.TemporaryDirectory() as d:
         calls = []
         j = _judge(Path(d), calls)
-        code = pack(j.s.repo / "models/gpt_oss")
+        code = pack(j.s.repo / "models/gpt_oss", SUFFIXES)
         assert j.stage(code, PRECHECK)["metrics"] == {"correct": 1.0}
         r = j.stage(code, TIMED)
         m = r["metrics"]
@@ -78,11 +82,11 @@ def test_stages():
 
 
 def test_a_prefill_target_is_scored_on_the_steps_that_prefill():
-    from lab.kernels.insystem.judge import wins
+    from lab.kernels.agents.engine.judge import wins
     with tempfile.TemporaryDirectory() as d:
         pre = {"speedup": 2.0, "ci95": [1.8, 2.2], "steps": 12, "tokens": 5000}
-        j = _judge(Path(d), [], target="prefill", prefill=pre)
-        code = pack(j.s.repo / "models/gpt_oss")
+        j = _judge(Path(d), [], scored="prefill", prefill=pre)
+        code = pack(j.s.repo / "models/gpt_oss", SUFFIXES)
         m = j.stage(code, TIMED)["metrics"]
         assert (m["combined_score"], m["ci95_low"], m["steps"], m["speedup_at_16"]) == (2.0, 1.8, 24, 2.0)
         assert m["decode_speedup_at_4"] == 1.1 and m["decode_slower"] == 0.0 and wins(m)
@@ -91,14 +95,14 @@ def test_a_prefill_target_is_scored_on_the_steps_that_prefill():
         assert (q["speedup"], q["decode_speedup"]) == (2.0, 1.1)
         m = _judge(Path(d) / "x", [], prefill=pre).stage(code, TIMED)["metrics"]
         assert m["speedup_at_4"] == 1.1 and m["prefill_speedup_at_4"] == 2.0 and m["prefill_slower"] == 0.0
-        none = _judge(Path(d) / "y", [], target="prefill").stage(code, TIMED)
+        none = _judge(Path(d) / "y", [], scored="prefill").stage(code, TIMED)
         assert none["metrics"] == {"correct": 0.0} and "no prefill step" in none["artifacts"]["error"]
 
 
 def test_evaluator_refuses_a_failed_check():
     with tempfile.TemporaryDirectory() as d:
         j = _judge(Path(d), [], fail="check")
-        code = pack(j.s.repo / "models/gpt_oss")
+        code = pack(j.s.repo / "models/gpt_oss", SUFFIXES)
         r = Evaluator(j.stage).evaluate([code])[0]
         assert not r.examined and r.fate == "failed correctness"
 
@@ -108,7 +112,7 @@ def test_board_keeps_judged_programs_and_posts():
         j = _judge(Path(d), [])
         board.save(j.s)
         assert board.load(j.s.work) == j.s
-        code = pack(j.s.repo / "models/gpt_oss")
+        code = pack(j.s.repo / "models/gpt_oss", SUFFIXES)
         row = board.judged(j, code, "a1", "the start")
         board.add(j.s.work, {"agent": "a2", "text": "hello"})
         got = board.rows(j.s.work)
@@ -122,7 +126,7 @@ def test_board_keeps_judged_programs_and_posts():
 def test_finish_names_the_winner():
     with tempfile.TemporaryDirectory() as d:
         j = _judge(Path(d), [])
-        code = pack(j.s.repo / "models/gpt_oss")
+        code = pack(j.s.repo / "models/gpt_oss", SUFFIXES)
         ok = {"correct": 1.0, "combined_score": 1.1, "ci95_low": 1.05, "ci95_high": 1.15}
         programs = [{"code": code, "metrics": ok}, {"code": code + "x", "metrics": {"correct": 0.0}}]
         (Path(d) / "a").mkdir()
@@ -136,7 +140,7 @@ def test_agents_share_one_budget_and_go_on_after_a_stop():
     import asyncio
     from types import SimpleNamespace as Msg
 
-    from lab.kernels.insystem import agents
+    from lab.kernels.agents.engine import agents
     with tempfile.TemporaryDirectory() as d:
         j, logs, asked = _judge(Path(d), []), Path(d) / "logs", []
         logs.mkdir()
@@ -175,7 +179,7 @@ def test_a_try_goes_on_the_board_and_news_is_what_others_added():
     with tempfile.TemporaryDirectory() as d:
         j = _judge(Path(d), [])
         board.save(j.s)
-        code = pack(j.s.repo / "models/gpt_oss")
+        code = pack(j.s.repo / "models/gpt_oss", SUFFIXES)
         assert board.tried(j, code, "a1", "builds", None)["quick"] == {"correct": 1.0}
         row = board.tried(j, code, "a1", "at 16", 16)
         assert row["quick"]["load"] == 16 and row["quick"]["speedup"] == 4.4

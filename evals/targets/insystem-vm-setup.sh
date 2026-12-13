@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# A fresh GPU VM made ready for `lab.kernels.insystem.job`. Idempotent.
+# A fresh GPU VM made ready for the kernel agents on insystem (`lab.kernels.agents.engine.job`). Idempotent.
 # Arg: the engine tree on the VM (insystem). Its .venv links to ~/venvs/lab, this environment's interpreter;
 # ~/venvs/ref runs the reference model; the weights are ~/models/gpt-oss-20b, the reference answers beside them.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-env_dir=$(cd "$here/../../.." && pwd)
+env_dir=$(cd "$here/../.." && pwd)
 cd "$1"
 export PATH="/usr/local/cuda/bin:$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 MODEL=$HOME/models/gpt-oss-20b

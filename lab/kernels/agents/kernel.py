@@ -1,0 +1,124 @@
+"""lab kernels agents --task T [--shapes SHAPES.json | --captures DIR ...] --out DIR --budget USD [--n 4]
+                          [--initial PROGRAM.py] [--device cuda]
+
+Agents on one kernel task: each changes its own `program.py`, they share one board (kernel_board.py), one GPU and one
+budget (sessions.py), and every program is judged by the jailed evaluator. At the end the
+top judged programs take the winner's check, are read for gaming and are re-timed, as the evolutionary search's are (promote.py). Run
+again with the same --out, a run that stopped goes on."""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import shlex
+import sys
+from pathlib import Path
+
+import torch
+
+from lab.kernels.eval import evaluator as jail
+from lab.kernels.evolve.run import _shapes, _target_tolerances, load_task, prepare, record, region_args, retime, setting, system_message, task_args, tolerances
+from lab.kernels.agents.rows import rows
+from lab.kernels.agents.sessions import MODEL_NAME, Pool, sessions
+from lab.kernels.library import block as other_implementations
+from lab.kernels import detect
+from lab.kernels.promote import DETECTOR, RETIME, TIMING_SHAPES, exclude, stations
+from lab.kernels.agents.kernel_board import PROGRAM
+from lab.kernels.evaluate import Evaluator
+from lab.kernels.llm import Claude
+
+ROOT = Path(__file__).resolve().parents[3]
+ASK = """Make this kernel faster. The program is `program.py` in the current directory. Other agents work on the
+same task in their own directories.
+
+`./check NOTE` builds your program and checks its outputs. `./time NOTE` does that and times it on the most-called
+shape. `./judge NOTE` checks it and times it on every seen shape, printing its score and each shape's speedup; only a
+judged program can become the best. Every result of the three goes on the board with your note. `./board profile`
+prints your program's ncu counters.
+The GPU runs one job at a time and is used only through these commands.
+`./board read` prints the board; `./board post TEXT` adds a message; `./board show ID` prints a program on the board.
+Each of your commands also prints what the other agents put on the board since your last one (`news`).
+The best program is the highest-scoring judged one that scores above 1 and passes the full check; `./board take`
+replaces your `program.py` with it and prints its result.
+All agents draw on one budget of ${budget:.2f}; the work ends when it is spent."""
+
+
+def workspace(out: Path, name: str, start: str) -> tuple[Path, bool]:
+    """(the agent's directory with its program and its commands, whether it was there before)."""
+    ws = out / "work" / name
+    kept = ws.exists()
+    if not kept:
+        ws.mkdir(parents=True)
+        (ws / PROGRAM).write_text(start)
+    env = " ".join(f"{k}={shlex.quote(v)}" for k, v in os.environ.items() if k.startswith(("KERNEL_EVAL_", "KERNELS_EVAL_")))
+    run = (f'{env} PYTHONPATH={ROOT} exec {sys.executable} -m lab.kernels.agents.kernel_board '
+           f'--work {shlex.quote(str(out / "judge"))} --agent {name}')
+    for cmd, args in (("judge", 'judge "$@"'), ("check", 'check "$@"'), ("time", 'time "$@"'), ("board", '"$@"')):
+        (ws / cmd).write_text(f"#!/bin/bash\n{run} {args}\n")
+        (ws / cmd).chmod(0o755)
+    return ws, kept
+
+
+def finish(task, sets: dict, out: Path, start: str, device: str, usd: float, gaming=None, **cost) -> dict:
+    """The run's winner (the start when no program is promoted) and its `kernels` ledger record."""
+    judged = [r for r in rows(out / "judge") if "metrics" in r]
+    trace = out / "trace.jsonl"
+    trace.write_text("".join(json.dumps({
+        "child_id": r["program"], "parent_id": None, "iteration": i, "child_metrics": r["metrics"],
+        "child_code": (out / "judge" / "programs" / r["program"]).read_text()}) + "\n" for i, r in enumerate(judged)))
+    code, metrics, retimed = retime(trace, RETIME, exclude=exclude(Evaluator(), gaming))
+    (out / "best_program.py").write_text(code or start)
+    rec = record(task, sets, [{"name": MODEL_NAME, "role": "agent"}], len(judged), device, trace,
+                 out / "best_program.py", metrics, retimed=retimed, tool="kernels.agents",
+                 cost={"usd": round(usd, 4), "evals": len(judged), "eval_s": jail.seconds(out / "eval_seconds.log"),
+                       **cost})
+    return {"best": metrics, "cost": rec["cost"], "nodes": len(judged), "out": str(out), "ledger": rec["id"]}
+
+
+def run(argv: list[str] | None = None) -> dict:
+    """The agents of `argv`: {best, cost, nodes, out, ledger (its record's id)}."""
+    ap = argparse.ArgumentParser(prog="lab kernels agents")
+    task_args(ap)
+    ap.add_argument("--shapes")
+    ap.add_argument("--captures", action="append")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--budget", required=True, type=float)
+    ap.add_argument("--n", type=int, default=4)
+    ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    ap.add_argument("--initial")
+    a = ap.parse_args(argv)
+    task, out = load_task(a), Path(a.out).resolve()
+    tol = tolerances(_target_tolerances(task))
+    sets, program = prepare(task, _shapes(task, a), out, a.device, tol, TIMING_SHAPES, a.initial, region_args(a))
+    start = program.read_text()
+    system = "\n\n".join(f for f in (system_message(task), setting(task, sets, a.device, tol),
+                                     other_implementations(stations(task, sets))) if f)
+    logs = out / "agents"
+    for d in (logs, out / "judge"):
+        d.mkdir(exist_ok=True)
+    pool = Pool(a.budget, sum(json.loads(f.read_text()).get("usd", 0.0) for f in logs.glob("*.json")))
+
+    async def go() -> list[dict]:
+        return await asyncio.gather(*(
+            sessions(n, *workspace(out, n, start), ASK.format(budget=pool.total), logs, system, pool)
+            for n in (f"a{i}" for i in range(1, a.n + 1))))
+    ends = asyncio.run(go())
+    reader, spent = Claude(DETECTOR), [0.0]
+
+    def read(system: str, user: str) -> str:
+        text, usd = reader(system, user)
+        spent[0] += usd
+        return text
+    uncounted = sum(e["uncounted"] for e in ends)
+    return finish(task, sets, out, start, a.device, sum(e["usd"] for e in ends) + spent[0], detect.detector(read),
+                  **({"uncounted_sessions": uncounted} if uncounted else {}))
+
+
+def main(argv: list[str] | None = None) -> int:
+    print(json.dumps(run(argv)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

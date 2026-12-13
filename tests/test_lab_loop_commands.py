@@ -141,7 +141,7 @@ def test_a_job_that_cannot_start_its_loop_records_the_failure_and_stops_the_vm(t
 
 def test_no_way_is_wired_so_no_gap_is_open(monkeypatch):
     from lab.loop.types import Gap
-    monkeypatch.setattr("lab.kernels.search.llm.Claude", lambda: None)
+    monkeypatch.setattr("lab.kernels.llm.Claude", lambda: None)
     assert job.WAYS == {} and not job.parts(FakeProvider(), "ci-1").wired(Gap("kernels", 1, None, 1))
 
 

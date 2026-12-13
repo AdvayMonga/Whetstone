@@ -470,7 +470,7 @@ class Toolbox(EvalTools, ProfTools):
             *self.prof_specs(gpu),
             ToolSpec("kernel_search", "Search for a faster version of one region of the engine: `task` "
                      "(`region:START:END`, the engine's stations from START to END). Captures the region's calls under real seen-split traffic at several concurrencies, splits "
-                     "the shapes seen / held-out, searches for a faster replacement of the region (lab.kernels.search), "
+                     "the shapes seen / held-out, searches for a faster replacement of the region (lab.kernels.evsearch), "
                      "and gates the winner on the held-out shapes. Returns the winner's seen-shape speedup, the gate's "
                      "verdict and held-out speedup, the `kernels` ledger record of the search, and, if the gate passed, "
                      "the path of a patch of the engine in your workspace (not applied). Blocks until done; "
