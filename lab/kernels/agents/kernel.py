@@ -1,9 +1,9 @@
 """lab kernels agents --task T [--shapes SHAPES.json | --captures DIR ...] --out DIR --budget USD [--n 4]
                           [--initial PROGRAM.py] [--device cuda]
 
-Agents on one kernel task: each changes its own `program.py`, they share one board (board.py), one GPU and one
-budget (lab.kernels.insystem.agents' sessions), and every program is judged by the jailed evaluator. At the end the
-top judged programs take the winner's check, are read for gaming and are re-timed, as the kernel search's are. Run
+Agents on one kernel task: each changes its own `program.py`, they share one board (kernel_board.py), one GPU and one
+budget (sessions.py), and every program is judged by the jailed evaluator. At the end the
+top judged programs take the winner's check, are read for gaming and are re-timed, as the evolutionary search's are (promote.py). Run
 again with the same --out, a run that stopped goes on."""
 from __future__ import annotations
 
@@ -18,14 +18,14 @@ import torch
 
 from lab.kernels.eval import evaluator as jail
 from lab.kernels.evolve.run import _shapes, _target_tolerances, load_task, prepare, record, region_args, retime, setting, system_message, task_args, tolerances
-from lab.kernels.insystem.agents import MODEL_NAME, Pool, sessions
-from lab.kernels.insystem.board import rows
+from lab.kernels.agents.rows import rows
+from lab.kernels.agents.sessions import MODEL_NAME, Pool, sessions
 from lab.kernels.library import block as other_implementations
-from lab.kernels.search import detect
-from lab.kernels.search.__main__ import DETECTOR, RETIME, TIMING_SHAPES, _exclude, _stations
-from lab.kernels.search.board import PROGRAM
-from lab.kernels.search.evaluate import Evaluator
-from lab.kernels.search.llm import Claude
+from lab.kernels import detect
+from lab.kernels.promote import DETECTOR, RETIME, TIMING_SHAPES, exclude, stations
+from lab.kernels.agents.kernel_board import PROGRAM
+from lab.kernels.evaluate import Evaluator
+from lab.kernels.llm import Claude
 
 ROOT = Path(__file__).resolve().parents[3]
 ASK = """Make this kernel faster. The program is `program.py` in the current directory. Other agents work on the
@@ -51,7 +51,7 @@ def workspace(out: Path, name: str, start: str) -> tuple[Path, bool]:
         ws.mkdir(parents=True)
         (ws / PROGRAM).write_text(start)
     env = " ".join(f"{k}={os.environ[k]}" for k in ("KERNEL_EVAL_CONFIG", "KERNELS_EVAL_LOG"))
-    run = f'{env} PYTHONPATH={ROOT} exec {sys.executable} -m lab.kernels.search.board --work {out / "judge"} --agent {name}'
+    run = f'{env} PYTHONPATH={ROOT} exec {sys.executable} -m lab.kernels.agents.kernel_board --work {out / "judge"} --agent {name}'
     for cmd, args in (("judge", 'judge "$@"'), ("check", 'check "$@"'), ("time", 'time "$@"'), ("board", '"$@"')):
         (ws / cmd).write_text(f"#!/bin/bash\n{run} {args}\n")
         (ws / cmd).chmod(0o755)
@@ -65,7 +65,7 @@ def finish(task, sets: dict, out: Path, start: str, device: str, usd: float, gam
     trace.write_text("".join(json.dumps({
         "child_id": r["program"], "parent_id": None, "iteration": i, "child_metrics": r["metrics"],
         "child_code": (out / "judge" / "programs" / r["program"]).read_text()}) + "\n" for i, r in enumerate(judged)))
-    code, metrics, retimed = retime(trace, RETIME, exclude=_exclude(Evaluator(), gaming))
+    code, metrics, retimed = retime(trace, RETIME, exclude=exclude(Evaluator(), gaming))
     (out / "best_program.py").write_text(code or start)
     rec = record(task, sets, [{"name": MODEL_NAME, "role": "agent"}], len(judged), device, trace,
                  out / "best_program.py", metrics, retimed=retimed, tool="kernels.agents",
@@ -91,7 +91,7 @@ def run(argv: list[str] | None = None) -> dict:
     sets, program = prepare(task, _shapes(task, a), out, a.device, tol, TIMING_SHAPES, a.initial, region_args(a))
     start = program.read_text()
     system = "\n\n".join(f for f in (system_message(task), setting(task, sets, a.device, tol),
-                                     other_implementations(_stations(task, sets))) if f)
+                                     other_implementations(stations(task, sets))) if f)
     logs = out / "agents"
     for d in (logs, out / "judge"):
         d.mkdir(exist_ok=True)

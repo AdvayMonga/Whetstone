@@ -1,11 +1,11 @@
-"""The board of the agents on one kernel task (agents.py): every program they try with its measurements, and what
+"""The board of the agents on one kernel task (kernel.py): every program they try with its measurements, and what
 they post. A program is `program.py` in the current directory, judged by the jailed evaluator one at a time.
 
-  python -m lab.kernels.search.board --work DIR --agent NAME check NOTE   (the quick check, not timed)
-  python -m lab.kernels.search.board --work DIR --agent NAME time NOTE    (checked, timed on the most-called shape)
-  python -m lab.kernels.search.board --work DIR --agent NAME judge NOTE   (checked and timed on every seen shape)
-  python -m lab.kernels.search.board --work DIR --agent NAME post TEXT
-  python -m lab.kernels.search.board --work DIR read | show ID | take | profile
+  python -m lab.kernels.agents.kernel_board --work DIR --agent NAME check NOTE   (the quick check, not timed)
+  python -m lab.kernels.agents.kernel_board --work DIR --agent NAME time NOTE    (checked, timed on the most-called shape)
+  python -m lab.kernels.agents.kernel_board --work DIR --agent NAME judge NOTE   (checked and timed on every seen shape)
+  python -m lab.kernels.agents.kernel_board --work DIR --agent NAME post TEXT
+  python -m lab.kernels.agents.kernel_board --work DIR read | show ID | take | profile
 Every command of an agent also prints the rows the other agents added since that agent's last command (`news`).
 """
 from __future__ import annotations
@@ -17,8 +17,8 @@ import sys
 from contextlib import contextmanager
 from pathlib import Path
 
-from lab.kernels.insystem.board import BEST, add, best, kept, news, rows
-from lab.kernels.search.evaluate import COUNTERS, TIMED, Evaluator, jailed
+from lab.kernels.agents.rows import BEST, add, best, kept, news, rows
+from lab.kernels.evaluate import COUNTERS, TIMED, Evaluator, jailed
 
 PROGRAM = "program.py"
 QUICK = {"check": 1, "time": 4}                  # the jailed evaluator's stages for a try
@@ -77,7 +77,7 @@ def judged(work: Path, code: str, agent: str, note: str, run=jailed) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m lab.kernels.search.board")
+    ap = argparse.ArgumentParser(prog="python -m lab.kernels.agents.kernel_board")
     ap.add_argument("--work", required=True, type=Path)
     ap.add_argument("--agent", default="")
     ap.add_argument("command", choices=["judge", "check", "time", "post", "read", "show", "take", "profile"])

@@ -1,4 +1,4 @@
-"""The agents on one kernel task (lab/kernels/search/agents.py, board.py): the board's best, an agent's commands
+"""The agents on one kernel task (lab/kernels/agents/kernel.py, kernel_board.py): the board's best, an agent's commands
 and the run's end, on CPU with the toy task."""
 from __future__ import annotations
 
@@ -10,7 +10,8 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from lab.kernels.search import agents, board  # noqa: E402
+from lab.kernels.agents import kernel as agents  # noqa: E402
+from lab.kernels.agents import kernel_board as board  # noqa: E402
 
 FAST = "import torch\n\n\ndef kernel(x, w):\n    r = x.float()\n" \
        "    return (r / torch.sqrt((r * r).mean(-1, keepdim=True) + 1e-6) * w.float()).to(x.dtype)\n"

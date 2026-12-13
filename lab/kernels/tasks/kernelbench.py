@@ -301,12 +301,12 @@ def summary(rows: list[dict]) -> dict:
 
 
 def run(names: list[str], arms: str, out: Path, extra: list[str]) -> dict:
-    """Each problem through lab.kernels.search.ab's arms, then each arm's winner through `score`.
+    """Each problem through lab.kernels.ab's arms, then each arm's winner through `score`.
     Writes <out>/kernelbench.json."""
     from collections import Counter
 
     from lab.kernels.tasks import shapes as shapes_mod
-    from lab.kernels.search import ab
+    from lab.kernels import ab
     from lab.kernels.tasks import load
     out = Path(out)
     rows = []
@@ -337,10 +337,10 @@ def main(argv: list[str] | None = None) -> int:
     sc.add_argument("--problem", required=True)
     sc.add_argument("--program", required=True)
     sc.add_argument("--out", required=True)
-    rn = sub.add_parser("run", help="problems through lab.kernels.search.ab's arms, then score (GPU, model calls)")
+    rn = sub.add_parser("run", help="problems through lab.kernels.ab's arms, then score (GPU, model calls)")
     rn.add_argument("--level", type=int)
     rn.add_argument("--problems", help="comma-separated kb:LEVEL:ID (default: every problem of --level)")
-    rn.add_argument("--arms", default="openevolve,kernels.search")
+    rn.add_argument("--arms", default="kernels.agents")
     rn.add_argument("--out", required=True)
     of = sub.add_parser("_official")
     of.add_argument("config")

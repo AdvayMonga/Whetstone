@@ -6,8 +6,8 @@ import difflib
 import json
 import re
 
-from lab.kernels.search.llm import CACHE_SPLIT
-from lab.kernels.search.program import Idea, Program
+from lab.kernels.llm import CACHE_SPLIT
+from lab.kernels.evsearch.program import Idea, Program
 
 NAMER = ("You are directing a search for a faster GPU kernel program. You are shown the programs this generation "
          "builds on, each with its measurements, and every idea tried so far.")

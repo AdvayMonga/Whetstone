@@ -18,8 +18,7 @@ from lab.targets import engine
 
 PREFIX = "runs/kernels"
 JOB = "lab.kernels.run.job"            # the module `launch.go` starts on the VM
-INSYSTEM = {"job": "lab.kernels.insystem.job", "setup": "lab/kernels/insystem/vm-setup.sh", "minutes": 48 * 60}
-OWN = {"insystem": INSYSTEM}      # by the task's name before any `:`
+OWN = {"engine": {"job": "lab.kernels.agents.engine.job", "minutes": 48 * 60}}      # by the task's name before any `:`
 SKIP = ("tree", "samples", "holder")      # the engine tree, the captured samples, the held weights: rebuilt on the VM
 SNAPSHOT = re.compile(r"/(\d+)\.json$")
 
@@ -28,6 +27,9 @@ def plan(task: str, regime: str) -> dict:
     """`launch.go`'s arguments for a run of `task`: the job, and for a task in OWN its setup script and how long the
     VM may live."""
     own = dict(OWN.get(task.split(":")[0], {}))
+    if own:                                      # the agents on the target's engine: its own setup script
+        from evals.targets import target
+        own["setup"] = target.load().raw["agents"]["setup"]
     return {"job": [own.pop("job", JOB), "--task", task, "--regime", regime], **own}
 
 

@@ -83,7 +83,7 @@ def main(argv: list[str] | None = None) -> int:
             hf.build(t.reference_dir, t.tasks, worker.Remote([], str(engine.ENV_ROOT), engine.python(), env, sudo=True))
             for p in sorted(t.reference_dir.iterdir(), key=lambda p: p.name == "meta.json"):
                 remote.put(ref + p.name, p)
-        from lab.kernels.search.llm import Claude
+        from lab.kernels.llm import Claude
         o = task.objective
         proposer = Proposer(Claude(), task.space, {
             "model": t.model, "objective": {"metric": o.metric, "unit": o.unit, "better": o.better, "regime": o.regime},

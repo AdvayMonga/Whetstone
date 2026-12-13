@@ -58,7 +58,7 @@ def text(idea: dict) -> str:
 
 
 def _runs(root: Path) -> list[dict]:
-    """Each `lab.kernels.search` run's last `kernels` record (it holds everything its earlier ones do)."""
+    """Each `lab.kernels.evsearch` run's last `kernels` record (it holds everything its earlier ones do)."""
     runs = {}
     for r in ledger.records(root, kind="kernels"):
         runs[r.get("run")] = r
@@ -71,7 +71,7 @@ def blobs(root: Path) -> list[str]:
 
 
 def ideas(root: Path) -> list[tuple[str, dict, Outcome]]:
-    """(task, idea, outcome) for every named change of every `lab.kernels.search` run on the ledger, oldest first."""
+    """(task, idea, outcome) for every named change of every `lab.kernels.evsearch` run on the ledger, oldest first."""
     out = []
     for r in _runs(root):
         res, task = r.get("result") or {}, (r.get("config") or {}).get("task")

@@ -251,12 +251,12 @@ class _Model:
 def load_model():
     return _Model()
 """
-# python -m lab.kernels.search runs in its own process: its model is faked where every process starts (sitecustomize).
+# python -m lab.kernels.evsearch runs in its own process: its model is faked where every process starts (sitecustomize).
 FAKE_MODEL = """
 import json, sys
 sys.path.insert(0, {root!r})
 try:
-    from lab.kernels.search import llm
+    from lab.kernels import llm
 except Exception:
     llm = None
 
@@ -298,7 +298,7 @@ def test_kernel_search_runs_a_region_through_hold_search_and_gate_on_the_cpu(tb,
     for k in ("KERNEL_EVAL_CONFIG", "KERNELS_EVAL_LOG", "KERNEL_EVAL_SSH"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr(pipeline, "captures", lambda t, tree, profile, *a: two_traffics(tmp_path))
-    from lab.kernels.search import __main__ as cli
+    from lab.kernels.evsearch import __main__ as cli
     model = {}
     exec(FAKE_MODEL.format(root=str(pipeline.ROOT)).split("if llm is not None")[0], model)
     monkeypatch.setattr(cli, "Claude", model["Claude"])                  # the search runs in this process

@@ -202,7 +202,7 @@ def search(task, caps: list[Path], start: Path, out: Path, ledger_root: Path, en
            device: str = "cuda", facts_text: str | None = None, held: dict | None = None) -> dict:
     """The kernel search on the captures (a region: on its shapes, samples and holder, `hold`'s), judged under `env`:
     {best, cost, out, ledger}. A search that stopped in `out` goes on from its last generation."""
-    from lab.kernels.search.__main__ import run
+    from lab.kernels.evsearch.__main__ import run
     out.mkdir(parents=True, exist_ok=True)
     if facts_text:
         (out / "facts.txt").write_text(facts_text)
@@ -218,7 +218,7 @@ def search(task, caps: list[Path], start: Path, out: Path, ledger_root: Path, en
     try:
         return run(argv)
     except SystemExit as e:                      # the search's own refusal of its arguments
-        raise RuntimeError(f"lab.kernels.search: {e}") from None
+        raise RuntimeError(f"lab.kernels.evsearch: {e}") from None
     finally:
         for k, v in saved.items():
             os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
