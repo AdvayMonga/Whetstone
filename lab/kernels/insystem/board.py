@@ -20,7 +20,7 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
-from lab.kernels.insystem.judge import MODEL, Judge, Settings
+from lab.kernels.insystem.judge import MODEL, Judge, Settings, wins
 from lab.kernels.insystem.program import pack, unpack
 from lab.kernels.search.evaluate import CHECK, COUNTERS, TIMED
 
@@ -34,8 +34,8 @@ def save(s: Settings) -> None:
 
 def load(work: Path) -> Settings:
     d = json.loads((work / SETTINGS).read_text())
-    return Settings(**{k: Path(v) if isinstance(v, str) and k != "arch" else tuple(v) if isinstance(v, list) else v
-                       for k, v in d.items()})
+    return Settings(**{k: tuple(v) if isinstance(v, list) else Path(v) if isinstance(Settings.__annotations__[k], str)
+                       and "Path" in Settings.__annotations__[k] and v is not None else v for k, v in d.items()})
 
 
 def rows(work: Path) -> list[dict]:
@@ -85,14 +85,14 @@ def best(work: Path) -> dict | None:
 
 
 def judged(judge: Judge, code: str, agent: str, note: str) -> dict:
-    """The row of `code` built, checked and timed; the program is kept under its id. It becomes the best when its
-    interval lies above 1, it scores above the best and it passes the full check."""
+    """The row of `code` built, checked and timed; the program is kept under its id. It becomes the best when it
+    `wins`, it scores above the best and it passes the full check."""
     pid = kept(judge.s.work, code)
     r = judge.stage(code, TIMED)
     error = (r["artifacts"].get("error") or "")[-1500:]
     row = {"agent": agent, "program": pid, "note": note, "metrics": r["metrics"], **({"error": error} if error else {})}
     m = r["metrics"]
-    if m.get("ci95_low", 0) > 1 and m["combined_score"] > ((best(judge.s.work) or {}).get("metrics") or {}).get(
+    if wins(m) and m["combined_score"] > ((best(judge.s.work) or {}).get("metrics") or {}).get(
             "combined_score", 1):
         full = judge.stage(code, CHECK)
         row["best"] = full["metrics"].get("correct") == 1.0

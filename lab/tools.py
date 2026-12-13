@@ -352,7 +352,8 @@ class Toolbox(EvalTools, ProfTools):
 
     def specs(self) -> list[ToolSpec]:
         """The tool specs: what each tool does, returns and costs."""
-        from evals.loadgen import suite
+        from evals.loadgen import measure
+        from evals.regimes import REGIMES
         from lab.evaltools import HOLDOUT_BUDGET
         obj = {"type": "object", "properties": {}}
         rate, known = gpu_rate()
@@ -373,8 +374,8 @@ class Toolbox(EvalTools, ProfTools):
                     f" Costs GPU time: ~{t} per call; no GPU rate is configured on this host, so it is charged $0."
                     ) + offline + paused
         windows = ("one engine start plus, per regime, a measurement window of " +
-                   ", ".join(f"{v['final_s']:.0f} s at tier {k}" for k, v in suite.TIERS.items()) +
-                   ", plus probes of " + " / ".join(f"{v['probe_s']:.0f} s" for v in suite.TIERS.values()) +
+                   ", ".join(f"{v['final_s']:.0f} s at tier {k}" for k, v in measure.TIERS.items()) +
+                   ", plus probes of " + " / ".join(f"{v['probe_s']:.0f} s" for v in measure.TIERS.values()) +
                    " for regimes that search for a load")
         tg = target.load()
         prof = (f" Launch profiles: the engine's {tg.profiles} holds [general] and optional tables named after regimes. "
@@ -421,7 +422,7 @@ class Toolbox(EvalTools, ProfTools):
                      {"type": "object", "required": ["text"], "properties": {"text": {"type": "string"}}}, self.note),
             ToolSpec("bench", "Serve a pristine copy of your current workspace (jailed) and measure it under load "
                      f"regimes on the seen split. `regimes`: default {_names(self.bench_defaults())}; 'all'; or "
-                     f"any of {_names(suite.REGIMES)}. `tier`: {BENCH_TIER} (default), {_names(t for t in suite.TIERS if t != BENCH_TIER)}. `seed`: the seen-split workload sample "
+                     f"any of {_names(REGIMES)}. `tier`: {BENCH_TIER} (default), {_names(t for t in measure.TIERS if t != BENCH_TIER)}. `seed`: the seen-split workload sample "
                      f"(default {self.seed}). Returns one headline per regime "
                      f"(objective, value, direction, validity), raw. Takes {windows}. At the default seed and tier, each "
                      "search starts where the run's base measurement of that regime ended; every search stops once its "
@@ -430,7 +431,7 @@ class Toolbox(EvalTools, ProfTools):
                      "`profiled` (bundle, calibrated layer facts); a failed profile is recorded there and never fails the bench."
                      + prof + gpu("~2 min engine start plus 2-20 min per regime, plus the profile's 1-7 min when asked"),
                      {"type": "object", "properties": {"regimes": {"type": "array", "items": {"type": "string"}},
-                                                       "tier": {"type": "string", "enum": list(suite.TIERS)},
+                                                       "tier": {"type": "string", "enum": list(measure.TIERS)},
                                                        "seed": {"type": "integer"},
                                                        "profile": {"type": "boolean"}}}, self.bench),
             ToolSpec("ab", "Serve the base commit (A) and a pristine copy of your current workspace (B, jailed) one "

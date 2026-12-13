@@ -139,6 +139,7 @@ def test_flags_of_the_engines_help_become_knobs_of_any_value(space):
         {"max-num-seqs": 3000, "scheduling-policy": "priority"}
     with pytest.raises(S.ConfigError):
         f.normalize({"model": "anything"})                 # a model knob takes only the task's checkpoints
+    assert "--scheduling-policy priority" in space.serve_command({"scheduling-policy": "priority"}, "m", None)  # export: no help
     d = propose.described(f)["knobs"]
     assert d["scheduling-policy"]["values"] == "any" and "The policy." in d["scheduling-policy"]["help"]
     assert d["model"]["values"] == [S.DEFAULT]

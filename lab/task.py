@@ -28,10 +28,10 @@ class Task:
         regimes = tuple(obj.get("regimes") or ())
         if not regimes:
             raise ValueError(f"{p}: [objective].regimes is empty")
-        from evals.loadgen import suite
-        bad = [r for r in regimes if r not in suite.REGIMES] + [r for r in (raw.get("constraints") or {}) if r not in suite.REGIMES]
+        from evals.regimes import REGIMES
+        bad = [r for r in regimes if r not in REGIMES] + [r for r in (raw.get("constraints") or {}) if r not in REGIMES]
         if bad:
-            raise ValueError(f"{p}: unknown regime(s) {bad}; one of {list(suite.REGIMES)}")
+            raise ValueError(f"{p}: unknown regime(s) {bad}; one of {list(REGIMES)}")
         return cls(raw["task"]["goal"], regimes, combine=obj.get("combine", "min"),
                    constraints=dict(raw.get("constraints") or {}), path=p, context=raw["task"].get("context"))
 
@@ -57,8 +57,8 @@ LOWER_IS_BETTER = ("single_stream", "cold_start")     # used when the caller pas
 def score(metrics: dict, task: Task, better: dict | None = None) -> dict:
     """Per-regime gains, the combined objective, constraint checks and whether this is a win.
     `metrics`: a submit record's {regime: {base, new, delta_pct, band_pct, verdict}}; `better`: {regime: direction}."""
-    from evals.loadgen import suite
-    better = {**{n: ("lower" if n in LOWER_IS_BETTER else "higher") for n in suite.REGIMES}, **(better or {})}
+    from evals.regimes import REGIMES
+    better = {**{n: ("lower" if n in LOWER_IS_BETTER else "higher") for n in REGIMES}, **(better or {})}
     gains, verdicts, missing = {}, {}, []
     for r in task.regimes:
         agg = metrics.get(r)

@@ -20,7 +20,7 @@ def _repo(root: Path) -> Path:
     return repo
 
 
-def _judge(root: Path, calls: list, fail: str = "") -> Judge:
+def _judge(root: Path, calls: list, fail: str = "", target: str = "decode", prefill: dict | None = None) -> Judge:
     def run(argv, cwd, env):
         argv = [str(a) for a in argv]
         calls.append(argv)
@@ -36,10 +36,10 @@ def _judge(root: Path, calls: list, fail: str = "") -> Judge:
         if argv[1:2] == ["bench"]:
             n = int(argv[argv.index("--concurrency") + 1])
             return 0, json.dumps({"ab": {"speedup": 1.1 * n / 4, "ci95": [1.05 * n / 4, 1.15 * n / 4], "steps": 90,
-                                         "buckets": {}}})
+                                         "buckets": {}, "prefill": prefill or {"steps": 0}}})
         return 0, ""
     repo = _repo(root)
-    return Judge(Settings(repo, root / "work", root / "w", root / "ref.json", root / "req.jsonl"), run)
+    return Judge(Settings(repo, root / "work", root / "w", root / "ref.json", root / "req.jsonl", target=target), run)
 
 
 def test_pack_round_trips():
@@ -75,6 +75,24 @@ def test_stages():
         assert [(k["name"], k["launches"], k["total_ns"]) for k in top] == [("moe_gate_up", 2, 17.0), ("moe_down", 1, 5.0)]
         bad = j.stage(code.replace("fn forward() {}", "BROKEN"), PRECHECK)
         assert bad["metrics"]["correct"] == 0.0 and "E0308" in bad["artifacts"]["precheck"]
+
+
+def test_a_prefill_target_is_scored_on_the_steps_that_prefill():
+    from lab.kernels.insystem.judge import wins
+    with tempfile.TemporaryDirectory() as d:
+        pre = {"speedup": 2.0, "ci95": [1.8, 2.2], "steps": 12, "tokens": 5000}
+        j = _judge(Path(d), [], target="prefill", prefill=pre)
+        code = pack(j.s.repo / "models/gpt_oss")
+        m = j.stage(code, TIMED)["metrics"]
+        assert (m["combined_score"], m["ci95_low"], m["steps"], m["speedup_at_16"]) == (2.0, 1.8, 24, 2.0)
+        assert m["decode_speedup_at_4"] == 1.1 and m["decode_slower"] == 0.0 and wins(m)
+        assert not wins({**m, "decode_slower": 1.0}) and not wins({**m, "ci95_low": 0.99})
+        q = j.quick(code, 4)["metrics"]
+        assert (q["speedup"], q["decode_speedup"]) == (2.0, 1.1)
+        m = _judge(Path(d) / "x", [], prefill=pre).stage(code, TIMED)["metrics"]
+        assert m["speedup_at_4"] == 1.1 and m["prefill_speedup_at_4"] == 2.0 and m["prefill_slower"] == 0.0
+        none = _judge(Path(d) / "y", [], target="prefill").stage(code, TIMED)
+        assert none["metrics"] == {"correct": 0.0} and "no prefill step" in none["artifacts"]["error"]
 
 
 def test_evaluator_refuses_a_failed_check():
@@ -168,6 +186,7 @@ def test_a_try_goes_on_the_board_and_news_is_what_others_added():
 
 
 if __name__ == "__main__":
+    test_a_prefill_target_is_scored_on_the_steps_that_prefill()
     test_agents_share_one_budget_and_go_on_after_a_stop()
     test_a_try_goes_on_the_board_and_news_is_what_others_added()
     test_finish_names_the_winner()

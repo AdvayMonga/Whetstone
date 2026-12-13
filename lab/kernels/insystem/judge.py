@@ -1,5 +1,6 @@
 """The judge: a program built into the engine beside the base, checked against the reference and timed by a b b a
-replays of decode steps under each load. One GPU job at a time."""
+replays of the steps served under each load, decode steps apart from the steps that prefill. One GPU job at a
+time."""
 from __future__ import annotations
 
 import fcntl
@@ -23,12 +24,28 @@ BIN = "target/release/insystem"
 QUICK = [[]]                                     # the check a timed program takes: the defaults
 FULL = [["--no-cuda-graphs", "--pipeline-depth", "1"], ["--pipeline-depth", "1"], ["--no-cuda-graphs"], [],
         ["--kv-cache-gb", "2", "--max-num-batched-tokens", "64", "--repeat", "2"],
-        ["--num-speculative-tokens", "4", "--max-num-seqs", "8"]]
+        ["--num-speculative-tokens", "4", "--max-num-seqs", "4"]]
 SKIP, COUNT = 4000, 430                          # the launches ncu passes over, then profiles: one decode step
 PROFILED = ("--no-cuda-graphs", "--pipeline-depth", "1", "--concurrency", "1", "--limit", "1",
             "--max-output-tokens", "40")
 TIMEOUT_S = 1200                                 # the longest one build, check, bench or profile may run
 Run = Callable[[list, Path, dict], tuple[int, str]]
+PHASES = ("decode", "prefill")
+
+
+def phases(ab: dict, target: str) -> tuple[dict, str, dict | None]:
+    """(the target phase's A/B, the other phase's name, its A/B or None when no step of it was timed)."""
+    by = {"decode": ab, "prefill": ab.get("prefill") or {"steps": 0}}
+    other = PHASES[1 - PHASES.index(target)]
+    if not by[target].get("steps"):
+        raise ValueError(f"no {target} step was timed")
+    return by[target], other, by[other] if by[other].get("steps") else None
+
+
+def wins(m: dict) -> bool:
+    """Whether a program's metrics are faster beyond noise on the target's steps and not slower beyond noise on
+    the others."""
+    return (m.get("ci95_low") or 0) > 1 and not any(m.get(f"{p}_slower") for p in PHASES)
 
 
 @dataclass(frozen=True)
@@ -40,6 +57,7 @@ class Settings:
     requests: Path              # the corpus the bench serves
     arch: str = "sm_90a"
     loads: tuple = (4, 16)      # requests in flight, each timed with as many requests served
+    target: str = "decode"      # the steps the score is over: "decode", or "prefill" (every other step)
     slots: int = 4
     ncu: tuple = ("ncu",)
     scratch: Path | None = None    # build slots, built programs, checkouts; `work` when None
@@ -157,7 +175,7 @@ class Judge:
 
     def quick(self, code: str, load: int | None = None) -> dict:
         """{metrics, artifacts} of `code` built and checked in the default mode and, with `load`, timed under that
-        load alone: `speedup`, its interval, and the program's time per op of a step."""
+        load alone: `speedup` on the target's steps, its interval, and the program's time per op of a step."""
         try:
             built = self.build(code)
         except ValueError as e:
@@ -172,9 +190,13 @@ class Judge:
                 r = self.bench(built / "insystem", built / "kernels", load, "--ab", "--base-kernels", self.base)
             except ValueError as e:
                 return {"metrics": {"correct": 0.0}, "artifacts": {"error": str(e)}}
-        ab = r["ab"]
+        try:
+            ab, other, rest = phases(r["ab"], self.s.target)
+        except ValueError as e:
+            return {"metrics": {"correct": 0.0}, "artifacts": {"error": str(e)}}
         return {"metrics": {"correct": 1.0, "load": load, "speedup": ab["speedup"], "ci95_low": ab["ci95"][0],
-                            "ci95_high": ab["ci95"][1], "steps": ab["steps"]},
+                            "ci95_high": ab["ci95"][1], "steps": ab["steps"],
+                            **({f"{other}_speedup": rest["speedup"]} if rest else {})},
                 "artifacts": {"times": json.dumps(r.get("times"))}}
 
     def baseline(self) -> dict:
@@ -184,7 +206,9 @@ class Judge:
 
     def stage(self, code: str, stage: int) -> dict:
         """{metrics, artifacts} of one of the judge's stages. A timed program's score is the geometric mean of
-        its speedups under the loads; its interval runs from the lowest low end to the highest high end."""
+        its speedups on the target's steps under the loads; its interval runs from the lowest low end to the
+        highest high end. Its speedups on the other steps are reported beside them, with whether any is slower
+        beyond noise."""
         try:
             built = self.build(code)
         except ValueError as e:
@@ -204,12 +228,21 @@ class Judge:
                       for n in self.s.loads}
             except ValueError as e:
                 return {"metrics": {"correct": 0.0}, "artifacts": {"error": str(e)}}
-        abs_ = {n: r["ab"] for n, r in rs.items()}
+        try:
+            split = {n: phases(r["ab"], self.s.target) for n, r in rs.items()}
+        except ValueError as e:
+            return {"metrics": {"correct": 0.0}, "artifacts": {"error": str(e)}}
+        abs_ = {n: s[0] for n, s in split.items()}
+        other = split[self.s.loads[0]][1]
+        rest = {n: s[2] for n, s in split.items() if s[2]}
         return {"metrics": {"correct": 1.0,
                             "combined_score": math.prod(ab["speedup"] for ab in abs_.values()) ** (1 / len(abs_)),
                             "ci95_low": min(ab["ci95"][0] for ab in abs_.values()),
                             "ci95_high": max(ab["ci95"][1] for ab in abs_.values()),
                             "steps": sum(ab["steps"] for ab in abs_.values()),
-                            **{f"speedup_at_{n}": ab["speedup"] for n, ab in abs_.items()}},
-                "artifacts": {"decode_ms_by_batch": json.dumps({n: ab["buckets"] for n, ab in abs_.items()}),
+                            **{f"speedup_at_{n}": ab["speedup"] for n, ab in abs_.items()},
+                            **{f"{other}_speedup_at_{n}": ab["speedup"] for n, ab in rest.items()},
+                            **({f"{other}_slower": float(any(ab["ci95"][1] < 1 for ab in rest.values()))}
+                               if rest else {})},
+                "artifacts": {"decode_ms_by_batch": json.dumps({n: r["ab"].get("buckets") for n, r in rs.items()}),
                               "plans": json.dumps(rs[self.s.loads[0]].get("kernels"))}}

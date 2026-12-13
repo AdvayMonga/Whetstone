@@ -83,4 +83,4 @@ serving = ["src/inference_server/server.py", "src/inference_server/openai_shim.p
            "src/inference_server/config.py", "src/inference_server/profiles.*"]
 
 [corpus]
-dir = "evals/regimes"
+dir = "evals/traces"

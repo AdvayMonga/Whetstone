@@ -1,6 +1,6 @@
 """Build the frozen workload corpus from real public traces, deterministically.
 
-    .venv/bin/python evals/regimes/build_corpus.py [--seed N]    # default: the secret seed in evals/regimes/.seed
+    .venv/bin/python evals/traces/build_corpus.py [--seed N]    # default: the secret seed in evals/traces/.seed
 
 Timing and sessions come from BurstGPT, text from WildChat-1M; the same seed, cached inputs and tokenizer give the
 same bytes.
@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from fetch_traces import DEFAULT_CACHE, QWEN3_REV, WILDCHAT_JSONL, WILDCHAT_REV  # noqa: E402
-from evals.regimes import SPLITS, Manifest, TraceRequest, WorkloadClass, build_manifest, write_trace
+from evals.traces import SPLITS, Manifest, TraceRequest, WorkloadClass, build_manifest, write_trace
 
 DEFAULT_TOKENIZER = "tokenizers/Qwen3-30B-A3B"     # relative to the cache, or any HF id/path
 TOKENIZER_LABEL = f"Qwen/Qwen3-30B-A3B@{QWEN3_REV[:12]}"
@@ -53,7 +53,7 @@ NOTES_TMPL = (
     "Text: WildChat-1M @{wc} shards 0-1 (allenai, ODC-BY), English, not toxic/flagged/redacted, "
     "no conversation containing a credential-like string (SECRET_RE). "
     "Azure LLM inference trace 2024 (CC-BY-4.0) is fetched as a cross-source check only, not "
-    "a split (no sessions; see evals/regimes/README.md). Tokenizer {tok}, chat template "
+    "a split (no sessions; see evals/traces/README.md). Tokenizer {tok}, chat template "
     "enable_thinking=False, prompt cap {cap}, max_tokens {mt}. Seed: secret. Splits: seen = even "
     "weeks of the trace, heldout = odd weeks. `dilation` per trace: arrival_s = real offset x "
     "dilation; replay with --rate-scale <dilation> for real timing. Each request's "

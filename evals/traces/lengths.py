@@ -11,9 +11,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-from evals.regimes import CORPUS_DIR, REPO_ROOT, SPLITS, CorpusError, Manifest, TraceRequest, build_manifest, load_manifest, read_trace, write_trace
+from evals.traces import CORPUS_DIR, REPO_ROOT, SPLITS, CorpusError, Manifest, TraceRequest, build_manifest, load_manifest, read_trace, write_trace
 
-NOTE = " expected_output_tokens: the reference's answer length per record (evals/regimes/lengths.py)."
+NOTE = " expected_output_tokens: the reference's answer length per record (evals/traces/lengths.py)."
 # per trace, per record: (answer length, per-turn lengths for a multi-turn record else None)
 Lengths = dict[str, list[tuple[int | None, list[int] | None]]]
 
