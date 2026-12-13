@@ -5,7 +5,7 @@
 LOG has one logged chat request per line: `time` (epoch seconds or ISO 8601), `messages`, and optionally
 `session_id`, `tools`, `max_tokens` and `output_tokens` (the completion's length). A session's requests are one
 conversation while each one's messages extend the last's; a request that rewrites the history starts a new one.
-DIR gets `requests.jsonl` (a workload: lab/configs tasks name it under [traffic]) and `arrivals.json`.
+DIR gets `requests.jsonl` (a workload: a task names it under [traffic], lab/goal.py) and `arrivals.json`.
 """
 from __future__ import annotations
 

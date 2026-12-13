@@ -50,7 +50,7 @@ def calibrate(task: Task, bench, work: Path) -> Calibration:
         if not gate["passed"]:
             raise RuntimeError(f"the config served today fails the gates: {gate}")
         m = bench.measure(url)
-    value = task.objective.value(m.result, task.space.gpus(task.base))
+    value = task.goal.value(m.result, task.space.gpus(task.base))
     if value is None:
         raise RuntimeError(f"the config served today has no valid measurement: {m.result.get('invalid_reasons')}")
     return Calibration(value, (gate.get("benchmark") or {}).get("score"), gate, m.engine, (time.monotonic() - t0) / 3600)
@@ -69,8 +69,8 @@ def trial(task: Task, bench, cal: Calibration, settings: Config, work: Path) -> 
         if not g["passed"]:
             return {"passed": False, "gates": g, "value": None, "gain_pct": None}
         m = bench.measure(url)
-    value = task.objective.value(m.result, task.space.gpus(settings))
-    return {"passed": True, "gates": g, "value": value, "gain_pct": task.objective.gain_pct(cal.value, value),
+    value = task.goal.value(m.result, task.space.gpus(settings))
+    return {"passed": True, "gates": g, "value": value, "gain_pct": task.goal.gain_pct(cal.value, value),
             "regime": {k: m.result.get(k) for k in ("value", "valid", "invalid_reasons", "summary")},
             "engine": m.engine}
 
@@ -108,7 +108,7 @@ def run(p: Plan, task: Task, parts: Parts, remote: Remote, work: Path, root: Pat
         grid: list[Config] | None = None) -> list[dict]:
     """The run's records: the baseline, then one a turn; with `grid`, one a grid config instead of the search."""
     budget = Budget(float("inf") if p.budget_usd is None else p.budget_usd)
-    space, obj, tree, records = task.space, task.objective, Tree(), []
+    space, goal, tree, records = task.space, task.goal, Tree(), []
     state = {"state": "running", "stage": "calibrate", "turn": 0, "wins": 0, "best_pct": 0.0, "vm": p.vm}
     mark, model_usd = time.monotonic(), 0.0
 
@@ -129,7 +129,7 @@ def run(p: Plan, task: Task, parts: Parts, remote: Remote, work: Path, root: Pat
             "kind": "config", "run": p.run, "config": {"turn": 0, "branch": list(main), "parent": None, "group": None,
                                                        "task": _repo_path(task.path)},
             "result": {"settings": task.base, "passed": True, "value": cal.value, "gain_pct": 0.0, "best": True,
-                       "unit": obj.unit, "objective": asdict(obj),
+                       "unit": goal.unit, "objective": goal.record(),
                        "base_score": cal.base_score, "gates": cal.gates, "engine": cal.engine},
             "cost": {"usd": spent(), "seconds": cal.hours * 3600}}, root))
         if grid is None:

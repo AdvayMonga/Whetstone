@@ -14,7 +14,8 @@ from pathlib import Path
 
 from evals.targets import target
 from lab.configs.space import Config
-from lab.configs.task import Benchmark, Task
+from lab.configs.task import Task
+from lab.goal import Benchmark
 
 POLL_S = 2.0
 KL_CONCURRENCY = 32
@@ -133,7 +134,7 @@ class Bench:
                       "accuracy": ((kl.get("metrics") or {}).get("accuracy") or {}).get("tasks") or {}},
                "benchmark": None}
         passed = kl["verdict"] == "pass"
-        b = self.task.benchmark
+        b = self.task.goal.benchmark
         if b is not None:
             s = benchmark_score(b, url, t.model, work / "benchmark.log")
             ok = base_score is None or s >= base_score - b.max_drop
@@ -146,8 +147,8 @@ class Bench:
         from evals.loadgen import measure
         from evals.regimes import REGIMES
         from lab.evaltools import BENCH_TIER
-        name, sp = self.task.objective.regime, self.space
-        tr = self.task.traffic
+        name, sp = self.task.goal.regime, self.space
+        tr = self.task.goal.traffic
         ctx = measure.Ctx.from_target(self.t, url, tier=BENCH_TIER, seed=0, tol=TOL,
                                       **({"workload": str(tr / "requests.jsonl"), "arrivals": str(tr / "arrivals.json")}
                                          if tr else {}))
