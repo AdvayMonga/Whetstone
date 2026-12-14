@@ -14,9 +14,10 @@ The ways an inference server gets used. One file per regime; each has `run` and 
 | `overload` | more than it can take | real timing at 2× its goodput | good req/s; explicit errors allowed, silent drops invalid |
 | `sustained` | as many users as it can hold, steadily | all traffic, closed loop, clients searched up and down; only requests between a lead-in and a tail are scored | goodput, req/s |
 | `offline` | batch jobs | every request at once | output tokens/s, no latency limit |
+| `elastic/mixed_1`–`3` | traffic that switches kinds | a real 20-minute window (idle restarts, bursts, steady chat) replayed at a growing multiple of its real rate | the highest multiple it holds, each request judged by its own kind's limits |
 | `cold_start` | starting the server | launch with empty compile caches, ask one fixed question | seconds to first correct token (cold and warm) |
 
 - **Traffic** comes from `evals/traces/` (real BurstGPT timing, real WildChat text).
-- **Limits**: all but `single_stream`, `offline` and `cold_start` are judged at TTFT 2 s, TPOT 100 ms (p99). Goodput is the highest load where ≥ 99% of requests meet both.
+- **Limits**: elastic requests use their kind's limits from `evals/traces/manifest.json`; all others but `single_stream`, `offline` and `cold_start` are judged at TTFT 2 s, TPOT 100 ms (p99). Goodput is the highest load where ≥ 99% of requests meet both.
 - **Shared machinery** (the context, tiers, warmup, goodput search) is in `evals/loadgen/measure.py`.
 - `REGIMES` in `__init__.py` maps each load regime's name to its `run(ctx)`; `cold_start.run` takes a launch command instead of a running server.

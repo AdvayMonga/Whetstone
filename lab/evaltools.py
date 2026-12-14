@@ -95,7 +95,7 @@ def noise_band_pct(regime: str, t: target.Target | None = None, root: Path = led
 
 
 LOAD_SEARCHED = ("realistic", "bursty", "long_prompt_short_output", "short_prompt_long_output",
-                 "shared_prefix_multi_turn")
+                 "shared_prefix_multi_turn", "mixed_1", "mixed_2", "mixed_3")
 
 
 def search_hints(base: dict) -> dict:
