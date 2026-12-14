@@ -1,11 +1,13 @@
 # A config search task (lab/configs/task.py): multi-turn agent traffic on the target's model ($LAB_TARGET), served by
 # vLLM, tuned for cost under the target's conversational latency limits.
 
-[search]
-space = "lab/configs/spaces/vllm.toml"
-objective = "cost"                           # cost: $ per M output tokens | goodput: the regime's headline per GPU
+[goal]                                       # what any search improves (lab/goal.py)
 regime = "shared_prefix_multi_turn"          # conversations resending their history, real timing
+metric = "cost"                              # cost: $ per M output tokens | goodput: the regime's headline per GPU
 gpu_usd_per_hour = 3.50                      # the customer's price of one GPU-hour
+
+[configs]                                    # the config search's own
+space = "lab/configs/spaces/vllm.toml"
 cost_weight = 1.0                            # the gain in % one hour of trial must be worth
 base = {}                                    # the config served today; {} is vLLM's defaults
 

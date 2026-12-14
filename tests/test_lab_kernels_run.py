@@ -298,9 +298,10 @@ def test_a_vm_is_created_as_the_account_and_stops_itself_by_id(tmp_path, monkeyp
     assert seen[-1] == ("compute", "instance", "stop", "ci-7")
 
 
-def test_a_task_with_its_own_job_is_planned_with_its_setup_and_lifetime():
+def test_a_task_with_its_own_job_is_planned_with_its_setup_and_lifetime(monkeypatch):
+    monkeypatch.setenv("LAB_TARGET", "evals/targets/insystem.toml")
     from lab.kernels import run as runs
     assert runs.plan("region:a:b", "saturated") == {"job": [runs.JOB, "--task", "region:a:b", "--regime", "saturated"]}
-    own = runs.plan("insystem:80", "single_stream")
-    assert own["job"] == ["lab.kernels.insystem.job", "--task", "insystem:80", "--regime", "single_stream"]
-    assert own["setup"].endswith("insystem/vm-setup.sh") and own["minutes"] > 12 * 60
+    own = runs.plan("engine:80", "single_stream")
+    assert own["job"] == ["lab.kernels.agents.engine.job", "--task", "engine:80", "--regime", "single_stream"]
+    assert own["setup"] == "evals/targets/insystem-vm-setup.sh" and own["minutes"] > 12 * 60

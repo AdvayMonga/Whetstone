@@ -1,8 +1,8 @@
-"""lab kernels search --task T [--shapes SHAPES.json | --captures DIR ...] --out DIR [--initial PROGRAM.py]
+"""lab kernels evsearch --task T [--shapes SHAPES.json | --captures DIR ...] --out DIR [--initial PROGRAM.py]
                           [--samples DIR --shared-weights FILE]   (T = region:FIRST:LAST: its captures, its holder)
                           [--facts FILE] [--device cuda] [--seed N] [--ledger ROOT]
 
-The kernel search on one task (loop.py), then promotion: the top programs take the full check, are read for gaming
+The evolutionary kernel search on one task (loop.py), then promotion: the top programs take the full check, are read for gaming
 and are re-timed. The run is a `kernels` ledger record after every generation (`finished: false`) and at the end,
 all under one run id; run again with the same --out, a search that stopped goes on from its last generation."""
 from __future__ import annotations
@@ -18,46 +18,20 @@ import torch
 from lab.kernels.eval import evaluator as jail
 from lab.kernels.evolve.run import _shapes, _target_tolerances, load_task, prepare, record, region_args, retime, setting, system_message, task_args, tolerances
 from lab.kernels.library import block as other_implementations
-from lab.kernels.search import detect
-from lab.kernels.search.diversity import Novelty, Similar
-from lab.kernels.search.evaluate import WINNER, Evaluator
-from lab.kernels.search.llm import Claude
-from lab.kernels.search.calls import Calls
-from lab.kernels.search.loop import search
-from lab.kernels.search.program import Config
+from lab.kernels import detect
+from lab.kernels.evsearch.diversity import Novelty, Similar
+from lab.kernels.evaluate import Evaluator
+from lab.kernels.llm import Claude
+from lab.kernels.evsearch.calls import Calls
+from lab.kernels.evsearch.loop import search
+from lab.kernels.evsearch.program import Config
+from lab.kernels.promote import DETECTOR, RETIME, TIMING_SHAPES
+from lab.kernels.promote import exclude as _exclude
+from lab.kernels.promote import stations as _stations
 
 NAMER = "claude-opus-5-5"    # names and reviews a generation's changes
 WRITER = "claude-sonnet-5-5"  # makes each change
-DETECTOR = "claude-opus-5-5"
 EFFORT = "high"
-TIMING_SHAPES = 8
-RETIME = 4                   # top programs re-judged 3x; the highest median is promoted
-def _exclude(evaluator: Evaluator, gaming):
-    """`exclude` for retime: why a program is passed over at promotion (it fails the full check on 20 seeds, or the
-    detector flags it), or None."""
-    def check(code: str, row: dict) -> str | None:
-        why = evaluator.fails(code, WINNER)
-        return f"failed the winner's check: {why}" if why else gaming(code, row) if gaming else None
-    return check
-
-
-def _stations(task, sets: dict) -> list[str]:
-    """A region's station names (from its shapes file, else from the engine here), for the libraries block; none for
-    another task."""
-    if not task.name.startswith("region:"):
-        return []
-    if sets.get("stations"):
-        return list(sets["stations"])
-    from lab.kernels.tasks import regions
-    from lab.profile.capture import STEP
-    try:
-        eng = regions.load_engine()
-        if task.name == STEP:
-            return [s.name for s in regions.engine_stations(eng, eng.step)]
-        first, last = task.name.split(":")[1:3]
-        return [s.name for s in regions.span(regions.engine_stations(eng, eng.which(first)), first, last)]
-    except Exception:                            # noqa: BLE001  no engine here: the block shows what it can, nothing
-        return []
 
 
 def _embedder(root: Path):
@@ -86,7 +60,7 @@ def run(argv: list[str] | None = None, namer: str = NAMER, writer: str = WRITER,
         detector: str | None = DETECTOR) -> dict:
     """The search of `argv`: {best, cost, nodes, out, ledger (its last record's id)}."""
     from lab.records import ledger
-    ap = argparse.ArgumentParser(prog="lab kernels search")
+    ap = argparse.ArgumentParser(prog="lab kernels evsearch")
     task_args(ap)
     ap.add_argument("--shapes")
     ap.add_argument("--captures", action="append")
@@ -125,7 +99,7 @@ def run(argv: list[str] | None = None, namer: str = NAMER, writer: str = WRITER,
                 "eval_s": jail.seconds(out / "eval_seconds.log")}
         return record(task, sets, [{"name": namer, "role": "namer", "effort": EFFORT},
                                    {"name": writer, "role": "writer", "effort": EFFORT}], cfg.generations, a.device,
-                      out / "trace.jsonl", out / "best_program.py", metrics, retimed=retimed, tool="kernels.search",
+                      out / "trace.jsonl", out / "best_program.py", metrics, retimed=retimed, tool="kernels.evsearch",
                       cost=cost, root=root, run=run_id,
                       extra={**blobs, "finished": finished,
                              "reflection": reflection.read_text() if reflection.exists() else ""})

@@ -1,8 +1,9 @@
-"""lab kernels ab --task T --shapes SHAPES.json --out DIR [--initial PROGRAM.py] [--evals N]
+"""lab kernels ab --task T --shapes SHAPES.json --out DIR [--initial PROGRAM.py] [--evals N] [--budget USD]
                              [--model M] [--seeds K] [--device cuda] [--arms A,B]
 
-OpenEvolve against the kernel search on one task, with the same shapes, start, evaluator, model and promotion; each
-winner goes through `gate` and the per-arm summary is written to <out>/ab.json. An arm dir with a result.json is reused."""
+The agents (`kernels.agents`, with --budget; the default), the evolutionary search (`kernels.evsearch`) and
+OpenEvolve on one task, with the same shapes,
+start, evaluator, model and promotion; each winner goes through `gate` and the per-arm summary is written to <out>/ab.json. An arm dir with a result.json is reused."""
 from __future__ import annotations
 
 import argparse
@@ -41,7 +42,7 @@ def _openevolve(a, out: Path, seed: int) -> dict:
 
 
 def _search(a, out: Path, seed: int) -> dict:
-    from lab.kernels.search.__main__ import main
+    from lab.kernels.evsearch.__main__ import main
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
         main(["--task", a.task, "--shapes", a.shapes, "--out", str(out), "--device", a.device, "--seed", str(seed),
@@ -49,7 +50,16 @@ def _search(a, out: Path, seed: int) -> dict:
     return _last_json(buf.getvalue())
 
 
-ARMS = {"openevolve": _openevolve, "kernels.search": _search}
+def _agents(a, out: Path, seed: int) -> dict:
+    from lab.kernels.agents.kernel import main
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        main(["--task", a.task, "--shapes", a.shapes, "--out", str(out), "--device", a.device, "--budget",
+              str(a.budget), *(["--initial", a.initial] if a.initial else [])])
+    return _last_json(buf.getvalue())
+
+
+ARMS = {"kernels.agents": _agents, "kernels.evsearch": _search, "openevolve": _openevolve}
 
 
 def _gate(a, program: Path) -> dict:
@@ -89,9 +99,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--initial")
     ap.add_argument("--evals", type=int, default=30)
     ap.add_argument("--model", default="claude-opus-5-5")
+    ap.add_argument("--budget", type=float, default=10.0, help="dollars the kernels.agents arm spends on the task")
     ap.add_argument("--seeds", type=int, default=1)
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
-    ap.add_argument("--arms", default="openevolve,kernels.search", help=f"comma-separated, of: {', '.join(ARMS)}")
+    ap.add_argument("--arms", default="kernels.agents", help=f"comma-separated, of: {', '.join(ARMS)}")
     a = ap.parse_args(argv)
     arms = [x for x in a.arms.split(",") if x]
     unknown = [x for x in arms if x not in ARMS]

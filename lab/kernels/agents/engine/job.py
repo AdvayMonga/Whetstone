@@ -1,9 +1,9 @@
 """The agents on this VM, start to end, with the task's budget and the steps they are scored on
-(`insystem:USD[:decode|prefill]`), the target's yardstick among their facts and ~/reference as their library. The
+(`engine:USD[:decode|prefill]`), the target's yardstick among their facts and ~/reference as their library. The
 run folder and the ledger go to the store every SAVE_S and at each stage; the VM stops itself at the end, also after a failure and before its deadline (`lab kernels status` deletes
-it). `lab kernels run --task insystem:USD` starts it and sends the secrets on stdin (JSON).
+it). `lab kernels run --task engine:USD` starts it and sends the secrets on stdin (JSON).
 
-  python -m lab.kernels.insystem.job --run RUN --task insystem:USD --regime R --vm NAME --instance ID --deadline EPOCH
+  python -m lab.kernels.agents.engine.job --run RUN --task engine:USD --regime R --vm NAME --instance ID --deadline EPOCH
 """
 from __future__ import annotations
 
@@ -16,14 +16,14 @@ import time
 import traceback
 from pathlib import Path
 
+from evals.targets import target
 from lab.kernels import run as runs
-from lab.kernels.insystem import agents, board, finish
+from lab.kernels.agents.engine import agents, board, finish
 from lab.kernels.run.job import MARGIN_S, Job, detach
 from lab.records import ledger, sync
 from lab.targets import engine
 
 SAVE_S = 900.0
-WEIGHTS = Path.home() / "models" / "gpt-oss-20b"
 STORE_ONLY = ("LAB_STORE", "LAB_STORE_ENDPOINT", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "GH_TOKEN")
 
 
@@ -32,8 +32,8 @@ def record(run: str, regime: str, out: Path) -> dict:
     r = json.loads((out / finish.RESULT).read_text())
     rows, best = out / "judge" / "board.jsonl", out / "best_program.txt"
     return ledger.append({
-        "kind": "kernels", "run": run, "tool": "kernels.insystem.agents",
-        "config": {"split": "seen", "task": "insystem", "target": board.load(out / "judge").target, "regime": regime,
+        "kind": "kernels", "run": run, "tool": "kernels.agents.engine",
+        "config": {"split": "seen", "task": "engine", "engine": target.load().name, "target": board.load(out / "judge").target, "regime": regime,
                    "loads": list(board.load(out / "judge").loads), "engine_commit": engine.commit(engine.repo())},
         "result": {"finished": True, "best": r["winner"], **{k: r[k] for k in ("judged", "correct", "faster_beyond_noise")},
                    **({"board": ledger.put_blob(rows, suffix=".jsonl")} if rows.exists() and rows.stat().st_size else {}),
@@ -43,32 +43,33 @@ def record(run: str, regime: str, out: Path) -> dict:
 
 def experiment(run: str, task: str, regime: str, out: Path, scratch: Path, stage) -> None:
     """The agents with the task's budget and their ledger record, each skipped when `out` already holds it."""
-    from evals.targets import target
     from lab.kernels.tasks import pipeline
     spec = target.load()
     corpus = spec.corpus_dir / pipeline.specs((regime,))[0][0] / "seen.jsonl"
     stage("agents")
-    arm, library = out / "agents", Path.home() / "reference"
+    e = spec.raw["agents"]
+    arm, library = out / "agents", Path(e.get("library", "")).expanduser()
     if not (arm / finish.RESULT).exists():
         arm.mkdir(parents=True, exist_ok=True)
         (arm / "facts.txt").write_text((spec.raw.get("yardstick") or {}).get("facts", ""))
-        agents.main(["--repo", str(engine.repo()), "--weights", str(WEIGHTS), "--reference",
-                     str(WEIGHTS / "insystem-reference.json"), "--requests", str(corpus), "--out", str(arm),
+        agents.main(["--repo", str(engine.repo()), "--weights", str(Path(e["weights"]).expanduser()), "--reference",
+                     str(Path(e["reference"]).expanduser()), "--requests", str(corpus), "--out", str(arm),
                      "--scratch", str(scratch / "agents"), "--budget", task.split(":")[1],
                      *(["--target", task.split(":")[2]] if task.count(":") > 1 else []),
-                     "--facts", str(arm / "facts.txt"), *(["--library", str(library)] if library.is_dir() else [])])
+                     "--facts", str(arm / "facts.txt"), *(["--library", str(library)] if e.get("library") and library.is_dir() else [])])
     if not (arm / "ledger_id").exists():
         (arm / "ledger_id").write_text(record(run, regime, arm)["id"])
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m lab.kernels.insystem.job", description=__doc__.split("\n")[0])
+    ap = argparse.ArgumentParser(prog="python -m lab.kernels.agents.engine.job", description=__doc__.split("\n")[0])
     for name in ("run", "task", "regime", "vm", "instance"):
         ap.add_argument(f"--{name}", required=True)
     ap.add_argument("--deadline", type=float, required=True, help="epoch seconds by which the VM is stopped")
     a = ap.parse_args(argv)
     os.environ.update(json.loads(sys.stdin.read() or "{}"))       # the secrets: in this process's memory only
-    os.environ["PATH"] = f"/usr/local/cuda/bin:{Path.home()}/.cargo/bin:{os.environ['PATH']}"
+    more = [str(Path(p).expanduser()) for p in target.load().raw["agents"].get("path", [])]
+    os.environ["PATH"] = ":".join([*more, os.environ["PATH"]])
     from lab.infra.cloud import providers
     from lab.records.remote import open_remote
     remote, provider = open_remote(), providers.load(os.environ.get("LAB_VM_PROVIDER", "nebius"))

@@ -9,7 +9,7 @@ import threading
 from pathlib import Path
 from typing import Callable
 
-from lab.kernels.search.llm import CACHE_SPLIT
+from lab.kernels.llm import CACHE_SPLIT
 
 Model = Callable[[str, str], tuple[str, float]]  # (system, user) -> (text, $)
 

@@ -1,5 +1,10 @@
+# [task] and [objective] are the agent session's (lab/session.py); [goal] is what every search reads.
 [task]
 goal = "Improve the single_stream regime on the target engine."
 
 [objective]
 regimes = ["single_stream"]
+
+[goal]                                       # what the free search (`lab run`) improves (lab/goal.py)
+regime = "single_stream"
+metric = "goodput"

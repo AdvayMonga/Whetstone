@@ -37,10 +37,11 @@ def main(argv: list[str] | None = None) -> int:
     from evals.targets import target
     from lab.budget import gpu_rate
     from lab.configs import search
-    from lab.configs.bench import Bench
     from lab.configs.propose import Proposer
     from lab.configs.run import inputs_prefix
+    from lab.configs.server import Server
     from lab.configs.task import Task
+    from lab.evaluate import Evaluator, Metrics
     from lab.infra.cloud import providers
     from lab.kernels.run.job import detach
     from lab.loop.loop import plan
@@ -83,13 +84,18 @@ def main(argv: list[str] | None = None) -> int:
             hf.build(t.reference_dir, t.tasks, worker.Remote([], str(engine.ENV_ROOT), engine.python(), env, sudo=True))
             for p in sorted(t.reference_dir.iterdir(), key=lambda p: p.name == "meta.json"):
                 remote.put(ref + p.name, p)
-        from lab.kernels.search.llm import Claude
-        o = task.objective
+        from lab.kernels.llm import Claude
+        o = task.goal
+        gpus = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"],
+                              capture_output=True, text=True, check=True).stdout.splitlines()
         proposer = Proposer(Claude(), task.space, {
-            "model": t.model, "objective": {"metric": o.metric, "unit": o.unit, "better": o.better, "regime": o.regime},
+            "model": t.model, "gpus": gpus,
+            "objective": {"metric": o.metric, "unit": o.unit, "better": o.better, "regime": o.regime},
             "limits": {"ttft_s": t.conversational.ttft_s, "tpot_s": t.conversational.tpot_s, "at": "p99"}})
+        sp = task.space
+        evaluator = Evaluator(task.goal, t, sp.api, Metrics(sp.metrics, sp.metrics_prefix))
         args = (plan(a.run, a.n, a.budget, gpu_rate()[0], a.vm), task,
-                search.Parts(Bench(task, t), proposer, stop), remote, work)
+                search.Parts(Server(task, t), evaluator, proposer, stop), remote, work)
     except BaseException as e:                   # noqa: BLE001  the VM is stopped whatever happened
         traceback.print_exc()
         record.finish(remote, a.run, {"state": "failed", "reason": f"{type(e).__name__}: {e}"[-2000:], "vm": a.vm},

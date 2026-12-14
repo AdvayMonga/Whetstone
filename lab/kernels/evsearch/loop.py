@@ -14,10 +14,10 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Callable
 
-from lab.kernels.search import context, diff, diversity
-from lab.kernels.search.calls import Calls, Model, lines
-from lab.kernels.search.evaluate import Evaluator, Result
-from lab.kernels.search.program import Config, Idea, Program
+from lab.kernels.evsearch import context, diff, diversity
+from lab.kernels.evsearch.calls import Calls, Model, lines
+from lab.kernels.evaluate import Evaluator, Result
+from lab.kernels.evsearch.program import Config, Idea, Program
 
 
 STATE = "state.json"

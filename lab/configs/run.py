@@ -15,7 +15,7 @@ import time
 import uuid
 from pathlib import Path
 
-from lab.configs.task import TRAFFIC_FILES
+from lab.goal import TRAFFIC_FILES
 from lab.targets import engine
 
 JOB = "lab.configs.job"
@@ -28,11 +28,12 @@ def inputs_prefix(run: str) -> str:
 
 def inputs(task) -> list[Path]:
     """The files a run of `task` reads: the task, its target and its traffic, all inside this repo."""
-    target = task.target or Path(os.environ.get("LAB_TARGET") or "")
-    files = [task.path, target.resolve(), *([task.traffic / f for f in TRAFFIC_FILES] if task.traffic else [])]
+    g = task.goal
+    target = g.target or Path(os.environ.get("LAB_TARGET") or "")
+    files = [task.path, target.resolve(), *([g.traffic / f for f in TRAFFIC_FILES] if g.traffic else [])]
     if missing := [str(p) for p in files if not p.is_file()]:
         raise OSError(f"missing {', '.join(missing)}" + (" (`lab traffic import` writes the traffic)"
-                                                          if task.traffic else ""))
+                                                          if g.traffic else ""))
     return [p.resolve().relative_to(engine.ENV_ROOT) for p in files]
 
 
@@ -53,8 +54,8 @@ def main(argv: list[str] | None = None) -> int:
         loop.plan(run, a.n, a.budget)
         task = Path(a.task).resolve().relative_to(engine.ENV_ROOT).as_posix()
         parsed = Task.parse(engine.ENV_ROOT / task, engine.ENV_ROOT)
-        if parsed.target is not None:
-            os.environ["LAB_TARGET"] = str(parsed.target)
+        if parsed.goal.target is not None:
+            os.environ["LAB_TARGET"] = str(parsed.goal.target)
         files = inputs(parsed)
     except (ValueError, OSError, KeyError) as e:
         print(f"lab configs run: nothing was started. {e}", file=sys.stderr)

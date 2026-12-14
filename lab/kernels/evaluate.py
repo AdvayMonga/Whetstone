@@ -7,9 +7,10 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
 
-from lab.kernels.search.program import Program
+if TYPE_CHECKING:
+    from lab.kernels.evsearch.program import Program
 
 TIMED, COUNTERS, PRECHECK, CHECK, WINNER = 2, 3, 5, 8, 9   # the jailed evaluator's stages
 EXAM = "full exam"

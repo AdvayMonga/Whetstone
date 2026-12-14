@@ -149,7 +149,8 @@ def test_every_regime_runs_on_a_fake_engine():
         tight = Limits(ttft_s=0.25, tpot_s=0.05)                  # a tight TTFT limit
         ctx = measure.Ctx(url, "m", min_requests=10, interactive=tight, conversational=tight)
         for name, fn in REGIMES.items():
-            res = fn(ctx, max_concurrency=8) if name == "saturated" else fn(ctx)
+            res = (fn(ctx, max_concurrency=8) if name == "saturated" else fn(ctx, start=2.0) if name == "sustained"
+                   else fn(ctx))
             assert res["regime"] == name and res["valid"], (name, res["invalid_reasons"])
             assert res["value"] is not None, (name, res)
     finally:
