@@ -50,9 +50,9 @@ def baseline(cal: Calibration, run: str, usd: float, root: Path) -> dict:
     """The calibration's baseline as the run's `baseline` record."""
     m = cal.baseline
     return ledger.append({"kind": "baseline", "run": run, "config": {"split": "seen", "tier": BENCH_TIER,
-                                                                      "commit": cal.commit},
-                          "result": {"verdict": "ok", **measurement(m), "bands_pct": cal.bands,
-                                     "peaks": asdict(cal.peaks)},
+                                                                      "commit": cal.commit, "task": cal.task},
+                          "result": {"verdict": "ok", **measurement(m), "objective": cal.goal.record(),
+                                     "unit": cal.goal.unit, "peaks": asdict(cal.peaks)},
                           "cost": {"usd": usd, "seconds": m.seconds}}, root)
 
 
@@ -77,8 +77,8 @@ def report(run: str, records: list[dict]) -> str:
     for r in records:
         res = r["result"]
         if r["kind"] == "baseline":
-            lines += [f"baseline {r['config']['commit'][:12]}: " + ", ".join(
-                f"{n} {h['value']:g} (band {res['bands_pct'][n]:.1f}%)" for n, h in res["metrics"].items()), ""]
+            lines += [f"baseline {r['config']['commit'][:12]}: {res['objective']['regime']} {res['value']:g} "
+                      f"{res['unit']}", ""]
             continue
         head = f"turn {r['config']['turn']} [{(res.get('gap') or {}).get('layer', '-')}]"
         if res.get("error"):
@@ -86,10 +86,13 @@ def report(run: str, records: list[dict]) -> str:
         elif not res.get("candidate"):
             lines.append(f"{head}: no candidate")
         elif not res["correct"]:
-            lines.append(f"{head}: {res['candidate']}: incorrect: {'; '.join(res['equiv'].get('reasons') or [])}")
+            g = res["gates"]
+            why = (g.get("kl") or {}).get("reasons") or (["benchmark score dropped"] if g.get("benchmark") else [])
+            lines.append(f"{head}: {res['candidate']}: incorrect: {'; '.join(why)}")
+        elif res["score"]["gain_pct"] is None:
+            lines.append(f"{head}: {res['candidate']}: no valid load")
         else:
-            gains = ", ".join(f"{n} {g:+.1f}%" for n, g in res["score"]["gains_pct"].items() if g is not None)
-            lines.append(f"{head}: {res['candidate']}: {gains}: "
+            lines.append(f"{head}: {res['candidate']}: {res['score']['gain_pct']:+.1f}%: "
                          + (f"win, {res['pr']['url']}" if res["win"] else "no win"))
     return "\n".join(lines) + "\n"
 

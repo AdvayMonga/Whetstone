@@ -9,7 +9,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from lab.configs import graph, search
+from lab.configs import graph
 from lab.configs.task import Task
 from lab.records import ledger, sync
 from lab.records.remote import open_remote
@@ -42,26 +42,36 @@ def _flags(space, config: dict) -> str:
     return " ".join([*space.args(config), *(f"{k}={v}" for k, v in space.env(config).items())]) or "(defaults)"
 
 
+def _accuracy(record: dict) -> dict[str, float]:
+    """{task: % of the gate's items the config answered correctly}."""
+    tasks = ((record["result"].get("gates") or {}).get("kl") or {}).get("accuracy") or {}
+    return {t: 100 * v["cand_correct"] / v["n"] for t, v in tasks.items() if v.get("n")}
+
+
 def report(run: str, records: list[dict], task: Task, model: str, max_model_len: int | None,
            grid: list[dict] | None = None) -> tuple[str, str]:
     """The serve command and the report (markdown) of the run's best config; `grid`: an auto_tune grid run's records
     on the same task, for comparison."""
     base, top, sp = records[0], best(records), task.space
-    unit, band = base["result"]["unit"], base["result"]["band_pct"]
+    unit = base["result"]["unit"]
     cmd = sp.serve_command(top["result"]["settings"], model, max_model_len, (*task.fixed, *task.deploy))
     trials = [r for r in records[1:] if "error" not in r["result"]]
     lines = [f"# {model}: {run}", "",
              f"**{unit}**: {base['result']['value']:.4g} today, {top['result']['value']:.4g} with the config below "
-             f"({top['result']['gain_pct']:+.1f}%; run-to-run noise ±{band:.1f}%).", "",
+             f"({top['result']['gain_pct']:+.1f}%).", "",
              f"Image: `{task.image or sp.image}`", "", "```bash", cmd, "```", ""]
     if grid:
-        ok = [r["result"] for r in grid[1:] if r["result"].get("value") is not None]     # auto_tune keeps its best, noise or not
-        g = min(ok, key=lambda x: x["value"]) if task.objective.better == "lower" else max(ok, key=lambda x: x["value"])
+        ok = [r["result"] for r in grid[1:] if r["result"].get("value") is not None]
+        g = min(ok, key=lambda x: x["value"]) if task.goal.better == "lower" else max(ok, key=lambda x: x["value"])
         lines += [f"vLLM's auto_tune grid ({len(grid) - 1} configs, measured the same way): best {g['value']:.4g} "
                   f"with `{_flags(sp, g['settings'])}`; the config above is "
-                  f"{task.objective.gain_pct(g['value'], top['result']['value']):+.1f}% against it.", ""]
+                  f"{task.goal.gain_pct(g['value'], top['result']['value']):+.1f}% against it.", ""]
+    a, b = _accuracy(base), _accuracy(top)
+    if a and b and top is not base:
+        lines += ["Answers correct on the gate's tasks, today's config -> this one: "
+                  + ", ".join(f"{t} {a[t]:.1f}% -> {b[t]:.1f}%" for t in a if t in b) + ".", ""]
     if top is base:
-        lines += ["No config beat today's by more than the noise.", ""]
+        lines += ["No config beat today's.", ""]
     else:
         lines += ["## What changed and why", ""]
         for r in lineage(records, top["config"]["turn"])[1:]:
@@ -73,12 +83,11 @@ def report(run: str, records: list[dict], task: Task, model: str, max_model_len:
             lines += ["", f"At that load: p99 time to first token {s['ttft_p99_s']:.3g} s, p99 time per output token "
                           f"{s['tpot_p99_s'] * 1000:.3g} ms, {s['output_tok_per_s']:.4g} output tokens/s per replica."]
         lines.append("")
-    gate = "the KL gate against the transformers reference" + (" and your eval" if task.benchmark else "")
+    gate = "the KL gate against the transformers reference" + (" and your eval" if task.goal.benchmark else "")
     lines += ["## How it was checked", "",
               f"- Every config served passed {gate} before it was measured.",
-              f"- Regime: `{task.objective.regime}`, open-loop traffic, latency limits at p99.",
-              f"- {len(trials)} configs tried, ${sum(r['cost']['usd'] for r in records):.0f} of GPU and model time.",
-              f"- Today's config was measured {search.NOISE_RUNS} times; a gain within the noise is not counted.", ""]
+              f"- Regime: `{task.goal.regime}`, every config measured the same way.",
+              f"- {len(trials)} configs tried, ${sum(r['cost']['usd'] for r in records):.0f} of GPU and model time.", ""]
     return cmd, "\n".join(lines)
 
 
@@ -97,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"lab configs export: no config search {run or ''} with a baseline in the ledger", file=sys.stderr)
         return 1
     task = Task.parse(engine.ENV_ROOT / recs[0]["config"]["task"], engine.ENV_ROOT)
-    t = target.load(task.target)
+    t = target.load(task.goal.target)
     same = [k for k in grids if runs[k][0]["config"].get("task") == recs[0]["config"]["task"]]
     cmd, text = report(run, recs, task, t.model, t.max_model_len, runs[max(same)] if same else None)
     out = a.out or ledger.ROOT.parent / "runs" / "configs" / run

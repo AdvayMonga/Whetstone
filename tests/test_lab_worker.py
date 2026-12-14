@@ -259,8 +259,8 @@ def test_ab_serves_base_and_change_in_a_b_b_a_order_at_one_load(tmp_path, monkey
         def exclusive(self):
             pass
     monkeypatch.setattr(serve, "Served", Served)
-    from evals.loadgen import suite
-    monkeypatch.setattr(suite.Ctx, "from_target", classmethod(lambda cls, t, url, seed: url))
+    from evals.loadgen import measure
+    monkeypatch.setattr(measure.Ctx, "from_target", classmethod(lambda cls, t, url, seed: url))
     speed = {"u-base": 100.0, "u-change": 105.0}
     monkeypatch.setattr(ab, "fixed_load", lambda ctx, c, n: {"valid": True, "output_tok_per_s": speed[ctx], "c": c, "n": n})
     out = worker.job_ab({"base": tmp_path / "base", "change": tmp_path / "change"}, tmp_path,
@@ -275,7 +275,7 @@ def test_live_ab_serves_once_and_sets_each_arm_on_the_running_engine(tmp_path, m
     import io
     import urllib.request
     from contextlib import nullcontext
-    from evals.loadgen import ab, suite
+    from evals.loadgen import ab, measure
     from lab.infra.sandbox import build
     monkeypatch.setattr(worker.target, "load", lambda: type("T", (), {"engine": None})())
     monkeypatch.setattr(build, "python_for", lambda tree: sys.executable)
@@ -302,7 +302,7 @@ def test_live_ab_serves_once_and_sets_each_arm_on_the_running_engine(tmp_path, m
         return io.BytesIO(json.dumps(state).encode())
     monkeypatch.setattr(serve, "Served", Served)
     monkeypatch.setattr(urllib.request, "urlopen", urlopen)
-    monkeypatch.setattr(suite.Ctx, "from_target", classmethod(lambda cls, t, url, seed: url))
+    monkeypatch.setattr(measure.Ctx, "from_target", classmethod(lambda cls, t, url, seed: url))
     monkeypatch.setattr(ab, "fixed_load", lambda ctx, c, n, start: {
         "valid": True, "output_tok_per_s": 100.0 + state["max_batch_size"], "start": start})
     out = worker.job_live_ab({"tree": tmp_path}, tmp_path, {"a": {"max_batch_size": 0}, "b": {"max_batch_size": 5},

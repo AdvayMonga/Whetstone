@@ -1,5 +1,5 @@
-"""Workloads: the corpus (`evals/regimes/`) and seeded schedules built from it.
-Trace format: evals/regimes/README.md."""
+"""Workloads: the corpus (`evals/traces/`) and seeded schedules built from it.
+Trace format: evals/traces/README.md."""
 from __future__ import annotations
 
 import bisect
@@ -16,7 +16,7 @@ WORDS = ("river stone lantern harbor meadow copper signal winter garden orbit le
 
 def corpus(root: str | Path, cls: str, split: str = "seen") -> list[dict]:
     """Records of one (class, split) through the verified loader, each with a stable `id` (`<class>-<split>-<line>`)."""
-    from evals.regimes import load_trace
+    from evals.traces import load_trace
     _, reqs = load_trace(cls, split, Path(root))
     out = []
     for k, r in enumerate(reqs):
@@ -34,14 +34,14 @@ def workload_file(path: str | Path) -> list[dict]:
 
 
 def corpus_classes(root: str | Path) -> list[str]:
-    from evals.regimes import load_manifest
+    from evals.traces import load_manifest
     return list(load_manifest(Path(root)).classes)
 
 
 def corpus_version(root: str | Path | None) -> str | None:
     if root is None:
         return None
-    from evals.regimes import load_manifest
+    from evals.traces import load_manifest
     return load_manifest(Path(root)).corpus_version
 
 

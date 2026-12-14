@@ -15,7 +15,7 @@ is measured under the latency limits; every candidate must pass the correctness 
 are big choices: each value is its own branch, tuned on its own before branches are compared. Other groups are tuned \
 within a branch, one group a turn. A ceiling is the most a branch could gain in % against the baseline once tuned; \
 derive it from the measurements and the group's hint, and say how. A knob whose values are "any" is one of the \
-engine's own flags: its help says what it takes; give a JSON value as a string. Reply with one JSON object and nothing else."""
+engine's own flags: its help says what it takes; give true or false for a flag that has a --no- form, any other value as a string. Reply with one JSON object and nothing else."""
 
 OPEN = """Propose the branches worth trying, and the ceiling of the baseline's own branch. Reply:
 {"main": {"ceiling_pct": N, "reason": "..."},
@@ -79,7 +79,7 @@ def history(tree: Tree) -> dict:
 
 class Proposer:
     def __init__(self, ask: Ask, space: Space, context: dict):
-        """`context`: the model, objective, limits and noise band, given with every request."""
+        """`context`: the model, this host's GPUs, objective and limits, given with every request."""
         self.ask, self.space, self.context = ask, space, context
         self.usd = 0.0
 

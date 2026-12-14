@@ -44,8 +44,13 @@ def main(argv: list[str] | None = None) -> int:
         if missing:
             print("  preempted; not started again here: " + "; ".join(missing), file=sys.stderr)
             return 1
+        try:
+            plan = runs.plan(st["task"], st["regime"])
+        except ValueError as e:
+            print(f"  preempted; not started again here: {e}", file=sys.stderr)
+            return 1
         print("  preempted: starting it again from its last saved generation", flush=True)
-        launch.go(v, run, **runs.plan(st["task"], st["regime"]))
+        launch.go(v, run, **plan)
         print(f"  running again on {v.name}")
     elif st["state"] == "running" and record is None:
         print(f"  its VM is gone: `lab kernels run --run {run}` goes on from generation {st['generation']}")

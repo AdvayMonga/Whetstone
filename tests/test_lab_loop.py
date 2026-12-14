@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from lab.budget import Budget
+from lab.goal import Goal
 from lab.loop import calibrate as C
 from lab.loop import loop, record
 from lab.loop.pick import pick
@@ -17,13 +18,12 @@ from lab.loop.turn import CHANGE, KERNEL, turn
 from lab.loop.types import Candidate, Gap, Measurement, Pushed
 from lab.records import ledger
 from lab.records.remote import DirRemote
-from lab.task import Task
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lab_fixtures import make_repo  # noqa: E402
 from loop_fakes import FakeWorker, make_peaks, make_target  # noqa: E402
 
-TASK = Task("faster", ("saturated",))
+TASK, GOAL = "lab/tasks/t.toml", Goal("saturated", "goodput")
 
 
 class Run:
@@ -63,25 +63,25 @@ class Run:
 
     def go(self):
         parts = loop.Parts(self._pick, self._turn, self._push, self._stop, self.wired)
-        return loop.run(self.plan, TASK, self.t, self.wk, parts, self.remote, self.tmp / "work", "main", self.root)
+        return loop.run(self.plan, TASK, GOAL, self.t, self.wk, parts, self.remote, self.tmp / "work", "main", self.root)
 
 
 def test_a_win_is_pushed_and_the_next_turn_builds_on_it(tmp_path, monkeypatch):
-    r = Run(tmp_path, monkeypatch, ["fast", "same", "faster"], {"fast": 150.0, "same": 150.5, "faster": 200.0}, n="3")
+    r = Run(tmp_path, monkeypatch, ["fast", "same", "faster"], {"fast": 150.0, "same": 150.0, "faster": 200.0}, n="3")
     recs = r.go()
     assert [x["kind"] for x in recs] == ["baseline", "turn", "turn", "turn"]
     assert [x["result"]["win"] for x in recs[1:]] == [True, False, True]
     assert r.pushed == [("make it fast (on base)", "perf/run-1-1", "main"),
                         ("make it faster (on fast)", "perf/run-1-3", "perf/run-1-1")]
     assert recs[1]["patch"] == "diff of fast" and recs[1]["result"]["pr"]["url"].endswith("/1")
-    assert recs[2]["result"]["score"]["verdicts"] == {"saturated": "within_band"}
-    assert recs[3]["result"]["score"]["gains_pct"]["saturated"] == pytest.approx((200 - 150) / 150 * 100)
+    assert recs[2]["result"]["score"]["gain_pct"] == 0.0                     # no gain is no win
+    assert recs[3]["result"]["score"]["gain_pct"] == pytest.approx((200 - 150) / 150 * 100)
     assert recs[1]["cost"]["usd"] == 2.0 and r.stopped == 1
     assert [x["id"] for x in ledger.records(r.root, run="run-1")] == [x["id"] for x in recs]
     st = record.status(r.remote, "run-1")
     assert st["state"] == "done" and st["wins"] == 2 and st["turn"] == 3 and record.last_run(r.remote) == "run-1"
     text = (tmp_path / "store" / record.PREFIX / "run-1" / "report.md").read_text()
-    assert "turn 1 [kernels]: make it fast (on base): saturated +50.0%: win, https://example.test/pr/1" in text
+    assert "turn 1 [kernels]: make it fast (on base): +50.0%: win, https://example.test/pr/1" in text
     assert "turn 2" in text and "no win" in text and r.remote.keys("ledger/")
 
 
@@ -91,7 +91,7 @@ def test_wrong_slower_missing_and_broken_candidates_are_recorded_and_not_pushed(
     recs = r.go()
     wrong, slow, none, boom = (x["result"] for x in recs[1:])
     assert not wrong["correct"] and "score" not in wrong and not wrong["win"]
-    assert slow["score"]["verdicts"] == {"saturated": "regressed"} and not slow["win"]
+    assert slow["score"]["gain_pct"] == pytest.approx(-50.0) and not slow["win"]
     assert "candidate" not in none and none["gap"]["layer"] == "kernels"
     assert boom["error"] == "RuntimeError: the way broke"
     assert r.pushed == [] and r.stopped == 1 and record.status(r.remote, "run-1")["wins"] == 0

@@ -20,7 +20,7 @@ TASK = "lab/tasks/single_stream.toml"
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="lab run", description=__doc__.split("\n")[0])
-    ap.add_argument("--task", help=f"task spec TOML inside this repo (default: {TASK})")
+    ap.add_argument("--task", help=f"task TOML with a [goal] inside this repo (default: {TASK})")
     ap.add_argument("--n", help="turns: a number, or `loop` (until the budget is spent)")
     ap.add_argument("--budget", type=float, help="dollars; the run stops before the turn after they are spent")
     a = ap.parse_args(argv)
@@ -28,13 +28,13 @@ def main(argv: list[str] | None = None) -> int:
     from lab.kernels.run import launch
     from lab.loop import loop, record, status
     from lab.loop.setup import engine_ref, setup
-    from lab.task import Task
+    from lab.goal import Goal
     run = f"run-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
     try:
         loop.plan(run, a.n, a.budget)
         task = (Path(a.task).resolve() if a.task else engine.ENV_ROOT / TASK).relative_to(engine.ENV_ROOT).as_posix()
-        Task.parse(engine.ENV_ROOT / task)
-    except (ValueError, OSError) as e:
+        Goal.load(engine.ENV_ROOT / task, engine.ENV_ROOT)
+    except (ValueError, OSError, KeyError) as e:
         print(f"lab run: nothing was started. {e}", file=sys.stderr)
         return 2
     v = vm.VM()
