@@ -1,7 +1,7 @@
 """Fixed-load throughput and the paired comparison of two engines.
 
 `fixed_load` sends the same seen-split requests closed loop at one concurrency and reports output tokens/s over the
-time the whole set took. `order` is the A B B A sequence the two engines are launched in, one engine per run;
+time the whole set took. `order` is the A B B A sequence the two arms are run in (two engines, or two settings of one);
 `compare` pairs each A run with its B run and summarizes the B/A ratios."""
 from __future__ import annotations
 
