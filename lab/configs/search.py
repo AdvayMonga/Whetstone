@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Callable
 
+from evals.baselines import autotune as autotune_grid
 from lab.budget import Budget
 from lab.configs import score as S
 from lab.configs.server import ServeError
@@ -23,8 +24,6 @@ from lab.records.remote import Remote
 from lab.targets import engine
 
 MAX_FAILED_TURNS = 3        # the run stops after this many failed turns in a row
-# vLLM's benchmarks/auto_tune default grid, the tuning a vLLM customer can run for free
-AUTOTUNE = {"max-num-seqs": (128, 256), "max-num-batched-tokens": (512, 1024, 2048, 4096)}
 
 
 @dataclass(frozen=True)
@@ -95,10 +94,9 @@ def report(run: str, records: list[dict]) -> str:
 
 
 def autotune(task: Task) -> tuple[Task, list[Config]]:
-    """The task with auto_tune's values allowed, and its grid laid over the task's base config."""
-    values = {k: tuple(sorted({*task.space.knobs[k].values, *v})) for k, v in AUTOTUNE.items()}
-    grid = [{**task.base, **dict(zip(AUTOTUNE, c))} for c in itertools.product(*AUTOTUNE.values())]
-    return replace(task, space=task.space.with_values(values)), grid
+    """The task with auto_tune's values allowed, and its grid (evals/baselines/autotune.py) over the base config."""
+    values = {k: tuple(sorted({*task.space.knobs[k].values, *v})) for k, v in autotune_grid.GRID.items()}
+    return replace(task, space=task.space.with_values(values)), autotune_grid.configs(task.base)
 
 
 def run(p: Plan, task: Task, parts: Parts, remote: Remote, work: Path, root: Path = ledger.ROOT,
