@@ -1,5 +1,5 @@
 """lab kernels insystem --repo DIR --weights DIR --reference FILE --requests FILE --out DIR --budget USD
-                        [--target decode|prefill] [--loads 4,16] [--scratch DIR] [--n 4] [--library DIR] [--facts FILE]
+                        [--target decode|prefill] [--loads 1,16,64,256] [--scratch DIR] [--n 4] [--library DIR] [--facts FILE]
 
 Agents that each change their own engine checkout, share one board, one GPU and one budget, each program
 judged inside the engine (judge.py). An agent's session is given the budget a slice at a time and goes on, when its turn ends, for as long
@@ -174,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--library", type=Path, help="public implementations, copied into each checkout as reference/")
     ap.add_argument("--facts", type=Path, help="more facts for the agents' setting")
     ap.add_argument("--target", choices=PHASES, default="decode", help="the steps the score is over")
-    ap.add_argument("--loads", default="4,16", help="requests in flight the corpus is served under, e.g. 16,32,64")
+    ap.add_argument("--loads", default="1,16,64,256", help="requests in flight the corpus is served under, e.g. 16,32,64")
     ap.add_argument("--gpu", default="NVIDIA H200")
     a = ap.parse_args(argv)
     out = a.out.resolve()

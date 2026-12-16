@@ -39,7 +39,8 @@ def _judge(root: Path, calls: list, fail: str = "", target: str = "decode", pref
                                          "buckets": {}, "prefill": prefill or {"steps": 0}}})
         return 0, ""
     repo = _repo(root)
-    return Judge(Settings(repo, root / "work", root / "w", root / "ref.json", root / "req.jsonl", target=target), run)
+    return Judge(Settings(repo, root / "work", root / "w", root / "ref.json", root / "req.jsonl", target=target,
+                          loads=(4, 16)), run)
 
 
 def test_pack_round_trips():

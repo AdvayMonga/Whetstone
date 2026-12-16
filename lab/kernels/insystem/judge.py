@@ -24,6 +24,7 @@ BIN = "target/release/insystem"
 QUICK = [[]]                                     # the check a timed program takes: the defaults
 FULL = [["--no-cuda-graphs", "--pipeline-depth", "1"], ["--pipeline-depth", "1"], ["--no-cuda-graphs"], [],
         ["--kv-cache-gb", "2", "--max-num-batched-tokens", "64", "--repeat", "2"],
+        ["--kv-store-gb", "8", "--kv-cache-gb", "2", "--repeat", "2"],
         ["--num-speculative-tokens", "4", "--max-num-seqs", "4"]]
 SKIP, COUNT = 4000, 430                          # the launches ncu passes over, then profiles: one decode step
 PROFILED = ("--no-cuda-graphs", "--pipeline-depth", "1", "--concurrency", "1", "--limit", "1",
@@ -62,7 +63,7 @@ class Settings:
     reference: Path             # the check's reference answers
     requests: Path              # the corpus the bench serves
     arch: str = "sm_90a"
-    loads: tuple = (4, 16)      # requests in flight, each timed with as many requests served
+    loads: tuple = (1, 16, 64, 256)      # requests in flight, each timed with as many requests served
     target: str = "decode"      # the steps the score is over: "decode", or "prefill" (every other step)
     slots: int = 4
     ncu: tuple = ("ncu",)

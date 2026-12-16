@@ -5,7 +5,7 @@ when the search ends; `lab kernels status` reads it and deletes the stopped VM. 
   lab kernels run --task insystem:USD[:decode|prefill[:LOADS]] --regime R   agents on insystem's model directory
                                                    with a budget of USD, serving regime R's corpus, scored on
                                                    its decode steps or on the steps that prefill, under LOADS
-                                                   requests in flight (`16,32,64`; 4 and 16 when not given)
+                                                   requests in flight (`16,32,64`; 1, 16, 64 and 256 when not given)
   lab kernels run --run RUN            the stopped run RUN again, from its last saved generation
 """
 from __future__ import annotations
