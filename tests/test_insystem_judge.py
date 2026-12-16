@@ -71,7 +71,7 @@ def test_stages():
         assert sum(c[0] == "cargo" for c in calls) == 1
         assert sum(c[1:2] == ["check"] for c in calls) == 1
         assert j.stage(code, CHECK)["metrics"] == {"correct": 1.0}
-        assert sum(c[1:2] == ["check"] for c in calls) == 7
+        assert sum(c[1:2] == ["check"] for c in calls) == 8
         top = json.loads(j.stage(code, COUNTERS)["artifacts"]["ncu"])["kernels"]
         assert [(k["name"], k["launches"], k["total_ns"]) for k in top] == [("moe_gate_up", 2, 17.0), ("moe_down", 1, 5.0)]
         bad = j.stage(code.replace("fn forward() {}", "BROKEN"), PRECHECK)
