@@ -218,12 +218,22 @@ def push(vm: VM, record: Record) -> None:
         _rsync(vm, "--delete", "--exclude=.git", "--exclude=.venv", "--exclude=__pycache__", "--exclude=/local/runs",
                *keep, "--filter=:- .gitignore",
                f"{local}/", f"{ssh_target(vm, record)}:{remote}/")
+    if (rel := target_rel()) and rel.startswith("local/"):     # a customer's target: gitignored, so pushed by name
+        ssh(vm, record, f"mkdir -p {vm.env_dir}/{Path(rel).parent.as_posix()}")
+        _rsync(vm, str(engine.ENV_ROOT / rel), f"{ssh_target(vm, record)}:{vm.env_dir}/{rel}")
     from evals.targets import target
     ref = target.load().reference_dir
     if target.reference_complete(ref) and ref.resolve().is_relative_to(engine.ENV_ROOT):
         rel = ref.resolve().relative_to(engine.ENV_ROOT).as_posix()
         ssh(vm, record, f"mkdir -p {vm.env_dir}/{rel}")
         _rsync(vm, f"{ref}/", f"{ssh_target(vm, record)}:{vm.env_dir}/{rel}/")
+
+
+def target_rel() -> str | None:
+    """LAB_TARGET relative to this environment when it is inside it; the VM's commands get it so."""
+    spec = os.environ.get("LAB_TARGET")
+    p = Path(spec).resolve() if spec else None
+    return p.relative_to(engine.ENV_ROOT).as_posix() if p and p.is_relative_to(engine.ENV_ROOT) else None
 
 
 def fetch(vm: VM, record: Record, remote: str, local: Path, base: str | None = None, *extra: str) -> None:
@@ -308,7 +318,7 @@ def run(vm: VM, command: str, *, fetch_dir: str | None = None, local: Path | Non
     if push_tree:
         push(vm, record)
     sha = local_sha()
-    env = f"ENGINE_GIT_SHA={sha} " if sha else ""
+    env = (f"ENGINE_GIT_SHA={sha} " if sha else "") + (f"LAB_TARGET={rel} " if (rel := target_rel()) else "")
     t0 = time.monotonic()
     cwd = vm.env_dir if where == "env" else vm.remote_dir
     venv_bin = vm.remote_dir.replace("~", "$HOME", 1) + "/.venv/bin"      # no tilde expansion inside quotes
