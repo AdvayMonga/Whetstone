@@ -131,6 +131,17 @@ def test_run_pushes_runs_in_repo_dir_and_fetches(fake, monkeypatch):
     assert vm.provider.get("t4").state == "running"                 # the VM stays running afterwards
 
 
+
+def test_run_pushes_a_customers_target_and_hands_it_to_the_command(fake, monkeypatch):
+    rel = "local/customers/c/target.toml"
+    monkeypatch.setattr(labvm, "target_rel", lambda: rel)
+    assert labvm.run(labvm.VM(name="t4t", remote_dir="~/repo"), "bash setup.sh") == 0
+    log = calls(fake)
+    assert [c for c in log if c[0] == "rsync"][2][-2:] == [str(labvm.engine.ENV_ROOT / rel),
+                                                         f"lab@203.0.113.9:~/Whetstone/{rel}"]
+    cmd = [c for c in log if c[0] == "ssh" and c[-1].startswith("cd ")][-1][-1]
+    assert " LAB_TARGET=local/customers/c/target.toml " in cmd
+
 def test_run_in_the_environment_dir(fake, monkeypatch):
     from lab.records import ledger
     monkeypatch.setattr(ledger, "ROOT", fake / "ledger")
