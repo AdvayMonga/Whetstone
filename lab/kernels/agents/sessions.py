@@ -36,11 +36,11 @@ class Pool:
 
 
 async def sessions(name: str, ws: Path, kept: bool, first: str, logs: Path, system: str, pool: Pool,
-                   ask=None) -> dict:
+                   ask=None, more: dict | None = None) -> dict:
     """One agent working in `ws`, until the pool is dry: {usd, uncounted (the slices of it that were stopped)}.
     `logs/NAME.json` holds its session, the session's cost so far (`total`) and the agent's dollars; the session
     goes on only when `ws` was `kept` from before. `ask(prompt, options)` yields a session's messages (default:
-    the SDK's)."""
+    the SDK's); `more` is added to every session's options."""
     state = logs / f"{name}.json"
     had = {"uncounted": 0, "usd": 0.0, "total": 0.0, **(json.loads(state.read_text()) if state.exists() else {})}
     if had.pop("open", False):
@@ -56,7 +56,7 @@ async def sessions(name: str, ws: Path, kept: bool, first: str, logs: Path, syst
             return query(prompt=prompt, options=ClaudeAgentOptions(**o))
     while grant := pool.take():
         options = dict(model=MODEL_NAME, system_prompt=system, cwd=str(ws), setting_sources=[], tools=TOOLS,
-                       allowed_tools=TOOLS, permission_mode="dontAsk", max_budget_usd=grant, resume=had.get("session"))
+                       allowed_tools=TOOLS, permission_mode="dontAsk", max_budget_usd=grant, resume=had.get("session"), **(more or {}))
         had["open"] = True
         state.write_text(json.dumps(had))
         cost = None

@@ -53,6 +53,7 @@ def test_agents_judge_their_programs_and_the_run_ends_with_a_record(tmp_path, mo
     ws, kept = agents.workspace(out, "a1", start)
     assert not kept and (ws / board.PROGRAM).read_text() == start and agents.workspace(out, "a1", "x")[1]
     assert (ws / board.PROGRAM).read_text() == start
+    stop = agents.answering(out, "a1")
 
     def cmd(*argv):
         return [json.loads(x) for x in subprocess.run(argv, cwd=ws, capture_output=True, text=True,
@@ -63,6 +64,7 @@ def test_agents_judge_their_programs_and_the_run_ends_with_a_record(tmp_path, mo
     fast, news = cmd("./judge", "all rows at once")
     assert fast["metrics"]["combined_score"] > slow["metrics"]["combined_score"] and news == {"news": []}
     assert len(fast["timings"]) == len(sets["seen"])
+    stop.set()
     r = agents.finish(task, sets, out, start, "cpu", 1.234)
     assert (out / "best_program.py").read_text() == FAST and r["nodes"] == 2 and r["cost"]["usd"] == 1.234
     rec = next(x for x in ledger.records(ledger.ROOT) if x["id"] == r["ledger"])

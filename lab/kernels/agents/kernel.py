@@ -2,7 +2,8 @@
                           [--initial PROGRAM.py] [--device cuda]
 
 Agents on one kernel task: each changes its own `program.py`, they share one board (kernel_board.py), one GPU and one
-budget (sessions.py), and every program is judged by the jailed evaluator. At the end the
+budget (sessions.py), and every program is judged by the jailed evaluator. An agent's shell and file tools reach
+only its own directory and no network (confine.py); the run answers its commands. At the end the
 top judged programs take the winner's check, are read for gaming and are re-timed, as the evolutionary search's are (promote.py). Run
 again with the same --out, a run that stopped goes on. No file under --out holds a held-out shape."""
 from __future__ import annotations
@@ -11,7 +12,6 @@ import argparse
 import asyncio
 import json
 import os
-import shlex
 import sys
 from pathlib import Path
 
@@ -19,6 +19,7 @@ import torch
 
 from lab.kernels.eval import evaluator as jail
 from lab.kernels.evolve.run import _shapes, _target_tolerances, load_task, prepare, record, region_args, retime, setting, system_message, task_args, tolerances
+from lab.kernels.agents import confine
 from lab.kernels.agents.rows import rows
 from lab.kernels.agents.sessions import MODEL_NAME, Pool, sessions
 from lab.kernels.library import block as other_implementations
@@ -38,11 +39,15 @@ shape. `./judge NOTE` checks it and times it on every seen shape, printing its s
 judged program can become the best. Every result of the three goes on the board with your note. `./board profile`
 prints your program's ncu counters.
 The GPU runs one job at a time and is used only through these commands.
+Your shell and file tools read and write only the current directory, and reach no network.
 `./board read` prints the board; `./board post TEXT` adds a message; `./board show ID` prints a program on the board.
 Each of your commands also prints what the other agents put on the board since your last one (`news`).
 The best program is the highest-scoring judged one that scores above 1 and passes the full check; `./board take`
 replaces your `program.py` with it and prints its result.
 All agents draw on one budget of ${budget:.2f}; the work ends when it is spent."""
+
+
+COMMANDS = {"judge": "judge", "check": "check", "time": "time", "board": None}
 
 
 def workspace(out: Path, name: str, start: str) -> tuple[Path, bool]:
@@ -52,13 +57,15 @@ def workspace(out: Path, name: str, start: str) -> tuple[Path, bool]:
     if not kept:
         ws.mkdir(parents=True)
         (ws / PROGRAM).write_text(start)
-    env = " ".join(f"{k}={shlex.quote(v)}" for k, v in os.environ.items() if k.startswith(("KERNEL_EVAL_", "KERNELS_EVAL_")))
-    run = (f'{env} PYTHONPATH={ROOT} exec {sys.executable} -m lab.kernels.agents.kernel_board '
-           f'--work {shlex.quote(str(out / "judge"))} --agent {name}')
-    for cmd, args in (("judge", 'judge "$@"'), ("check", 'check "$@"'), ("time", 'time "$@"'), ("board", '"$@"')):
-        (ws / cmd).write_text(f"#!/bin/bash\n{run} {args}\n")
-        (ws / cmd).chmod(0o755)
+    confine.commands(ws, COMMANDS)
     return ws, kept
+
+
+def answering(out: Path, name: str):
+    """The run answering agent `name`'s commands with its board; the event that stops it."""
+    return confine.serve(out / "work" / name, [sys.executable, "-m", "lab.kernels.agents.kernel_board", "--work",
+                                               str(out / "judge"), "--agent", name],
+                         {**os.environ, "PYTHONPATH": str(ROOT)}, (PROGRAM,))
 
 
 def finish(task, sets: dict, out: Path, start: str, device: str, usd: float, gaming=None, **cost) -> dict:
@@ -100,11 +107,20 @@ def run(argv: list[str] | None = None) -> dict:
         d.mkdir(exist_ok=True)
     pool = Pool(a.budget, sum(json.loads(f.read_text()).get("usd", 0.0) for f in logs.glob("*.json")))
 
+    names = [f"a{i}" for i in range(1, a.n + 1)]
+    spaces = {n: workspace(out, n, start) for n in names}
+    hidden = [ROOT, out, *(Path(p) for p in [a.shapes, *(a.captures or [])] if p)]
+
     async def go() -> list[dict]:
         return await asyncio.gather(*(
-            sessions(n, *workspace(out, n, start), ASK.format(budget=pool.total), logs, system, pool)
-            for n in (f"a{i}" for i in range(1, a.n + 1))))
-    ends = asyncio.run(go())
+            sessions(n, *spaces[n], ASK.format(budget=pool.total), logs, system, pool,
+                     more=confine.options(spaces[n][0], hidden)) for n in names))
+    stops = [answering(out, n) for n in names]
+    try:
+        ends = asyncio.run(go())
+    finally:
+        for stop in stops:
+            stop.set()
     reader, spent = Claude(DETECTOR), [0.0]
 
     def read(system: str, user: str) -> str:
