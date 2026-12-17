@@ -6,12 +6,43 @@ max_model_len = 8192
 
 [engine]
 repo = "../insystem"                         # relative to this repo; LAB_ENGINE_REPO overrides
-python = ".venv/bin/python"                  # on the VM: this environment's interpreter (lab/kernels/insystem/vm-setup.sh)
+python = ".venv/bin/python"                  # on the VM: this environment's interpreter (insystem-vm-setup.sh)
 api = "vllm"
 launch = "target/release/insystem serve --model ~/models/gpt-oss-20b --device cuda --addr 127.0.0.1:{port}"
 write = ["models/gpt_oss/*"]
 test = "cargo test -q --release"
 lint = "cargo clippy -q --release"
+
+[agents]                                     # the kernel agents on this engine (lab/kernels/agents/engine); the judge fills {names}
+setup = "evals/targets/insystem-vm-setup.sh" # a fresh GPU VM made ready for them
+path = ["/usr/local/cuda/bin", "~/.cargo/bin"]
+weights = "~/models/gpt-oss-20b"             # on the VM
+reference = "~/models/gpt-oss-20b/insystem-reference.json"
+library = "~/reference"                      # public implementations, each agent's reference/
+program = "models/gpt_oss"                   # the directory an agent changes: its files with one of `suffixes`
+suffixes = [".rs", ".cu", ".cuh"]
+arch = "sm_90a"
+binary = "target/release/insystem"
+base_kernels = "kernels/build/{arch}"        # the start's kernel package
+build = [{ argv = ["tools/build-kernels.sh", "{arch}", "{kernels}"] },
+         { argv = ["cargo", "build", "-q", "--release"], env = { INSYSTEM_AB_BASE = "{base_program}" } }]
+check = ["{binary}", "check", "--model", "{weights}", "--reference", "{reference}", "--device", "cuda",
+         "--kernels", "{kernels}", "--max-num-seqs", "16"]
+check_modes = [["--no-cuda-graphs", "--pipeline-depth", "1"], ["--pipeline-depth", "1"], ["--no-cuda-graphs"], [],
+               ["--kv-cache-gb", "2", "--max-num-batched-tokens", "64", "--repeat", "2"],
+               ["--kv-store-gb", "8", "--kv-cache-gb", "2", "--repeat", "2"],
+               ["--num-speculative-tokens", "4", "--max-num-seqs", "4"]]     # the full check: each after `check`
+bench = ["{binary}", "bench", "--model", "{weights}", "--device", "cuda", "--kernels", "{kernels}",
+         "--requests", "{requests}", "--concurrency", "{load}", "--limit", "{load}", "--max-num-seqs", "{max_seqs}",
+         "--max-model-len", "8192",
+         "--max-output-tokens", "200"]
+ab = ["--ab", "--base-kernels", "{base_kernels}"]                            # after `bench`: timed against the start
+profile = ["{binary}", "bench", "--model", "{weights}", "--device", "cuda", "--kernels", "{kernels}",
+           "--requests", "{requests}", "--max-model-len", "8192", "--no-cuda-graphs", "--pipeline-depth", "1",
+           "--concurrency", "1", "--limit", "1", "--max-output-tokens", "40"]
+profile_launches = [4000, 430]               # the launches ncu passes over, then profiles: one decode step
+compiler = "kernels are compiled by nvcc for {arch} with -O3 -std=c++17"
+goal = "The program is the model directory of an LLM inference engine: every file of it, each after a `//=== path` line. `forward.rs` queues one step's kernel launches; `kernels/*.cu` are the CUDA kernels it launches; `weights.rs` loads the weights and lays them out. A changed program is built into the engine beside the program the run started from."
 
 [yardstick]                                  # another engine on the same GPU type and corpus, a fact for the agents
 facts = '''

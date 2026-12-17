@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from evals.regimes import TraceRequest, WorkloadClass, build_manifest, load_trace, write_trace  # noqa: E402
+from evals.traces import TraceRequest, WorkloadClass, build_manifest, load_trace, write_trace  # noqa: E402
 from evals.loadgen import synth  # noqa: E402
 
 
@@ -60,10 +60,10 @@ def test_a_generated_trace_keeps_the_seen_shapes_and_repeats_no_prompt():
 
 
 def test_regimes_draw_generated_pools_with_synthetic():
-    from evals.loadgen import suite
+    from evals.loadgen import measure
     with tempfile.TemporaryDirectory() as tmp:
         real = _real(Path(tmp) / "real")
-        ctx = suite.Ctx("http://x", "m", corpus=str(real), synthetic=True, seed=3)
+        ctx = measure.Ctx("http://x", "m", corpus=str(real), synthetic=True, seed=3)
         pool = ctx.pool("steady")
         assert len(pool) >= synth.MIN_REQUESTS and all(r["id"].startswith("syn-steady-seen-3-") for r in pool)
         assert len(ctx.pool(None)) > len(pool)                                                # every class

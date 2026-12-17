@@ -1,4 +1,4 @@
-"""The config search: its space, task, score, proposals, bench helpers, the search over fakes, and the graph."""
+"""The config search: its space, task, score, proposals, the evaluator's helpers, the search over fakes, and the graph."""
 from __future__ import annotations
 
 import argparse
@@ -10,10 +10,12 @@ import pytest
 
 from lab.configs import export, graph, onboard, propose, score, search
 from lab.configs import space as S
-from lab.configs.bench import Measured, ServeError, benchmark_score, engine_change, parse_metrics
+from lab.configs.server import ServeError
 from lab.configs.propose import ProposalError, Proposer, history, reply
-from lab.configs.task import Benchmark, Objective, Task
+from lab.configs.task import Task
 from lab.configs.tree import Branch, Node, Tree
+from lab.evaluate import benchmark_score, engine_change, parse_metrics
+from lab.goal import Benchmark, Goal
 from lab.loop.loop import plan
 from lab.records.remote import DirRemote
 
@@ -30,8 +32,8 @@ def space():
 
 def task_file(tmp_path, objective="goodput", extra=""):
     p = tmp_path / "task.toml"
-    p.write_text(f'[search]\nspace = "{VLLM.relative_to(ROOT)}"\nobjective = "{objective}"\n'
-                 f'regime = "shared_prefix_multi_turn"\ngpu_usd_per_hour = 2.0\ncost_weight = 0.0\n'
+    p.write_text(f'[goal]\nregime = "shared_prefix_multi_turn"\nmetric = "{objective}"\ngpu_usd_per_hour = 2.0\n'
+                 f'[configs]\nspace = "{VLLM.relative_to(ROOT)}"\ncost_weight = 0.0\n'
                  f'base = {{ "max-num-seqs" = 256 }}\n{extra}')
     return p
 
@@ -95,15 +97,15 @@ def test_onboarding_writes_a_task_and_target_the_search_reads(tmp_path, monkeypa
     task = Task.parse(tmp_path / onboard.onboard(a, tmp_path), tmp_path)
     assert task.base == {"max-num-seqs": 384} and task.fixed == ("--trust-remote-code",)
     assert task.deploy == ("--port", "1") and task.image == "vllm/vllm-openai:v0.32.0"
-    assert task.benchmark.score == "acc" and task.target == tmp_path / "local/customers/acme/target.toml"
+    assert task.goal.benchmark.score == "acc" and task.goal.target == tmp_path / "local/customers/acme/target.toml"
     from evals.targets import target
     monkeypatch.setenv("LAB_ENGINE_REPO", str(tmp_path))
-    t = target.parse(task.target)
+    t = target.parse(task.goal.target)
     assert t.model == "org/m" and t.max_model_len == 32768 and t.reference_dir.name == "ref-org-m"
     launch = task.space.command(task.base, t.model, 8100, t.max_model_len, task.image, task.fixed)
     assert "--max-model-len 32768 --trust-remote-code --max-num-seqs 384" in launch and "--port 1 " not in launch
     a.chat_kwargs, a.name = '{"reasoning_effort": "low"}', "acme-low"          # other kwargs, another reference
-    t2 = target.parse(Task.parse(tmp_path / onboard.onboard(a, tmp_path), tmp_path).target)
+    t2 = target.parse(Task.parse(tmp_path / onboard.onboard(a, tmp_path), tmp_path).goal.target)
     assert t2.reference_dir.name.startswith("ref-org-m-") and t2.chat_kwargs == {"reasoning_effort": "low"}
 
 
@@ -156,25 +158,26 @@ def test_branches_groups_and_task_values(space):
         space.with_values({"nope": [1]})
 
 
-def test_task_and_objective(tmp_path):
+def test_task_and_goal(tmp_path):
     t = Task.parse(task_file(tmp_path, "cost", '[benchmark]\ncmd = "x"\nscore = "acc"\nmax_drop = 1\n'), ROOT)
-    assert t.base == {"max-num-seqs": 256} and t.benchmark.score == "acc" and t.traffic is None
-    assert Task.parse(task_file(tmp_path, extra='[traffic]\ndir = "local/customers/acme"\n'), ROOT).traffic \
+    assert t.base == {"max-num-seqs": 256} and t.goal.benchmark.score == "acc" and t.goal.traffic is None
+    assert Task.parse(task_file(tmp_path, extra='[traffic]\ndir = "local/customers/acme"\n'), ROOT).goal.traffic \
         == ROOT / "local/customers/acme"
-    o = t.objective
+    o = t.goal
     r = {"valid": True, "value": 2.0, "summary": {"output_tok_per_s": 1000.0}}
     assert o.value(r, 2) == pytest.approx(2.0 * 2 / 3.6e6 * 1e6)
     assert o.gain_pct(10.0, 8.0) == pytest.approx(20.0)        # cheaper is better
     assert o.value({"valid": False, "value": 2.0}, 1) is None
-    g = Objective("goodput", "realistic", 0.0)
+    g = Goal("realistic", "goodput")
     assert g.value(r, 2) == 1.0 and g.gain_pct(1.0, 1.5) == pytest.approx(50.0)
     with pytest.raises(ValueError):
-        Task.parse(_bad_regime(tmp_path), ROOT)                  # single_stream is not a throughput
+        Task.parse(_regime(tmp_path, "nope"), ROOT)
+    assert Task.parse(_regime(tmp_path, "single_stream"), ROOT).goal.better == "lower"     # a latency
 
 
-def _bad_regime(tmp_path):
-    p = tmp_path / "bad.toml"
-    p.write_text(task_file(tmp_path).read_text().replace("shared_prefix_multi_turn", "single_stream"))
+def _regime(tmp_path, name):
+    p = tmp_path / "other.toml"
+    p.write_text(task_file(tmp_path).read_text().replace("shared_prefix_multi_turn", name))
     return p
 
 
@@ -188,25 +191,27 @@ def _tree(*branches):
     return t
 
 
-def test_score_follows_potential_early_and_the_best_late():
+def test_score_follows_the_gain_a_branch_can_still_reach():
     t = _tree(((), 20.0), ((("speculative-config", SPEC),), 40.0))
     t.add(Node(1, 0, (), {"max-num-seqs": 512}, "memory", True, 10.8, 8.0, 0.1))
     spec = (("speculative-config", SPEC),)
-    assert score.pick(t, 1.0, 2.0, 0.0, 0.1)[0] == spec           # untried, high ceiling: 40 vs 8 + 12
-    assert score.pick(t, 0.0, 2.0, 0.0, 0.1)[0] == ()             # no budget left: the best so far
+    assert score.pick(t, 0.0, 0.1)[0] == spec                     # untried, high ceiling: 40 vs 8 + 12
+    t.add(Node(2, 0, spec, dict(spec), None, True, 11.5, 15.0, 0.1))
+    t.branches[spec].ceiling_pct = 15.0
+    assert score.pick(t, 0.0, 0.1)[0] == ()                       # spec capped at 15: main can still reach 20
 
 
 def test_misses_cost_confidence_and_dead_or_converged_branches_close():
     spec = (("speculative-config", SPEC),)
     t = _tree(((), 30.0), (spec, 30.0))
     t.add(Node(1, 0, spec, {}, None, False, None, None, 0.1))     # the seed failed a gate: closed
-    assert score.score(t, spec, 1.0, 2.0, 0.0, 0.1).room_pct == 0.0
+    assert score.score(t, spec, 0.0, 0.1).room_pct == 0.0
     t.add(Node(2, 0, (), {"a": 1}, "memory", True, 11.0, 10.0, 0.1, expect_pct=25.0))   # missed by 15
-    s = score.score(t, (), 1.0, 2.0, 0.0, 0.1)
+    s = score.score(t, (), 0.0, 0.1)
     assert s.confidence == 0.5 and s.room_pct == 20.0 and s.score == pytest.approx(20.0)
-    assert score.score(t, (), 1.0, 2.0, 100.0, 0.1).score == pytest.approx(10.0)   # an hour of trial costs 100 %
-    t.branches[()].ceiling_pct = 11.0
-    assert score.pick(t, 1.0, 2.0, 0.0, 0.1) is None              # within the band of its ceiling
+    assert score.score(t, (), 100.0, 0.1).score == pytest.approx(10.0)   # an hour of trial costs 100 %
+    t.branches[()].ceiling_pct = 10.0
+    assert score.pick(t, 0.0, 0.1) is None                        # at its ceiling
 
 
 # proposals
@@ -245,7 +250,7 @@ def test_reply_and_proposal_checks(space):
                   "ceiling_pct": 1, "reason": ""}]}).open(best, {})
 
 
-# bench helpers
+# the evaluator's helpers
 
 def test_metrics_and_benchmark(tmp_path):
     page = lambda n, g: (f"# TYPE vllm:prefix_cache_hits counter\nvllm:prefix_cache_hits_total{{a=\"1\"}} {n}\n"
@@ -259,11 +264,28 @@ def test_metrics_and_benchmark(tmp_path):
         benchmark_score(Benchmark("exit 3", "acc", 1.0, 30), "u", "m", tmp_path / "b.log")
 
 
+
+def test_the_evaluator_measures_only_what_passes_its_checks(tmp_path, monkeypatch):
+    from evals.targets import target
+    from lab.evaluate import Evaluator
+    ev = Evaluator(Goal("realistic", "goodput"), target.Target.__new__(target.Target), "vllm")
+    measured = []
+    monkeypatch.setattr(ev, "check", lambda url, base, work: {"passed": url == "ok", "kl": {}, "benchmark": None})
+    monkeypatch.setattr(ev, "measure", lambda url: measured.append(url) or (
+        {"valid": True, "value": 6.0, "invalid_reasons": [], "summary": {}}, {"m": 1.0}))
+    assert ev.evaluate("bad", 1, None, tmp_path) == {"passed": False, "gates": ev.check("bad", None, tmp_path),
+                                                     "value": None} and measured == []
+    r = ev.evaluate("ok", 2, None, tmp_path)
+    assert r["passed"] and r["value"] == 3.0 and r["regime"]["value"] == 6.0 and r["engine"] == {"m": 1.0}
+
+
 # the search
 
 class FakeBench:
-    """Serves configs instantly; `values`: settings (JSON) -> objective headline; `failing`: gates fail;
-    `unserved`: never serves."""
+    """The server and the evaluator: serves configs instantly; `values`: settings (JSON) -> regime headline;
+    `failing`: the checks fail; `unserved`: never serves."""
+
+    ready_s = 12.5
 
     def __init__(self, values, failing=(), unserved=()):
         self.values, self.failing, self.unserved, self.served = values, failing, unserved, []
@@ -280,13 +302,14 @@ class FakeBench:
         self.served.append(config)
         yield "http://127.0.0.1:8100"
 
-    def gate(self, url, base_score, work):
-        return {"passed": self.key(self.cur) not in self.failing, "kl": {"verdict": "pass"}, "benchmark": None}
-
-    def measure(self, url):
+    def evaluate(self, url, gpus, base_score, work):
+        gates = {"passed": self.key(self.cur) not in self.failing, "benchmark": None,
+                 "kl": {"verdict": "pass", "accuracy": {"math": {"n": 200, "cand_correct": 150 + len(self.cur)}}}}
+        if not gates["passed"]:
+            return {"passed": False, "gates": gates, "value": None}
         v = self.values[self.key(self.cur)]
-        return Measured({"regime": "shared_prefix_multi_turn", "objective": "goodput_sittings_per_s", "better": "higher",
-                         "valid": True, "value": v, "invalid_reasons": [], "summary": {}}, {"vllm:waiting": 1.0})
+        return {"passed": True, "gates": gates, "value": v / gpus, "engine": {"vllm:waiting": 1.0},
+                "regime": {"value": v, "valid": True, "invalid_reasons": [], "summary": {}}}
 
 
 def _search(tmp_path, space, replies, values, n="4", **bench):
@@ -294,8 +317,8 @@ def _search(tmp_path, space, replies, values, n="4", **bench):
     asked = iter(replies)
     prop = Proposer(lambda s, u: (json.dumps(next(asked)), 0.0), task.space, {})
     stopped = []
-    recs = search.run(plan("configs-1", n, None), task, search.Parts(FakeBench(values, **bench), prop,
-                                                                     lambda: stopped.append(1)),
+    fb = FakeBench(values, **bench)
+    recs = search.run(plan("configs-1", n, None), task, search.Parts(fb, fb, prop, lambda: stopped.append(1)),
                       DirRemote(tmp_path / "store"), tmp_path / "work", tmp_path / "ledger")
     return recs, stopped
 
@@ -313,6 +336,8 @@ def test_search_seeds_branches_tunes_and_records(tmp_path, space):
     recs, stopped = _search(tmp_path, space, replies, values, n="3", unserved={k(tp2)})
     assert stopped == [1] and [r["config"]["turn"] for r in recs] == [0, 1, 2, 3]
     base_v = recs[0]["result"]["value"]
+    assert {r["result"].get("ready_s") for r in recs if not r["result"].get("unserved")} == {12.5}
+    assert recs[0]["result"]["gpu"] is None                         # no GPU on this machine
     assert base_v == 10.0
     t1, t2, t3 = (r["result"] for r in recs[1:])
     assert recs[1]["config"]["group"] is None and t1["settings"] == spec and t1["best"]       # the spec seed: +19%
@@ -327,6 +352,7 @@ def test_search_seeds_branches_tunes_and_records(tmp_path, space):
     cmd, text = export.report("configs-1", recs, task, "org/m", 8192)
     assert cmd == f"vllm serve org/m --max-model-len 8192 --max-num-seqs 512 --speculative-config '{SPEC}'"
     assert [r["config"]["turn"] for r in export.lineage(recs, 2)] == [0, 1, 2]
+    assert "math 75.5% -> 76.0%" in text                    # the gate's answers correct, today's config and the best
     assert "+40.0%" in text and "turn 2, memory" in text and "3 configs tried" in text
 
 
@@ -336,7 +362,8 @@ def test_the_autotune_grid_is_measured_against_the_baseline_without_the_proposer
     k = FakeBench.key
     values = {k({"max-num-seqs": 256}): 10.0, **{k(c): 10.0 + c["max-num-batched-tokens"] / 1024 for c in grid}}
     prop = Proposer(lambda s, u: pytest.fail("the grid asks no model"), task.space, {})
-    recs = search.run(plan("configs-1", None, None), task, search.Parts(FakeBench(values), prop, lambda: None),
+    fb = FakeBench(values)
+    recs = search.run(plan("configs-1", None, None), task, search.Parts(fb, fb, prop, lambda: None),
                       DirRemote(tmp_path / "store"), tmp_path / "work", tmp_path / "ledger", grid=grid)
     assert [r["config"]["turn"] for r in recs] == list(range(9))
     assert {r["config"]["group"] for r in recs[1:]} == {"auto_tune"} and recs[1]["config"]["parent"] == 0
@@ -365,5 +392,5 @@ def test_search_stops_when_proposals_keep_failing_and_when_converged(tmp_path, s
 
 def test_search_fails_when_the_served_config_fails_its_gates(tmp_path, space):
     k = FakeBench.key
-    with pytest.raises(RuntimeError, match="fails the gates"):
+    with pytest.raises(RuntimeError, match="fails the checks"):
         _search(tmp_path, space, [], {k({"max-num-seqs": 256}): 10.0}, failing={k({"max-num-seqs": 256})})

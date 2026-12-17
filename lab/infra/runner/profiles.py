@@ -29,13 +29,13 @@ def launches(tree: Path, t: target.Target, names: list[str]) -> list[tuple[str |
 
 def refusal(tree: Path, t: target.Target, profile: str | None) -> str | None:
     """Why `profile` cannot be served from `tree`, or None. Never raises."""
-    from evals.loadgen import suite
+    from evals.regimes import REGIMES
     if not profile:
         return None
     if not t.profiles:
         return "this target names no profiles file"
-    if profile not in suite.REGIMES:
-        return f"{profile!r} is not a regime; one of {sorted(suite.REGIMES)}"
+    if profile not in REGIMES:
+        return f"{profile!r} is not a regime; one of {sorted(REGIMES)}"
     try:
         own = overrides(tree, t)
     except ValueError as e:                       # tomllib.TOMLDecodeError

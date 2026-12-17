@@ -1,37 +1,23 @@
-"""One candidate measured: the gate's verdict, then the benchmark numbers and the profile, as worker jobs."""
+"""One candidate measured: served, checked and measured on the goal by the shared evaluator, then profiled, as worker
+jobs."""
 from __future__ import annotations
 
-import tempfile
 import time
 from pathlib import Path
 
 from evals.targets import target
-from lab.evaltools import BENCH_TIER, equiv_rows, headline, search_hints
 from lab.infra.context import calibrate, layers
-from lab.infra.runner import artifacts
 from lab.loop.types import Calibration, Candidate, Measurement
 from lab.records import ledger
 
-SEED = 0
-EQUIV_CONCURRENCY = 128
 PROFILE_TIMEOUT_S = 900
-EQUIV_KEYS = ("verdict", "passed", "reasons", "gates", "metrics", "thresholds", "artifacts")
 
 
-def bench(wk, tree: Path, regimes, out: Path, seed: int = SEED, **search) -> dict:
-    """The worker's `measure` job on the seen split, passive data into `out`; `search`: hints, bands, tol."""
+def evaluate(wk, tree: Path, task: str, base_score: float | None, out: Path) -> dict:
+    """The worker's `evaluate` job: `tree` served jailed, checked and measured on `task`'s goal."""
     out.mkdir(parents=True, exist_ok=True)
-    return wk.call("measure", {"tree": tree}, {"names": list(regimes), "split": "seen", "tier": BENCH_TIER,
-                                               "seed": seed, "jailed": True, "passive": True, "workbench": None,
-                                               **search}, out)
-
-
-def equiv(wk, tree: Path, reference: Path, out: Path) -> dict:
-    """The worker's `equiv` job against `reference`: the gate's result."""
-    out.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory() as prior:
-        return wk.call("equiv", {"tree": tree, "reference": reference, "prior": Path(prior)},
-                       {"concurrency": EQUIV_CONCURRENCY, "jailed": True, "profile": None, "workbench": None}, out)
+    return wk.call("evaluate", {"tree": tree}, {"task": task, "base_score": base_score, "jailed": True,
+                                                "workbench": None}, out)
 
 
 def profile(wk, tree: Path, out: Path, t: target.Target, root: Path) -> dict:
@@ -52,29 +38,15 @@ def profile(wk, tree: Path, out: Path, t: target.Target, root: Path) -> dict:
             "kernels": calibrate.calibrate_kernels(root / blob, r.get("gpu"))}
 
 
-def measured(eq: dict, r: dict, bench_dir: Path, prof: dict, t: target.Target, root: Path,
-             seconds: float) -> Measurement:
-    """The Measurement of one gate result, one bench reply with its passive data in `bench_dir`, and one profile."""
-    cal = calibrate.calibrate_results(r["results"], artifacts.read_rows(bench_dir), t, r.get("gpu"), BENCH_TIER,
-                                      "seen", SEED)
-    return Measurement(bool(eq["passed"]), {k: eq.get(k) for k in EQUIV_KEYS}, headline(r["results"]), cal, prof,
-                       artifacts.store(bench_dir, root), r.get("gpu"), seconds)
-
-
-def judged(wk, tree: Path, reference: Path, out: Path, root: Path) -> dict:
-    """The gate's result on `tree`, its per-item rows kept as a ledger blob under `artifacts`."""
-    eq = equiv(wk, tree, reference, out)
-    artifacts.write_rows(out, equiv_rows(out / "equiv.json"))
-    return {**eq, "artifacts": artifacts.store(out, root)}
+def measured(r: dict, prof: dict, seconds: float) -> Measurement:
+    """The Measurement of one `evaluate` reply and its profile."""
+    return Measurement(r["passed"], r["gates"], r.get("value"), r.get("regime") or {}, prof, r.get("gpu"), seconds)
 
 
 def measure(c: Candidate, cal: Calibration, t: target.Target, wk, work: Path,
             root: Path = ledger.ROOT) -> Measurement:
-    """`c` judged by the gate; when it passes, benchmarked on the calibration's regimes and profiled."""
+    """`c` checked and measured on the goal; profiled when it passes."""
     t0 = time.monotonic()
-    eq = judged(wk, c.tree, cal.reference, work / "equiv", root)
-    if not eq["passed"]:
-        return Measurement(False, {k: eq.get(k) for k in EQUIV_KEYS}, seconds=time.monotonic() - t0)
-    r = bench(wk, c.tree, cal.regimes, work / "bench", hints=search_hints(cal.baseline.metrics), bands=cal.bands)
-    prof = profile(wk, c.tree, work / "profile", t, root)
-    return measured(eq, r, work / "bench", prof, t, root, time.monotonic() - t0)
+    r = evaluate(wk, c.tree, cal.task, cal.baseline.score, work / "evaluate")
+    prof = profile(wk, c.tree, work / "profile", t, root) if r["passed"] else {}
+    return measured(r, prof, time.monotonic() - t0)

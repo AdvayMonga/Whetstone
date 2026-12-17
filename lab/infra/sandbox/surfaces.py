@@ -19,7 +19,7 @@ ALWAYS_DENY = (
     "*ruff.toml", "*pyproject.toml", "*setup.cfg", "*pytest.ini", "*tox.ini",
 )
 # Removed from the agent's workspace; it can neither read nor recreate them.
-HIDDEN = ("evals/regimes/*/heldout.jsonl",)
+HIDDEN = ("evals/traces/*/heldout.jsonl",)
 
 
 # The dependency tables of a pyproject.toml; the rest of the file is protected.

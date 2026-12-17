@@ -13,13 +13,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# command -> the module it runs; a dict is a group: `lab kernels search ...`
+# command -> the module it runs; a dict is a group: `lab kernels agents ...`
 COMMANDS = {
     "run": "lab.run", "status": "lab.loop.status", "setup": "lab.setup", "session": "lab.session", "rehearsal": "lab.rehearsal", "dashboard": "lab.dashboard",
     "validate": "lab.gate.validate", "feedback": "evals.agent.feedback",
     "store": "lab.records", "records": "lab.records.ledger", "import-runs": "lab.records.import_runs",
     "workloads": "evals.public",
-    "corpus": {"build": "evals.regimes.build_corpus", "fetch": "evals.regimes.fetch_traces", "lengths": "evals.regimes.lengths"},
+    "corpus": {"build": "evals.traces.build_corpus", "fetch": "evals.traces.fetch_traces", "lengths": "evals.traces.lengths"},
     "regimes": "evals.loadgen", "clientcheck": "evals.loadgen.clientcheck", "synth": "evals.loadgen.synth",
     "arrivals": "evals.loadgen.arrivals", "traffic": "evals.loadgen.logs", "sim": "evals.sim", "crossover": "lab.profile.crossover",
     "vm": "lab.infra.cloud.vm", "gpucheck": "lab.infra.cloud.gpucheck", "jail": "lab.infra.sandbox.container",
@@ -32,7 +32,8 @@ COMMANDS = {
     "configs": {"onboard": "lab.configs.onboard", "run": "lab.configs.run", "graph": "lab.configs.graph",
                 "export": "lab.configs.export"},
     "kernels": {"run": "lab.kernels.run", "status": "lab.kernels.run.status",
-                "search": "lab.kernels.search", "insystem": "lab.kernels.insystem.agents", "ab": "lab.kernels.search.ab",
+                "agents": "lab.kernels.agents.kernel", "engine": "lab.kernels.agents.engine.agents",
+                "evsearch": "lab.kernels.evsearch", "ab": "lab.kernels.ab",
                 "evolve": "lab.kernels.evolve", "library": "lab.kernels.library",
                 "archive": "lab.kernels.archive", "ptx": "lab.kernels.library.ptx",
                 "headroom": "lab.kernels.headroom",

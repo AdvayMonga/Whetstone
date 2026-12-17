@@ -418,7 +418,7 @@ def test_the_search_cli_takes_a_region_with_its_samples_and_holder(tmp_path, mon
     import argparse
     import pytest
     from lab.kernels.evolve import run
-    from lab.kernels.search import __main__ as cli
+    from lab.kernels.evsearch import __main__ as cli
     regions = engine(tmp_path, monkeypatch)
     h = held(tmp_path, regions)
     caps = captures(tmp_path, [(4, 64, 0, True)] * 3 + [(16, 64, 0, True)] * 2 + [(32, 64, 0, True), (64, 64, 0, True)])
@@ -446,7 +446,7 @@ def test_the_search_cli_takes_a_region_with_its_samples_and_holder(tmp_path, mon
 
 def test_a_region_judged_on_a_remote_worker_is_described_here_from_its_shapes_file(tmp_path, monkeypatch):
     import pytest
-    from lab.kernels.search import __main__ as cli
+    from lab.kernels.evsearch import __main__ as cli
     declared(monkeypatch, "no_engine_here.stations")                        # nothing of the engine loads here
     monkeypatch.setenv("KERNEL_EVAL_SSH", '["ssh", "gpu"]')
     for k in ("KERNEL_EVAL_CONFIG", "KERNELS_EVAL_LOG"):

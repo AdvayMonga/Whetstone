@@ -127,7 +127,7 @@ max_kl = 0.01
 min_length_ratio = 0.90
 
 [corpus]
-dir = "{engine.ENV_ROOT / "evals" / "regimes"}"
+dir = "{engine.ENV_ROOT / "evals" / "traces"}"
 '''
 
 

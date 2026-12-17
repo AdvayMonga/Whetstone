@@ -1,7 +1,7 @@
 """Fixed-load throughput and the paired comparison of two engines.
 
 `fixed_load` sends the same seen-split requests closed loop at one concurrency and reports output tokens/s over the
-time the whole set took. `order` is the A B B A sequence the two engines are launched in, one engine per run;
+time the whole set took. `order` is the A B B A sequence the two arms are run in (two engines, or two settings of one);
 `compare` pairs each A run with its B run and summarizes the B/A ratios."""
 from __future__ import annotations
 
@@ -16,19 +16,21 @@ from .runner import summarize
 BOOTSTRAP = 2000          # resamples for the ratio's 95% interval
 
 
-def requests(pool: list[dict], n: int, seed: int) -> list:
-    """`n` requests from `pool` in one seeded order, each salted; the same for every run with the same seed."""
+def requests(pool: list[dict], n: int, seed: int, start: int = 0) -> list:
+    """`n` requests from `pool` in one seeded order, each salted; the same for every run with the same seed and
+    `start` (the first salt: runs against one engine each take their own, so none repeats another's exact prompt)."""
     order = random.Random(seed).sample(pool, len(pool))
-    return list(itertools.islice(W.Cycle(order, "ab"), n))
+    return [W.to_request(r, rid=f"{r['id']}#ab{start + i}", salt=start + i + 1)
+            for i, r in zip(range(n), itertools.cycle(order))]
 
 
-def fixed_load(ctx, concurrency: int, n: int) -> dict:
-    """Warm the engine, then `n` requests closed loop at `concurrency`: `summarize`'s fields (output_tok_per_s over
-    the time the set took)."""
-    from .suite import _warmup
+def fixed_load(ctx, concurrency: int, n: int, start: int = 0) -> dict:
+    """Warm the engine, then `n` requests (`requests`, from `start`) closed loop at `concurrency`: `summarize`'s
+    fields (output_tok_per_s over the time the set took)."""
+    from .measure import warmup
     pool = ctx.pool(None)
-    _warmup(ctx, pool)
-    rows, elapsed = ctx.run_closed(requests(pool, n, ctx.seed), concurrency, None)
+    warmup(ctx, pool)
+    rows, elapsed = ctx.run_closed(requests(pool, n, ctx.seed, start), concurrency, None)
     return summarize(rows, ctx.conversational, elapsed)
 
 

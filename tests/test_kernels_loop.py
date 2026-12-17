@@ -12,11 +12,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from lab.kernels import archive  # noqa: E402
-from lab.kernels.search import context, diversity  # noqa: E402
-from lab.kernels.search.evaluate import EXAM, REFUSED, Evaluator  # noqa: E402
-from lab.kernels.search.llm import CACHE_SPLIT  # noqa: E402
-from lab.kernels.search.loop import search  # noqa: E402
-from lab.kernels.search.program import Config, Idea, Program  # noqa: E402
+from lab.kernels.evsearch import context, diversity  # noqa: E402
+from lab.kernels.evaluate import EXAM, REFUSED, Evaluator  # noqa: E402
+from lab.kernels.llm import CACHE_SPLIT  # noqa: E402
+from lab.kernels.evsearch.loop import search  # noqa: E402
+from lab.kernels.evsearch.program import Config, Idea, Program  # noqa: E402
 
 START = "a = 1\n"
 

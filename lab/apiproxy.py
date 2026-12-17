@@ -175,7 +175,7 @@ class Proxy:
             self.reserved_usd += hold
         conn = (http.client.HTTPSConnection if self.upstream.scheme == "https" else http.client.HTTPConnection)(
             self.upstream.netloc, timeout=900)
-        usage = None
+        usage, charged = None, False
         try:
             conn.request(h.command, h.path, body=body, headers=headers)
             resp = conn.getresponse()
@@ -190,12 +190,16 @@ class Proxy:
                 usage.feed(chunk)
                 h.wfile.write(b"%x\r\n%s\r\n" % (len(chunk), chunk))
                 h.wfile.flush()
+            usage.done()
+            self._charge(metered, usage, model, max_tokens, hold)     # before the client sees the end
+            charged = True
             h.wfile.write(b"0\r\n\r\n")
         finally:                                    # charged however it ended
             conn.close()
-            if usage is not None:
-                usage.done()
-            self._charge(metered and usage is not None, usage, model, max_tokens, hold)
+            if not charged:
+                if usage is not None:
+                    usage.done()
+                self._charge(metered and usage is not None, usage, model, max_tokens, hold)
 
     def _input_tokens(self, req: dict, headers: dict) -> int | None:
         """The request's input tokens from the API's count_tokens (free); None when it cannot say."""

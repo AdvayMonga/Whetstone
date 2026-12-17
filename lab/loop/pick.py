@@ -13,7 +13,8 @@ SYSTEM = "You are given an inference engine's measured gaps. Reply with the `lay
 
 def pick(gaps: tuple[Gap, ...], best: Measurement, budget: Budget, ask: Callable[[str, str], tuple[str, float]]) -> Gap:
     """The gap whose layer `ask(system, user) -> (text, usd)` names; the first gap when it names none."""
-    text, usd = ask(SYSTEM, json.dumps({"gaps": [asdict(g) for g in gaps], "metrics": best.metrics,
-                                        "layers": best.profile.get("layers")}, indent=1, default=str))
+    text, usd = ask(SYSTEM, json.dumps({"gaps": [asdict(g) for g in gaps], "value": best.value,
+                                        "regime": best.regime, "layers": best.profile.get("layers")},
+                                       indent=1, default=str))
     budget.spent_usd += usd
     return next((g for g in gaps if g.layer == text.strip().strip("`\"'")), gaps[0])

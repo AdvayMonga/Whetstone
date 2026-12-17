@@ -10,7 +10,7 @@ from lab import evaltools, session
 from lab.records import ledger
 from evals.targets import target
 from lab.agent import AgentReply
-from evals.loadgen import suite
+from evals.regimes import REGIMES
 from evals.loadgen.client import Row
 from tests.test_lab_runtime import ScriptedProvider
 
@@ -62,7 +62,7 @@ def test_load_progress_is_written_for_the_seen_split_only(tmp_path, monkeypatch)
     def fake(ctx):
         ctx._keep([Row("a", "ok", 0.0, 0.0, ttft_s=0.1, tpot_s=0.01), Row("b", "error", 0.0, 0.0)], 0.0)
         return {}
-    monkeypatch.setitem(suite.REGIMES, "fake", fake)
+    monkeypatch.setitem(REGIMES, "fake", fake)
     live.path = tmp_path / "live.jsonl"
     evaltools.run_regimes("http://127.0.0.1:1", target.load(), ["fake"], "heldout", "min", 0)
     assert not live.path.exists()

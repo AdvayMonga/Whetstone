@@ -31,10 +31,10 @@ POINTS = {
 
 
 def _pool(ctx, cls: str | None, length: int | None) -> list[dict]:
-    from evals.loadgen import suite
+    from evals.regimes import short_prompt_long_output
     if cls == "short":
         allp = ctx.pool(None)
-        pool = [r for r in allp if (r.get("build_prompt_tokens") or 0) <= suite.SHORT_PROMPT_TOKENS and not r.get("messages")]
+        pool = [r for r in allp if (r.get("build_prompt_tokens") or 0) <= short_prompt_long_output.SHORT_PROMPT_TOKENS and not r.get("messages")]
     else:
         pool = ctx.pool(cls)
     pool = random.Random(0).sample(pool, len(pool))
@@ -66,7 +66,7 @@ def _server_pid(engine: str, srv) -> int:
 
 def profile(out: Path, engines: list[str], precision: str, points: list[str], plain: bool = False) -> None:
     from evals.targets import target
-    from evals.loadgen import runner, suite
+    from evals.loadgen import runner, measure
     from evals.loadgen.__main__ import _cpus
     spec, t = R.load(), target.load()
     c = spec["common"]
@@ -84,7 +84,7 @@ def profile(out: Path, engines: list[str], precision: str, points: list[str], pl
             with (R.Server(spec, engine, precision, d) if plain else
                   R.Server(spec, engine, precision, d, prefix=launch, mounts=f"-v {root}:{root}:ro -v {d}:/prof ")) as srv:
                 url = f"http://127.0.0.1:{R.PORT}"
-                ctx = suite.Ctx.from_target(t, url, client_procs=8, client_cpus=_cpus(c["client_cpus"]))
+                ctx = measure.Ctx.from_target(t, url, client_procs=8, client_cpus=_cpus(c["client_cpus"]))
                 for point in points:
                     if (d / f"{point}.json").exists():
                         continue

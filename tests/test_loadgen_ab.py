@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from evals.loadgen import ab, suite  # noqa: E402
+from evals.loadgen import ab, measure  # noqa: E402
 
 POOL = [{"id": f"r{i}", "class": "c", "messages": [{"role": "user", "content": f"q{i}"}], "max_tokens": 8}
         for i in range(5)]
@@ -19,6 +19,9 @@ def test_every_run_gets_the_same_requests_for_one_seed():
     one, two = ab.requests(POOL, 12, 7), ab.requests(POOL, 12, 7)
     assert len(one) == 12 and [r.id for r in one] == [r.id for r in two]
     assert [r.id for r in ab.requests(POOL, 12, 8)] != [r.id for r in one]
+    later = ab.requests(POOL, 12, 7, start=12)                      # the next run against the same engine
+    assert not {r.id for r in later} & {r.id for r in one}
+    assert [r.id.split("#")[0] for r in later] == [r.id.split("#")[0] for r in one]     # the same records, new salts
 
 
 def test_pairs_compare_b_over_a_and_an_invalid_pair_is_left_out():
@@ -34,11 +37,11 @@ def test_pairs_compare_b_over_a_and_an_invalid_pair_is_left_out():
 
 def test_the_fixed_load_warms_then_sends_the_set_at_one_concurrency():
     seen = {}
-    real = suite._warmup
-    suite._warmup = lambda ctx, pool: seen.setdefault("warm", len(pool))
+    real = measure.warmup
+    measure.warmup = lambda ctx, pool: seen.setdefault("warm", len(pool))
 
     class Ctx:
-        seed, conversational = 0, suite.CONVERSATIONAL
+        seed, conversational = 0, measure.CONVERSATIONAL
 
         def pool(self, cls):
             return POOL
@@ -49,7 +52,7 @@ def test_the_fixed_load_warms_then_sends_the_set_at_one_concurrency():
     try:
         out = ab.fixed_load(Ctx(), 4, 10)
     finally:
-        suite._warmup = real
+        measure.warmup = real
     assert seen == {"warm": 5, "n": 10, "c": 4, "d": None} and "output_tok_per_s" in out
 
 

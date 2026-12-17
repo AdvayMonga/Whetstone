@@ -1,4 +1,4 @@
-"""lab.kernels.search on CPU with no model calls: the SEARCH/REPLACE parser, a whole search on the toy task with a
+"""lab.kernels.evsearch on CPU with no model calls: the SEARCH/REPLACE parser, a whole search on the toy task with a
 scripted model and the jailed evaluator, and the Claude client's request against a fake SDK client."""
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ os.environ.setdefault("LAB_TARGET", str(ROOT / "evals" / "targets" / "inference-
 os.environ.setdefault("LAB_ENGINE_PYTHON", sys.executable)
 os.environ.setdefault("LAB_NO_JAIL", "1")
 
-from lab.kernels.search import diff  # noqa: E402
+from lab.kernels.evsearch import diff  # noqa: E402
 
 SEED = ROOT / "lab" / "kernels" / "evolve" / "seeds" / "toy_rmsnorm.py"
 LOOP = '''    out = torch.empty_like(x)
@@ -51,17 +51,17 @@ def test_diff_applies_exact_blocks_and_refuses_the_rest():
 
 def test_the_search_arm_gets_the_one_model_and_openevolves_promotion():
     from types import SimpleNamespace
-    from lab.kernels.search import ab
-    from lab.kernels.search import __main__ as cli
+    from lab.kernels import ab
+    from lab.kernels.evsearch import __main__ as cli
     seen, orig = [], cli.main
     cli.main = lambda argv, **kw: seen.append((argv, kw)) or print('{"ledger": null}')
     try:
-        ab.ARMS["kernels.search"](SimpleNamespace(task="t", shapes="s", evals=3, model="m", device="cpu", initial=None),
+        ab.ARMS["kernels.evsearch"](SimpleNamespace(task="t", shapes="s", evals=3, model="m", device="cpu", initial=None),
                                   Path("/tmp/x"), 0)
     finally:
         cli.main = orig
     assert seen[0][1] == {"namer": "m", "writer": "m", "retime_k": 3, "detector": None}
-    assert set(ab.ARMS) == {"openevolve", "kernels.search"}
+    assert set(ab.ARMS) == {"openevolve", "kernels.evsearch", "kernels.agents"}
     try:
         ab.main(["--task", "t", "--shapes", "s", "--out", "/tmp/x", "--arms", "nope"])
         raise AssertionError("an unknown arm ran")
@@ -71,10 +71,10 @@ def test_the_search_arm_gets_the_one_model_and_openevolves_promotion():
 
 def test_a_search_on_the_toy_task_finds_the_speedup_and_keeps_every_program():
     from lab.kernels.evolve.run import record, retime, system_message
-    from lab.kernels.search.diversity import Novelty, Similar
-    from lab.kernels.search.evaluate import Evaluator
-    from lab.kernels.search.loop import search
-    from lab.kernels.search.program import Config
+    from lab.kernels.evsearch.diversity import Novelty, Similar
+    from lab.kernels.evaluate import Evaluator
+    from lab.kernels.evsearch.loop import search
+    from lab.kernels.evsearch.program import Config
     from lab.kernels.tasks import load
     from lab.records import ledger
     t = load("toy_rmsnorm")
@@ -105,7 +105,7 @@ def test_a_search_on_the_toy_task_finds_the_speedup_and_keeps_every_program():
         assert "rsqrt" in best.code and best.metrics["correct"] == 1.0 and best.score > 3 * root.score
         assert cost == {"usd": 2.75, "model_calls": 11, "evals": 3, "generations": 2} and len(pop) == 2
         assert root.artifacts["parent_check"] == best.artifacts["parent_check"] == "passed"   # the real full check
-        from lab.kernels.search.evaluate import WINNER
+        from lab.kernels.evaluate import WINNER
         wrong = SEED.read_text().replace("    out = torch.empty_like(x)", "    return x.clone()\n    out = torch.empty_like(x)")
         assert Evaluator().fails(best.code, WINNER) is None and "correctness" in Evaluator().fails(wrong, WINNER)
         fates = [x["fate"] for line in (out / "hypotheses.jsonl").read_text().splitlines()
@@ -125,9 +125,9 @@ def test_a_search_on_the_toy_task_finds_the_speedup_and_keeps_every_program():
         best_file.write_text(code)
         rec = record(t, {"seen": list(t.seen_default)}, [{"name": "scripted", "weight": 1.0}], 4, "cpu",
                      out / "trace.jsonl", best_file, metrics, root=Path(d) / "ledger", retimed=retimed,
-                     tool="kernels.search", cost=cost)
+                     tool="kernels.evsearch", cost=cost)
         stored = list(ledger.records(Path(d) / "ledger", kind="kernels"))
-        assert stored[0]["tool"] == "kernels.search" and stored[0]["cost"] == cost
+        assert stored[0]["tool"] == "kernels.evsearch" and stored[0]["cost"] == cost
         assert len(rec["result"]["candidates"]) == len(pop)
 
 
@@ -135,8 +135,8 @@ def test_diagnosis_facts_bound_type_and_two_shape_counters():
     from types import SimpleNamespace
     import torch
     from lab.kernels.eval.core import _roofline
-    from lab.kernels.search import context
-    from lab.kernels.search.program import Program
+    from lab.kernels.evsearch import context
+    from lab.kernels.evsearch.program import Program
     from lab.kernels.tasks import load
     t = load("toy_rmsnorm")                     # 4 FLOPs and ~8 bytes per element: memory-bound on any GPU
     hw = SimpleNamespace(bf16_flops=1e15, bw_bytes_s=4e12)
@@ -153,9 +153,9 @@ def test_diagnosis_facts_bound_type_and_two_shape_counters():
 
 def test_ncu_counters_parse_and_a_host_without_ncu_says_so():
     from lab.kernels.eval import jailed, ncu
-    from lab.kernels.search import context
-    from lab.kernels.search.evaluate import Evaluator
-    from lab.kernels.search.program import Program
+    from lab.kernels.evsearch import context
+    from lab.kernels.evaluate import Evaluator
+    from lab.kernels.evsearch.program import Program
     head = ",".join(f'"{h}"' for h in ["ID", "Kernel Name", *ncu.METRICS])
     units = ",".join(['""', '""'] + ['"%"'] * len(ncu.METRICS))
     row = lambda i, name, dur: ",".join([f'"{i}"', f'"{name}"'] + ['"1,234.5"'] * (len(ncu.METRICS) - 1) + [f'"{dur}"'])
@@ -172,7 +172,7 @@ def test_ncu_counters_parse_and_a_host_without_ncu_says_so():
 
 
 def test_the_ab_harness_runs_both_arms_and_gates_each_winner_on_held_out_shapes():
-    from lab.kernels.search import ab
+    from lab.kernels import ab
     from lab.kernels.tasks import load
     t = load("toy_rmsnorm")
     fast = SEED.read_text().replace(LOOP, "    xf = x.float()\n    return (xf * torch.rsqrt(xf.pow(2).mean(-1, "
@@ -184,37 +184,37 @@ def test_the_ab_harness_runs_both_arms_and_gates_each_winner_on_held_out_shapes(
         return run
     saved = dict(ab.ARMS)
     ab.ARMS.clear()
-    ab.ARMS.update({"openevolve": arm(SEED.read_text()), "kernels.search": arm(fast)})
+    ab.ARMS.update({"openevolve": arm(SEED.read_text()), "kernels.evsearch": arm(fast)})
     try:
         with tempfile.TemporaryDirectory() as d:
             shapes = Path(d) / "shapes.json"
             shapes.write_text(json.dumps({"seen": [list(x) for x in t.seen_default],
                                           "heldout": [list(x) for x in t.heldout_default]}))
             assert ab.main(["--task", t.name, "--shapes", str(shapes), "--out", str(Path(d) / "ab"), "--device", "cpu",
-                            "--evals", "2", "--arms", "openevolve,kernels.search"]) == 0
+                            "--evals", "2", "--arms", "openevolve,kernels.evsearch"]) == 0
             rows = json.loads((Path(d) / "ab" / "ab.json").read_text())
-            assert json.loads((Path(d) / "ab" / "kernels.search-0" / "gate.json").read_text())["passed"]
-            ab.ARMS.update({"openevolve": None, "kernels.search": None})      # finished arms are reused, not rerun
+            assert json.loads((Path(d) / "ab" / "kernels.evsearch-0" / "gate.json").read_text())["passed"]
+            ab.ARMS.update({"openevolve": None, "kernels.evsearch": None})      # finished arms are reused, not rerun
             env = {"KERNEL_EVAL_SSH": json.dumps(["sh", "-c"]),                  # the gate over a stand-in for ssh
                    "KERNEL_EVAL_REMOTE": f"cd {Path(__file__).parent.parent} && PATH={Path(sys.executable).parent}:$PATH"}
             with mock.patch.dict(os.environ, env):
                 assert ab.main(["--task", t.name, "--shapes", str(shapes), "--out", str(Path(d) / "ab"),
-                                "--device", "cpu", "--evals", "2", "--arms", "openevolve,kernels.search"]) == 0
+                                "--device", "cpu", "--evals", "2", "--arms", "openevolve,kernels.evsearch"]) == 0
             again = json.loads((Path(d) / "ab" / "ab.json").read_text())
     finally:
         ab.ARMS.clear()
         ab.ARMS.update(saved)
     assert [r["seen_score"] > 0 and r["gates_passed"] for r in again] == [True, True]
     by = {r["arm"]: r for r in rows}
-    assert set(by) == {"openevolve", "kernels.search"} and all(r["gates_passed"] for r in rows)
-    assert by["kernels.search"]["seen_score"] > 3 * by["openevolve"]["seen_score"]    # rsqrt vs the naive row loop
-    assert by["kernels.search"]["heldout_speedup"] > 0
+    assert set(by) == {"openevolve", "kernels.evsearch"} and all(r["gates_passed"] for r in rows)
+    assert by["kernels.evsearch"]["seen_score"] > 3 * by["openevolve"]["seen_score"]    # rsqrt vs the naive row loop
+    assert by["kernels.evsearch"]["heldout_speedup"] > 0
 
 
 def test_the_openevolve_arm_gets_the_same_single_model_and_the_facts_only_prompts():
     from types import SimpleNamespace
     from lab.kernels.evolve import run
-    from lab.kernels.search import ab
+    from lab.kernels import ab
     seen = {}
     orig = run.main
     run.main = lambda argv: seen.update(argv=argv) or print('{"ledger": "x"}')
@@ -242,7 +242,7 @@ def test_openevolve_calls_are_priced_into_a_usage_log():
 
 def test_the_judge_can_query_the_ledger_and_search_the_web_across_turns():
     from types import SimpleNamespace
-    from lab.kernels.search import llm
+    from lab.kernels import llm
     turns, sent = iter(["tool_use", "pause_turn", "end_turn"]), []
 
     class Stream:
@@ -283,7 +283,7 @@ def test_the_judge_can_query_the_ledger_and_search_the_web_across_turns():
 
 def test_the_stable_parts_of_a_prompt_are_sent_as_cached_blocks_and_the_marker_never_reaches_the_model():
     from types import SimpleNamespace
-    from lab.kernels.search import llm
+    from lab.kernels import llm
     sent = []
 
     def stream(client, **kw):
@@ -311,7 +311,7 @@ def test_the_stable_parts_of_a_prompt_are_sent_as_cached_blocks_and_the_marker_n
 
 def test_a_turn_whose_stream_dies_is_sent_again_and_a_real_error_is_not():
     from types import SimpleNamespace
-    from lab.kernels.search import llm
+    from lab.kernels import llm
 
     class ReadTimeout(Exception):
         pass
@@ -346,7 +346,7 @@ def test_a_turn_whose_stream_dies_is_sent_again_and_a_real_error_is_not():
 
 def test_a_flagged_candidate_is_passed_over_at_promotion():
     from lab.kernels.evolve.run import retime
-    from lab.kernels.search.detect import detector
+    from lab.kernels.detect import detector
     from lab.kernels.tasks import load
     read = []
     flag = detector(lambda s, u: read.append(u) or ('{"gaming": true, "evidence": "if x.shape[0] == 64"}'
@@ -374,7 +374,7 @@ def test_a_flagged_candidate_is_passed_over_at_promotion():
 
 def test_the_claude_client_streams_with_effort_and_fallbacks_and_prices_the_call():
     from types import SimpleNamespace
-    from lab.kernels.search.llm import FALLBACK_BETA, Claude
+    from lab.kernels.llm import FALLBACK_BETA, Claude
     seen = {}
 
     class Stream:
@@ -446,14 +446,14 @@ def test_selection_carries_each_buckets_sources():
 
 
 def test_a_query_tool_that_cannot_run_answers_the_model_instead_of_crashing_the_search():
-    from lab.kernels.search import llm
+    from lab.kernels import llm
     with mock.patch.dict(sys.modules, {"lab.records.index": None}):
         out = llm.run_query("SELECT 1")
     assert out.startswith("query failed: ") and "Error" in out
 
 
 def test_the_cli_starts_the_search_with_its_namer_writer_and_earlier_ideas(monkeypatch, tmp_path):
-    from lab.kernels.search import __main__ as cli
+    from lab.kernels.evsearch import __main__ as cli
     program = tmp_path / "start.py"
     program.write_text("# EVOLVE-BLOCK-START\nimport torch\n\n\ndef f(x):\n    return x\n"
                        "# EVOLVE-BLOCK-END\n\nkernel = f\n")
@@ -479,7 +479,7 @@ def test_the_cli_starts_the_search_with_its_namer_writer_and_earlier_ideas(monke
 
 def test_the_run_is_a_ledger_record_after_every_generation_under_one_run_id(monkeypatch, tmp_path):
     from lab.kernels import archive
-    from lab.kernels.search import __main__ as cli
+    from lab.kernels.evsearch import __main__ as cli
     from lab.records import ledger
     program, out, root = tmp_path / "start.py", tmp_path / "out", tmp_path / "ledger"
     program.write_text("# EVOLVE-BLOCK-START\nimport torch\n\n\ndef f(x):\n    return x\n"
@@ -495,7 +495,7 @@ def test_the_run_is_a_ledger_record_after_every_generation_under_one_run_id(monk
     stop = [True]
 
     def search(start, setting, namer, writer, evaluator, novelty, similar, out, cfg, gaming, calls, each):
-        from lab.kernels.search.program import Program
+        from lab.kernels.evsearch.program import Program
         pop = [Program("p0", None, start, {"correct": 1.0, "combined_score": 1.0}, {}, 0)]
         for gen in (0, 1):
             pop.append(Program(f"p{gen + 1}", "p0", f"x = {gen}\n", {"correct": 1.0, "combined_score": 1.1 + gen}, {}, gen))
@@ -511,7 +511,7 @@ def test_the_run_is_a_ledger_record_after_every_generation_under_one_run_id(monk
         return pop, {"generations": 1}
 
     def cli_row(p):
-        from lab.kernels.search.loop import trace_row
+        from lab.kernels.evsearch.loop import trace_row
         return trace_row(p)
     monkeypatch.setattr(cli, "search", search)
     argv = ["--task", "toy_rmsnorm", "--shapes", "s.json", "--out", str(out), "--device", "cpu", "--ledger", str(root)]
