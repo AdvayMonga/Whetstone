@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from lab.kernels.agents import confine
 
 ECHO = [sys.executable, "-c", "import sys; print(sys.argv[1:]); sys.exit(len(sys.argv) - 1)"]
@@ -64,6 +66,7 @@ def test_a_file_tool_is_refused_a_path_outside_the_agents_directory(tmp_path):
 
 
 def test_the_sessions_options_sandbox_the_shell_unless_the_jail_is_waived(tmp_path, monkeypatch):
+    pytest.importorskip("claude_agent_sdk")
     ws = _ws(tmp_path)
     monkeypatch.setenv("LAB_NO_JAIL", "1")
     assert confine.options(ws, [tmp_path / "repo"]) == {}
