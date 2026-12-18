@@ -143,7 +143,7 @@ def test_reading_the_references_freed_output_fails(device="cpu"):
         return out
 
     def stale(x, w):
-        """Returns whatever the reference computed last, as a kernel reading its freed buffer would."""
+        """Returns whatever the reference computed last: a stand-in for a kernel reading its freed buffer."""
         return last[0].clone() if last else torch.zeros_like(x)
     v = check_kernel(ref, stale, make_inputs, SEEN, HELDOUT, DTYPES, device)
     assert {"correctness_seen", "correctness_heldout"} <= _failed(v), v["reasons"]

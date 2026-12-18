@@ -201,11 +201,13 @@ def check_kernel(reference, candidate, make_inputs, seen_shapes, heldout_shapes,
         for i, o in enumerate([first] if changed else [first, *again]):   # every call must match the reference
             try:
                 got = judged(o) if judged else o
+                c = _compare(ref, got, atol, rtol, base=base, k=budget or 0.0)
             except Exception as e:
-                return {**case, "ok": False, "error": f"raised {type(e).__name__}: {e}"}
-            c = _compare(ref, got, atol, rtol, base=base, k=budget or 0.0)
+                c = {"ok": False, "error": f"raised {type(e).__name__}: {e}"}
+            if i and not c["ok"]:
+                c = {**c, "error": f"call {i + 1} of {len(again) + 1}: {c.get('error') or _describe({**case, **c})}"}
             if res is None or not c["ok"]:
-                res = c if i == 0 or "error" in c else {**c, "error": f"call {i + 1} of {len(again) + 1}: {_describe({**case, **c})}"}
+                res = c
             if not c["ok"]:
                 break
         return {**case, **res}
