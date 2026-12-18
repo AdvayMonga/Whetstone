@@ -1,17 +1,18 @@
 """What a run improves, the same for every search: one regime scored as cost or goodput, the target, and the gates.
 
-A task TOML's [goal] has regime, metric (goodput | cost), gpu_usd_per_hour (cost only) and an optional target (its
+A task TOML's [goal] has regime, metric (goodput | cost | curve, the last saturated only), gpu_usd_per_hour (cost only) and an optional target (its
 target spec, else LAB_TARGET); an optional [benchmark] cmd, score, max_drop and timeout_s is a gate beyond the KL
 check, and an optional [traffic] dir is a customer's own workload from `lab traffic import`, replayed in place of the
 corpus. Each search reads its own section beside these.
 """
 from __future__ import annotations
 
+import math
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-METRICS = ("goodput", "cost")
+METRICS = ("goodput", "cost", "curve")
 LOWER_IS_BETTER = ("single_stream", "cold_start")      # regimes whose headline is a latency
 TRAFFIC_FILES = ("requests.jsonl", "arrivals.json")     # what `lab traffic import` writes
 
@@ -27,7 +28,8 @@ class Benchmark:
 @dataclass(frozen=True)
 class Goal:
     regime: str
-    metric: str                     # goodput: the regime's headline per GPU | cost: $ per million output tokens
+    metric: str                     # goodput: the regime's headline per GPU | cost: $ per million output tokens |
+                                    # curve: geomean of saturated output tok/s per GPU at each speed-per-user target
     gpu_usd_per_hour: float = 0.0   # the customer's price of one GPU-hour
     target: Path | None = None      # the target spec; None: LAB_TARGET
     benchmark: Benchmark | None = None
@@ -39,10 +41,17 @@ class Goal:
 
     @property
     def unit(self) -> str:
+        if self.metric == "curve":
+            from evals.regimes.saturated import TARGETS
+            return f"output tok/s per GPU, geomean at {' and '.join(f'{s:.0f}' for s in TARGETS)} tok/s per user"
         return f"{self.regime} goodput per GPU" if self.metric == "goodput" else "$ per M output tokens"
 
     def value(self, result: dict, gpus: int) -> float | None:
         """The goal's value of one regime result served on `gpus` GPUs; None when it is invalid or met no load."""
+        if self.metric == "curve":
+            from evals.regimes import saturated
+            ts = list(saturated.score(result.get("curve") or [], gpus).values()) if result.get("valid") else [None]
+            return math.prod(ts) ** (1 / len(ts)) if all(ts) else None
         if not result.get("valid") or not result.get("value"):
             return None
         if self.metric == "goodput":
@@ -75,6 +84,8 @@ class Goal:
             raise ValueError(f"{path}: metric {g['metric']!r} is not one of {METRICS}")
         if g["regime"] not in REGIMES:
             raise ValueError(f"{path}: regime {g['regime']!r} is not one of {list(REGIMES)}")
+        if g["metric"] == "curve" and g["regime"] != "saturated":
+            raise ValueError(f"{path}: a curve metric needs the saturated regime")
         if g["metric"] == "cost" and not g.get("gpu_usd_per_hour"):
             raise ValueError(f"{path}: a cost metric needs gpu_usd_per_hour")
         b = raw.get("benchmark")

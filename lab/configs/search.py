@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Callable
 
 from evals.baselines import autotune as autotune_grid
+from evals.regimes import saturated
 from lab.budget import Budget
 from lab.configs import score as S
 from lab.configs.server import ServeError
@@ -16,6 +17,7 @@ from lab.configs.propose import Proposer
 from lab.configs.space import Config
 from lab.configs.task import Task
 from lab.configs.tree import Branch, Node, Tree
+from lab.evaluate import TOL
 from lab.loop import record as R
 from lab.loop.loop import Plan
 from lab.profile import gpu
@@ -42,6 +44,7 @@ class Calibration:
     engine: dict                # the baseline's engine metrics
     ready_s: float              # its launch, to serving
     hours: float                # the measurement's hours
+    curve: list | None = None   # the baseline's saturated curve, where the regime has one
 
 
 def calibrate(task: Task, parts: Parts, work: Path) -> Calibration:
@@ -54,7 +57,7 @@ def calibrate(task: Task, parts: Parts, work: Path) -> Calibration:
     if r["value"] is None:
         raise RuntimeError(f"the config served today has no valid measurement: {r['regime'].get('invalid_reasons')}")
     return Calibration(r["value"], (r["gates"].get("benchmark") or {}).get("score"), r["gates"], r["engine"],
-                       parts.server.ready_s, (time.monotonic() - t0) / 3600)
+                       parts.server.ready_s, (time.monotonic() - t0) / 3600, r["regime"].get("curve"))
 
 
 def _repo_path(p: Path) -> str:
@@ -135,7 +138,7 @@ def run(p: Plan, task: Task, parts: Parts, remote: Remote, work: Path, root: Pat
             for seed, ceiling, why in opened.branches:
                 tree.branches.setdefault(space.branch(seed), Branch(space.branch(seed), seed, ceiling, why))
         spent()                             # the branches' model dollars, so a turn's cost is its own
-        best_turn, best_pct, failed = 0, 0.0, 0
+        best_turn, best_pct, failed, champ = 0, 0.0, 0, cal.curve
         turns = (range(1, len(grid) + 1) if grid is not None else itertools.count(1) if p.turns is None
                  else range(1, p.turns + 1))
         for n in turns:
@@ -185,8 +188,11 @@ def run(p: Plan, task: Task, parts: Parts, remote: Remote, work: Path, root: Pat
             if node is not None:
                 tree.add(node)
             res["best"] = node is not None and node.gain_pct is not None and node.gain_pct > best_pct
+            if res["best"] and goal.metric == "curve":     # a curve win is also nowhere worse than the best's curve
+                res["dominance"] = saturated.dominance(res["regime"].get("curve"), champ, TOL)
+                res["best"] = res["dominance"]["nowhere_worse"]
             if res["best"]:
-                best_turn, best_pct = n, node.gain_pct
+                best_turn, best_pct, champ = n, node.gain_pct, res["regime"].get("curve")
                 state.update(wins=state["wins"] + 1, best_pct=best_pct, best_turn=best_turn)
             failed = failed + 1 if "error" in res else 0
             records.append(ledger.append({

@@ -203,6 +203,33 @@ def test_saturated_reports_its_curve():
     assert [pt["meets_limits"] for pt in res["curve"]] == [pt["concurrency"] <= 64 for pt in res["curve"]]
 
 
+def _pts(*pts):
+    return [{"tok_per_s_per_user": u, "output_tok_per_s": t} for u, t in pts]
+
+
+def test_the_curve_score_is_the_frontier_at_each_speed_per_user():
+    c = _pts((50, 100), (40, 300), (30, 250), (20, 500), (5, 900))       # (30, 250) is beaten by (40, 300)
+    assert saturated.frontier(c) == [(50, 100), (40, 300), (20, 500), (5, 900)]
+    sc = saturated.score(c, gpus=2, targets=(60, 50, 33.3, 10, 1))
+    assert sc[60] is None and sc[50] == 50 and sc[1] == 450              # never that fast; the fastest; anything slower
+    assert abs(sc[33.3] - (300 + 200 * (40 - 33.3) / 20) / 2) < 1e-9 and abs(sc[10] - (500 + 400 * 10 / 15) / 2) < 1e-9
+    assert saturated.score([], targets=(10,)) == {10: None}
+
+
+def test_a_curve_dominates_only_if_nowhere_worse_over_the_champions_range():
+    champ = _pts((40, 300), (20, 500), (5, 900))
+    d = saturated.dominance(_pts((45, 320), (20, 520), (5, 950)), champ, tol=0.03)
+    assert d["nowhere_worse"] and all(r > 1 for r in d["ratios"].values() if r is not None)
+    dip = _pts((40, 310), (20, 400), (5, 1200))                          # better at both ends, worse in the middle
+    assert not saturated.dominance(dip, champ, tol=0.03)["nowhere_worse"]
+    slower = _pts((30, 600), (5, 1200))                                  # more throughput, but never 40 tok/s per user
+    assert not saturated.dominance(slower, champ, tol=0.03)["nowhere_worse"]
+    within = _pts((40, 295), (20, 490), (5, 880))                        # within the tolerance everywhere
+    assert saturated.dominance(within, champ, tol=0.03)["nowhere_worse"]
+    assert not saturated.dominance(None, champ, tol=0.03)["nowhere_worse"]
+    assert saturated.dominance(champ, None, tol=0.03)["nowhere_worse"]    # no champion curve yet
+
+
 def test_offline_sends_the_whole_pool_at_once():
     seen = {}
     ctx = measure.Ctx("u", "m")

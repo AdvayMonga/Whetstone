@@ -2,7 +2,7 @@
 import random
 
 from evals.loadgen import measure as M, workload as W
-from evals.loadgen.runner import summarize
+from evals.loadgen.runner import CONVERSATIONAL, INTERACTIVE, summarize
 
 FACT = ("closed loop at doubling concurrency over every corpus class, then bisected between the last "
         "passing and the lowest failing level to the regime's noise band; each level's requests judged "
@@ -78,3 +78,47 @@ def curve(levels: list[dict]) -> list[dict]:
              "tok_per_s_per_user": 1 / lv["tpot_p50_s"] if lv.get("tpot_p50_s") else None,
              "ttft_p50_s": lv.get("ttft_p50_s"), "meets_limits": lv["meets_limits"]}
             for lv in sorted(levels, key=lambda lv: lv["concurrency"])]
+
+
+TARGETS = (1 / CONVERSATIONAL.tpot_s, 1 / INTERACTIVE.tpot_s)   # tok/s per user: 10 and 33.3
+
+
+def frontier(curve: list[dict]) -> list[tuple[float, float]]:
+    """The curve's points no other beats on both speed per user and throughput, fastest per user first."""
+    pts = sorted(((p["tok_per_s_per_user"], p["output_tok_per_s"]) for p in curve
+                  if p.get("tok_per_s_per_user") and p.get("output_tok_per_s") is not None), key=lambda p: (-p[0], -p[1]))
+    out: list[tuple[float, float]] = []
+    for u, t in pts:
+        if not out or t > out[-1][1]:
+            out.append((u, t))
+    return out
+
+
+def at(front: list[tuple[float, float]], speed: float) -> float | None:
+    """Throughput at `speed` tok/s per user or faster, linear between frontier points; None when never that fast."""
+    if not front or speed > front[0][0]:
+        return None
+    for (u0, t0), (u1, t1) in zip(front, front[1:]):
+        if u1 <= speed <= u0:
+            return t0 + (t1 - t0) * (u0 - speed) / (u0 - u1)
+    return front[-1][1]
+
+
+def score(curve: list[dict], gpus: int = 1, targets: tuple[float, ...] = TARGETS) -> dict[float, float | None]:
+    """{target tok/s per user: output tok/s per GPU at that speed or faster}."""
+    front = frontier(curve)
+    return {s: (t / gpus if (t := at(front, s)) is not None else None) for s in targets}
+
+
+def dominance(cand: list[dict], champ: list[dict], tol: float, targets: tuple[float, ...] = TARGETS) -> dict:
+    """{ratios: {target: cand / champ throughput}, nowhere_worse: cand's frontier reaches every speed per user champ's
+    does, with throughput >= champ's * (1 - tol) at each}."""
+    a, b = frontier(cand or []), frontier(champ or [])
+    sa, sb = score(cand or [], 1, targets), score(champ or [], 1, targets)
+    ratios = {s: sa[s] / sb[s] if sa[s] is not None and sb[s] else None for s in targets}
+    if not a or not b:
+        return {"ratios": ratios, "nowhere_worse": bool(a) and not b}
+    lo, hi = b[-1][0], b[0][0]
+    xs = {lo, hi, *(u for u, _ in a + b if lo <= u <= hi)}     # both are linear between these: checking them suffices
+    ok = all((t := at(a, x)) is not None and t >= at(b, x) * (1 - tol) for x in xs)
+    return {"ratios": ratios, "nowhere_worse": ok}
