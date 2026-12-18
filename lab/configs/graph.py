@@ -33,7 +33,7 @@ def svg(records: list[dict]) -> str:
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" role="img">', STYLE,
            f'<rect class="bg" width="{W}" height="{H}"/>',
            f'<text class="t" x="{PAD_L}" y="22">Best {escape(unit)} by turn ({escape(base["objective"]["metric"])}, '
-           f'{"higher" if base["objective"]["metric"] == "goodput" else "lower"} is better)</text>']
+           f'{"higher" if base["objective"]["metric"] in ("goodput", "curve") else "lower"} is better)</text>']
     for v in _ticks(lo, hi):
         out += [f'<line class="g" x1="{PAD_L}" x2="{W - PAD_R}" y1="{y(v):.1f}" y2="{y(v):.1f}"/>',
                 f'<text class="a" x="{PAD_L - 8}" y="{y(v) + 4:.1f}" text-anchor="end">{v:.3g}</text>']

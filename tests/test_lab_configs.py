@@ -15,6 +15,7 @@ from lab.configs.propose import ProposalError, Proposer, history, reply
 from lab.configs.task import Task
 from lab.configs.tree import Branch, Node, Tree
 from lab.evaluate import benchmark_score, engine_change, parse_metrics
+from evals.regimes import saturated
 from lab.goal import Benchmark, Goal
 from lab.loop.loop import plan
 from lab.records.remote import DirRemote
@@ -170,6 +171,15 @@ def test_task_and_goal(tmp_path):
     assert o.value({"valid": False, "value": 2.0}, 1) is None
     g = Goal("realistic", "goodput")
     assert g.value(r, 2) == 1.0 and g.gain_pct(1.0, 1.5) == pytest.approx(50.0)
+    c = Goal("saturated", "curve")
+    slow, fast = sorted(saturated.TARGETS)
+    curve = [{"tok_per_s_per_user": fast, "output_tok_per_s": 400, "meets_limits": True},
+             {"tok_per_s_per_user": slow, "output_tok_per_s": 1600, "meets_limits": True}]
+    assert c.value({"valid": True, "curve": curve}, 2) == pytest.approx(400.0) and c.better == "higher"   # geomean / GPUs
+    assert c.value({"valid": True, "curve": curve[1:]}, 1) is None         # never 33 tok/s per user
+    assert c.value({"valid": False, "curve": curve}, 1) is None
+    with pytest.raises(ValueError):
+        Goal.parse({"goal": {"regime": "realistic", "metric": "curve"}}, tmp_path / "t.toml", ROOT)
     with pytest.raises(ValueError):
         Task.parse(_regime(tmp_path, "nope"), ROOT)
     assert Task.parse(_regime(tmp_path, "single_stream"), ROOT).goal.better == "lower"     # a latency

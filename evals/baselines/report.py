@@ -1,5 +1,5 @@
 """The comparison's tables from an evals/baselines/run.py output dir: per regime and precision every engine's number,
-the winner and whether the win is clear; then the saturated curve, equiv's verdicts, cold start and the client check.
+the winner and whether the win is clear; then the saturated curve and its score, equiv's verdicts, cold start and the client check.
 
     lab compare report DIR [--gpu-usd-per-hour 3.5] [--out report.md]
 """
@@ -9,6 +9,8 @@ import argparse
 import json
 import statistics
 from pathlib import Path
+
+from evals.regimes import saturated
 
 
 def _load(d: Path) -> dict:
@@ -99,6 +101,14 @@ def render(d: Path, gpu_usd_per_hour: float | None = None, tol_pct: float = 2.0)
                 cost = f" {gpu_usd_per_hour / (tps * 3600) * 1e6:.3f} |" if gpu_usd_per_hour and tps else (" - |" if gpu_usd_per_hour else "")
                 lines.append(f"| {e} | {p} | {lv['concurrency']} | {tps:.0f} | {_fmt((lv.get('tpot_p50_s') or 0) * 1e3)} | "
                              f"{_fmt((lv.get('tpot_p99_s') or 0) * 1e3)} | {lv.get('meets_limits')} |{cost}")
+    lines += ["", "Curve score: the most output tok/s reached at each speed per user or faster, linear between the "
+              "curve's frontier points", "", "| engine | precision | " +
+              " | ".join(f">= {s:.0f} tok/s/user" for s in saturated.TARGETS) + " |",
+              "|---|---|" + "---|" * len(saturated.TARGETS)]
+    for (e, p), v in sorted(data.items()):
+        for run in v["regimes"].get("saturated", [])[:1]:
+            sc = saturated.score(run.get("curve") or saturated.curve(run.get("levels") or []))
+            lines.append(f"| {e} | {p} | " + " | ".join(_fmt(t) for t in sc.values()) + " |")
     lines += ["", "## Correctness (equiv against the bf16 reference)", "", "| engine | precision | verdict | reasons |",
               "|---|---|---|---|"]
     for (e, p), v in sorted(data.items()):

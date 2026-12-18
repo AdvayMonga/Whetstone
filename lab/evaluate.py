@@ -121,4 +121,4 @@ class Evaluator:
             return {"passed": False, "gates": gates, "value": None}
         result, eng = self.measure(url)
         return {"passed": True, "gates": gates, "value": self.goal.value(result, gpus),
-                "regime": {k: result.get(k) for k in ("value", "valid", "invalid_reasons", "summary")}, "engine": eng}
+                "regime": {k: result.get(k) for k in ("value", "valid", "invalid_reasons", "summary", "curve")}, "engine": eng}
