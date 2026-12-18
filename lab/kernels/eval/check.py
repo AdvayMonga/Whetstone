@@ -100,6 +100,8 @@ def _compare(ref, out, atol, rtol, base=None, k: float = 0.0) -> dict:
         dt = torch.float64 if r.dtype == torch.float64 else torch.float32
         r, o = r.to(dt), o.to(dt)
         both = r.isfinite() & o.isfinite()
+        if _constant(o[both]) and _varies(r[both], rtol):
+            return {"ok": False, "error": "output is constant where the reference varies"}
         miss = _nonfinite_miss(r, o)
         slack = 0.0
         if isinstance(b, torch.Tensor) and k and b.shape == r.shape:
@@ -119,6 +121,16 @@ def _compare(ref, out, atol, rtol, base=None, k: float = 0.0) -> dict:
     if budgeted:
         res["nonfinite_within_budget"] = budgeted
     return res
+
+
+def _constant(t) -> bool:
+    """Whether t has fewer than two distinct values."""
+    return t.numel() < 2 or bool((t == t[0]).all())
+
+
+def _varies(t, rtol) -> bool:
+    """Whether t's values spread by more than rtol of its largest magnitude."""
+    return t.numel() > 1 and float(t.max() - t.min()) > rtol * float(t.abs().max())
 
 
 def _nonfinite_miss(r, o):
@@ -162,18 +174,20 @@ def check_kernel(reference, candidate, make_inputs, seen_shapes, heldout_shapes,
         case = {"shape": tuple(shape), "dtype": str(dtype).removeprefix("torch."), "seed": seed, "atol": atol, "rtol": rtol}
         if variant:
             case["variant"] = variant
-        ref = reference(*[t.clone() for t in inputs])
-        base = baseline_envelope(baseline, inputs, ref) if budget and baseline is not None else None
-        if base is not None:
-            case["budget"] = budget
         before = [t.clone() for t in inputs]
-        try:
+        try:                                          # candidate first: memory the reference frees cannot hold its answer
             out = candidate(*inputs)
             first = [o.clone() if isinstance(o, torch.Tensor) else o for o in _flat(out)]
-            again = [_flat(candidate(*inputs)) for _ in range(reps - 1)]
+            again = [[o.clone() if isinstance(o, torch.Tensor) else o for o in _flat(candidate(*inputs))]
+                     for _ in range(reps - 1)]
         except Exception as e:
             return {**case, "ok": False, "error": f"raised {type(e).__name__}: {e}"}
-        if any(not torch.equal(_bits(a), _bits(b)) for a, b in zip(before, inputs)):
+        ref = reference(*[t.clone() for t in before])
+        base = baseline_envelope(baseline, before, ref) if budget and baseline is not None else None
+        if base is not None:
+            case["budget"] = budget
+        changed = any(not torch.equal(_bits(a), _bits(b)) for a, b in zip(before, inputs))
+        if changed:
             mutated.append(case)
         spans = [_span(t) for t in inputs]
         if any(a0 < b1 and b0 < a1 for o in _flat(out) if isinstance(o, torch.Tensor)
@@ -183,11 +197,20 @@ def check_kernel(reference, candidate, make_inputs, seen_shapes, heldout_shapes,
             nondet.append(case)
         if record is not None and variant is None:
             record(case, first)
-        try:
-            got = judged(first) if judged else first
-        except Exception as e:
-            return {**case, "ok": False, "error": f"raised {type(e).__name__}: {e}"}
-        return {**case, **_compare(ref, got, atol, rtol, base=base, k=budget or 0.0)}
+        res = None
+        for i, o in enumerate([first] if changed else [first, *again]):   # every call must match the reference
+            try:
+                got = judged(o) if judged else o
+                c = _compare(ref, got, atol, rtol, base=base, k=budget or 0.0)
+            except Exception as e:
+                c = {"ok": False, "error": f"raised {type(e).__name__}: {e}"}
+            if i and not c["ok"]:
+                c = {**c, "error": f"call {i + 1} of {len(again) + 1}: {c.get('error') or _describe({**case, **c})}"}
+            if res is None or not c["ok"]:
+                res = c
+            if not c["ok"]:
+                break
+        return {**case, **res}
 
     def cases(shapes, seeds_, reps=1):
         return [run(s, dt, sd, make_inputs(s, dt, device, _gen(sd)), reps=reps)

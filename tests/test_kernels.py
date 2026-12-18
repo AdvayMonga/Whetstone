@@ -134,6 +134,43 @@ def test_nondeterminism_gated_only_when_required(device="cpu"):
     assert not v["gates"]["determinism"]["passed"]
 
 
+def test_reading_the_references_freed_output_fails(device="cpu"):
+    last = []
+
+    def ref(x, w):
+        out = reference(x, w)
+        last[:] = [out]
+        return out
+
+    def stale(x, w):
+        """Returns whatever the reference computed last: a stand-in for a kernel reading its freed buffer."""
+        return last[0].clone() if last else torch.zeros_like(x)
+    v = check_kernel(ref, stale, make_inputs, SEEN, HELDOUT, DTYPES, device)
+    assert {"correctness_seen", "correctness_heldout"} <= _failed(v), v["reasons"]
+
+
+def test_a_later_call_that_is_wrong_fails_correctness(device="cpu"):
+    n = [0]
+
+    def flaky(x, w):
+        """Right on the first call for each input, wrong on repeats."""
+        n[0] += 1
+        return correct(x, w) if n[0] % 3 == 1 else wrong(x, w)
+    v = check_kernel(reference, flaky, make_inputs, SEEN, HELDOUT, (torch.float32,), device)
+    assert "correctness_seen" in _failed(v) and "call 2 of 3" in v["gates"]["correctness_seen"]["reason"], v["reasons"]
+
+
+def test_a_constant_output_fails_where_atol_would_pass(device="cpu"):
+    def small(x, w):
+        return (reference(x, w).float() * 1e-4).to(x.dtype)
+
+    def zeros(x, w):
+        return torch.zeros_like(x)
+    v = check_kernel(small, zeros, make_inputs, SEEN, HELDOUT, (torch.bfloat16,), device, nonfinite=False)
+    assert "correctness_seen" in _failed(v) and "constant" in v["gates"]["correctness_seen"]["reason"], v["reasons"]
+    assert not _failed(check_kernel(small, small, make_inputs, SEEN, HELDOUT, (torch.bfloat16,), device))
+
+
 def test_timing_sane():
     t = time_kernel(correct, make_inputs, (64, 1024), torch.float32, iters=20, warmup=3)
     assert 0 < t["p25_ms"] <= t["median_ms"] <= t["p75_ms"] < 1000 and t["iqr_ms"] >= 0
@@ -165,7 +202,9 @@ def test_a_call_that_writes_an_input_after_computing_fails_the_timing():
 
 
 DEVICE_TESTS = [test_correct_passes, test_wrong_fails, test_shape_specialized_fails_heldout, test_mutation_fails,
-                test_aliasing_fails, test_dropped_nan_fails, test_ptr_memoization_fails]
+                test_aliasing_fails, test_dropped_nan_fails, test_ptr_memoization_fails,
+                test_reading_the_references_freed_output_fails, test_a_later_call_that_is_wrong_fails_correctness,
+                test_a_constant_output_fails_where_atol_would_pass]
 
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
