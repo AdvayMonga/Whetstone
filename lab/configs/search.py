@@ -185,12 +185,14 @@ def run(p: Plan, task: Task, parts: Parts, remote: Remote, work: Path, root: Pat
                             (time.monotonic() - t0) / 3600, hyp, expect, res.get("unserved", "")[-500:])
             except Exception as e:          # noqa: BLE001  a failed proposal is recorded; the run goes on
                 res["error"] = f"{type(e).__name__}: {e}"[-2000:]
-            if node is not None:
-                tree.add(node)
             res["best"] = node is not None and node.gain_pct is not None and node.gain_pct > best_pct
             if res["best"] and goal.metric == "curve":     # a curve win is also nowhere worse than the best's curve
                 res["dominance"] = saturated.dominance(res["regime"].get("curve"), champ, TOL)
                 res["best"] = res["dominance"]["nowhere_worse"]
+                if not res["best"]:                         # nor does the tree take it as a branch's best to build on
+                    node = replace(node, gain_pct=None)
+            if node is not None:
+                tree.add(node)
             if res["best"]:
                 best_turn, best_pct, champ = n, node.gain_pct, res["regime"].get("curve")
                 state.update(wins=state["wins"] + 1, best_pct=best_pct, best_turn=best_turn)

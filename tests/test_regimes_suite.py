@@ -203,13 +203,14 @@ def test_saturated_reports_its_curve():
     assert [pt["meets_limits"] for pt in res["curve"]] == [pt["concurrency"] <= 64 for pt in res["curve"]]
 
 
-def _pts(*pts):
-    return [{"tok_per_s_per_user": u, "output_tok_per_s": t} for u, t in pts]
+def _pts(*pts, meets=True):
+    return [{"tok_per_s_per_user": u, "output_tok_per_s": t, "meets_limits": meets} for u, t in pts]
 
 
 def test_the_curve_score_is_the_frontier_at_each_speed_per_user():
     c = _pts((50, 100), (40, 300), (30, 250), (20, 500), (5, 900))       # (30, 250) is beaten by (40, 300)
     assert saturated.frontier(c) == [(50, 100), (40, 300), (20, 500), (5, 900)]
+    assert saturated.frontier(c + _pts((45, 5000), meets=False)) == saturated.frontier(c)   # its requests queued too long
     sc = saturated.score(c, gpus=2, targets=(60, 50, 33.3, 10, 1))
     assert sc[60] is None and sc[50] == 50 and sc[1] == 450              # never that fast; the fastest; anything slower
     assert abs(sc[33.3] - (300 + 200 * (40 - 33.3) / 20) / 2) < 1e-9 and abs(sc[10] - (500 + 400 * 10 / 15) / 2) < 1e-9

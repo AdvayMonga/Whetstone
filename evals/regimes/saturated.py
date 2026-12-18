@@ -84,9 +84,10 @@ TARGETS = (1 / CONVERSATIONAL.tpot_s, 1 / INTERACTIVE.tpot_s)   # tok/s per user
 
 
 def frontier(curve: list[dict]) -> list[tuple[float, float]]:
-    """The curve's points no other beats on both speed per user and throughput, fastest per user first."""
-    pts = sorted(((p["tok_per_s_per_user"], p["output_tok_per_s"]) for p in curve
-                  if p.get("tok_per_s_per_user") and p.get("output_tok_per_s") is not None), key=lambda p: (-p[0], -p[1]))
+    """The points of levels that met the limits that no other beats on both speed per user and throughput, fastest
+    per user first: a level whose requests queued past the TTFT limit does not count, however fast its TPOT."""
+    pts = sorted(((p["tok_per_s_per_user"], p["output_tok_per_s"]) for p in curve if p.get("meets_limits")
+                  and p.get("tok_per_s_per_user") and p.get("output_tok_per_s") is not None), key=lambda p: (-p[0], -p[1]))
     out: list[tuple[float, float]] = []
     for u, t in pts:
         if not out or t > out[-1][1]:

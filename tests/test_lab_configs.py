@@ -173,7 +173,8 @@ def test_task_and_goal(tmp_path):
     assert g.value(r, 2) == 1.0 and g.gain_pct(1.0, 1.5) == pytest.approx(50.0)
     c = Goal("saturated", "curve")
     slow, fast = sorted(saturated.TARGETS)
-    curve = [{"tok_per_s_per_user": fast, "output_tok_per_s": 400}, {"tok_per_s_per_user": slow, "output_tok_per_s": 1600}]
+    curve = [{"tok_per_s_per_user": fast, "output_tok_per_s": 400, "meets_limits": True},
+             {"tok_per_s_per_user": slow, "output_tok_per_s": 1600, "meets_limits": True}]
     assert c.value({"valid": True, "curve": curve}, 2) == pytest.approx(400.0) and c.better == "higher"   # geomean / GPUs
     assert c.value({"valid": True, "curve": curve[1:]}, 1) is None         # never 33 tok/s per user
     assert c.value({"valid": False, "curve": curve}, 1) is None
