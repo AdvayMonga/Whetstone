@@ -193,7 +193,9 @@ def test_loads_reach_the_largest_batch_the_corpus_fills():
     with tempfile.TemporaryDirectory() as d:
         req = Path(d) / "req.jsonl"
         req.write_text("{}\n" * 300)
-        assert loads_for(req) == (1, 64, 256) and Settings.loads == LOADS == (1, 64, 256, 1024)
+        assert loads_for(req) == (16, 64, 256, 300) and Settings.loads == LOADS == (16, 64, 256, 1024)
+        req.write_text("{}\n" * 60)
+        assert loads_for(req) == (16, 60)
         bench = ENGINE["bench"]
         assert bench[bench.index("--max-num-seqs") + 1] == bench[bench.index("--concurrency") + 1] == "{load}"
 

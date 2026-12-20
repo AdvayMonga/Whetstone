@@ -25,7 +25,7 @@ QUICK = [[]]                                     # the check a timed program tak
 TIMEOUT_S = 1200                                 # the longest one build, check, bench or profile may run
 Run = Callable[[list, Path, dict], tuple[int, str]]
 PHASES = ("decode", "prefill")
-LOADS = (1, 64, 256, 1024)                       # insystem's bench/grid.json: the quick profile batches
+LOADS = (16, 64, 256, 1024)                      # insystem's bench/grid.json quick profile batches; 16 for its 1, too few steps to time
 
 
 def phases(ab: dict, target: str) -> tuple[dict, str, dict | None]:
@@ -38,10 +38,10 @@ def phases(ab: dict, target: str) -> tuple[dict, str, dict | None]:
 
 
 def loads_for(requests: Path) -> tuple:
-    """LOADS no larger than the corpus, so every load has that many requests in flight."""
+    """LOADS, each at most the corpus, so every load has that many requests in flight."""
     with open(requests) as f:
         n = sum(1 for _ in f)
-    return tuple(x for x in LOADS if x <= n)
+    return tuple(dict.fromkeys(min(x, n) for x in LOADS))
 
 
 def wins(m: dict) -> bool:
