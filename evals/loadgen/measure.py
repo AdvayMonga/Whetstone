@@ -45,6 +45,7 @@ class Ctx:
     tol: float | None = None                    # the search's relative resolution for every regime, over the bands
     client_procs: int | None = None             # client processes (default: 4 open loop, 1 closed loop)
     client_cpus: list | None = None             # cores the client runs on (Linux), apart from the server's
+    max_model_len: int = 131072                 # the server's longest sequence; agentx drops sessions that cannot fit
     on_rows: object = None             # called with each run_open/run_closed call's rows
     _pools: dict = field(default_factory=dict)
     _calls: int = 0
@@ -116,6 +117,8 @@ class Ctx:
     def from_target(cls, t, url: str, **kw) -> "Ctx":
         """A Ctx for the target: its model, chat kwargs, corpus and limits; `kw` overrides (tier, split, seed...)."""
         from .runner import Limits
+        if t.max_model_len:
+            kw.setdefault("max_model_len", t.max_model_len)
         return cls(url, t.model, str(t.corpus_dir) if t.corpus_dir.is_dir() else None, chat_kwargs=t.chat_kwargs,
                    interactive=Limits(t.interactive.ttft_s, t.interactive.tpot_s),
                    conversational=Limits(t.conversational.ttft_s, t.conversational.tpot_s), **kw)

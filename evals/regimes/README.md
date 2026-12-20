@@ -15,6 +15,7 @@ The ways an inference server gets used. One file per regime; each has `run` and 
 | `sustained` | as many users as it can hold, steadily | all traffic, closed loop, clients searched up and down; only requests between a lead-in and a tail are scored | goodput, req/s |
 | `offline` | batch jobs | every request at once | output tokens/s, no latency limit |
 | `elastic/mixed_1`–`3` | traffic that switches kinds | a real 20-minute window (idle restarts, bursts, steady chat) replayed at a growing multiple of its real rate | the highest multiple it holds, each request judged by its own kind's limits |
+| `agentx` | coding agents with long, mostly cached contexts | InferenceX's AgentX traces replayed by AIPerf, 900 s per client count (needs `aiperf`) | output tokens/s at the best client count |
 | `cold_start` | starting the server | launch with empty compile caches, ask one fixed question | seconds to first correct token (cold and warm) |
 
 - **Traffic** comes from `evals/traces/` (real BurstGPT timing, real WildChat text).
