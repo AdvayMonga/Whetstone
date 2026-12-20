@@ -32,8 +32,8 @@ check_modes = [["--no-cuda-graphs", "--pipeline-depth", "1"], ["--pipeline-depth
                ["--kv-cache-gb", "2", "--max-num-batched-tokens", "64", "--repeat", "2"],
                ["--num-speculative-tokens", "4", "--max-num-seqs", "4"]]     # the full check: each after `check`
 bench = ["{binary}", "bench", "--model", "{weights}", "--device", "cuda", "--kernels", "{kernels}",
-         "--requests", "{requests}", "--concurrency", "{load}", "--limit", "{load}", "--max-model-len", "8192",
-         "--max-output-tokens", "200"]
+         "--requests", "{requests}", "--concurrency", "{load}", "--limit", "{load}", "--max-num-seqs", "{load}",
+         "--max-model-len", "8192", "--max-output-tokens", "200"]
 ab = ["--ab", "--base-kernels", "{base_kernels}"]                            # after `bench`: timed against the start
 profile = ["{binary}", "bench", "--model", "{weights}", "--device", "cuda", "--kernels", "{kernels}",
            "--requests", "{requests}", "--max-model-len", "8192", "--no-cuda-graphs", "--pipeline-depth", "1",

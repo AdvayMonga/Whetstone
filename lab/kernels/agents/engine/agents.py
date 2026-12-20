@@ -16,7 +16,7 @@ from pathlib import Path
 
 from lab.kernels.agents.engine import board
 from lab.kernels.agents.engine.finish import DETECTOR, finish
-from lab.kernels.agents.engine.judge import PHASES, Judge, Settings
+from lab.kernels.agents.engine.judge import PHASES, Judge, Settings, loads_for
 from lab.kernels.agents.sessions import Pool, sessions
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -102,7 +102,8 @@ def main(argv: list[str] | None = None) -> int:
     out = a.out.resolve()
     from evals.targets import target
     s = Settings(a.repo.resolve(), out / "judge", a.weights.resolve(), a.reference.resolve(), a.requests.resolve(),
-                 target.load().raw["agents"], target=a.target, scratch=a.scratch and a.scratch.resolve())
+                 target.load().raw["agents"], loads=loads_for(a.requests), target=a.target,
+                 scratch=a.scratch and a.scratch.resolve())
     (out / "agents").mkdir(parents=True, exist_ok=True)
     board.save(s)
     judge = Judge(s)

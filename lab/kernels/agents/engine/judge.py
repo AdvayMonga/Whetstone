@@ -25,6 +25,7 @@ QUICK = [[]]                                     # the check a timed program tak
 TIMEOUT_S = 1200                                 # the longest one build, check, bench or profile may run
 Run = Callable[[list, Path, dict], tuple[int, str]]
 PHASES = ("decode", "prefill")
+LOADS = (16, 64, 256, 1024)                      # insystem's bench/grid.json quick profile batches; 16 for its 1, too few steps to time
 
 
 def phases(ab: dict, target: str) -> tuple[dict, str, dict | None]:
@@ -34,6 +35,13 @@ def phases(ab: dict, target: str) -> tuple[dict, str, dict | None]:
     if not by[target].get("steps"):
         raise ValueError(f"no {target} step was timed")
     return by[target], other, by[other] if by[other].get("steps") else None
+
+
+def loads_for(requests: Path) -> tuple:
+    """LOADS, each at most the corpus, so every load has that many requests in flight."""
+    with open(requests) as f:
+        n = sum(1 for _ in f)
+    return tuple(dict.fromkeys(min(x, n) for x in LOADS))
 
 
 def wins(m: dict) -> bool:
@@ -50,7 +58,7 @@ class Settings:
     reference: Path             # the check's reference answers
     requests: Path              # the corpus the bench serves
     engine: dict                # the target's `[agents]` table: the program, how it is built, checked and benched
-    loads: tuple = (4, 16)      # requests in flight, each timed with as many requests served
+    loads: tuple = LOADS        # requests in flight, each timed with as many requests served
     target: str = "decode"      # the steps the score is over: "decode", or "prefill" (every other step)
     slots: int = 4
     ncu: tuple = ("ncu",)
