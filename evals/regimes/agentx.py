@@ -11,7 +11,7 @@ from evals.loadgen import measure as M
 FACT = ("InferenceX's AgentX through AIPerf: recorded coding-agent sessions (long contexts, mostly cached, think time "
         "between turns) replayed closed loop by a number of agent clients for 900 s each; one client count at the "
         "min tier, three at full; `curve` has every count",
-        "output tokens/s at the best client count", "none")
+        "the highest output tokens/s over the client counts", "none")
 SCENARIO, DATASET, SEED, DURATION_S = "inferencex-agentx-mvp", "semianalysis_cc_traces_weka_062126", 20260707, 900
 USERS = {"min": (64,), "full": (16, 64, 256)}     # insystem's bench/grid.json: the quick AgentX grid
 
