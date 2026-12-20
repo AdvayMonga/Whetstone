@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from lab.kernels.agents.engine import board, finish  # noqa: E402
-from lab.kernels.agents.engine.judge import Judge, Settings  # noqa: E402
+from lab.kernels.agents.engine.judge import LOADS, Judge, Settings, loads_for  # noqa: E402
 from lab.kernels.agents.engine.program import pack, unpack  # noqa: E402
 from lab.kernels.evaluate import CHECK, COUNTERS, PRECHECK, TIMED, Evaluator  # noqa: E402
 from evals.targets import target  # noqa: E402
@@ -43,7 +43,7 @@ def _judge(root: Path, calls: list, fail: str = "", scored: str = "decode", pref
                                          "buckets": {}, "prefill": prefill or {"steps": 0}}})
         return 0, ""
     repo = _repo(root)
-    return Judge(Settings(repo, root / "work", root / "w", root / "ref.json", root / "req.jsonl", ENGINE, target=scored), run)
+    return Judge(Settings(repo, root / "work", root / "w", root / "ref.json", root / "req.jsonl", ENGINE, loads=(4, 16), target=scored), run)
 
 
 def test_pack_round_trips():
@@ -189,6 +189,15 @@ def test_a_try_goes_on_the_board_and_news_is_what_others_added():
         assert all("metrics" not in r for r in board.rows(j.s.work))
 
 
+def test_loads_reach_the_largest_batch_the_corpus_fills():
+    with tempfile.TemporaryDirectory() as d:
+        req = Path(d) / "req.jsonl"
+        req.write_text("{}\n" * 300)
+        assert loads_for(req) == (1, 64, 256) and Settings.loads == LOADS == (1, 64, 256, 1024)
+        bench = ENGINE["bench"]
+        assert bench[bench.index("--max-num-seqs") + 1] == bench[bench.index("--concurrency") + 1] == "{load}"
+
+
 if __name__ == "__main__":
     test_a_prefill_target_is_scored_on_the_steps_that_prefill()
     test_agents_share_one_budget_and_go_on_after_a_stop()
@@ -198,4 +207,5 @@ if __name__ == "__main__":
     test_pack_round_trips()
     test_stages()
     test_evaluator_refuses_a_failed_check()
+    test_loads_reach_the_largest_batch_the_corpus_fills()
     print("ok")
