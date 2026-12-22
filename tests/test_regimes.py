@@ -189,11 +189,14 @@ def test_every_regime_runs_from_a_workload_file():
             else:
                 assert res["regime"] == name and res["valid"] and res["value"] is not None, (name, res)
         timed = Path(tempfile.mkdtemp()) / "timed.jsonl"                 # as `lab traffic import` writes it
-        timed.write_text("".join(json.dumps({**r, "turn_arrivals_s": [0.1 * k, 0.1 * k + 0.05]}) + "\n"
+        timed.write_text("".join(json.dumps({**r, "id": f"t-{k}", "turn_arrivals_s": [0.1 * k, 0.1 * k + 0.05]}) + "\n"
                                  for k, r in enumerate(recs[30:] * 4)))
         res = REGIMES["bursty"](measure.Ctx(url, "m", workload=str(timed), min_requests=10, interactive=tight,
                                             conversational=tight))
         assert res["valid"] and res["value"] is not None, res
+        res = REGIMES["bursty"](measure.Ctx(url, "m", workload=str(timed), min_requests=10 ** 6, interactive=tight,
+                                            conversational=tight))
+        assert not res["valid"] and "busiest window" in res["invalid_reasons"][-1], res
         no_convs = Path(tempfile.mkdtemp()) / "single.jsonl"
         no_convs.write_text("".join(json.dumps(r) + "\n" for r in recs[:30]))
         res = shared_prefix_multi_turn.run(measure.Ctx(url, "m", workload=str(no_convs), min_requests=10))
