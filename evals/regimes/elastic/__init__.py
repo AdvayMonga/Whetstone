@@ -43,7 +43,7 @@ def replay(ctx: M.Ctx, cls: str) -> dict:
     """The `cls` trace at `speed` x its real request rate; below full, cropped to the peak window."""
     if ctx.workload is not None:
         return {**M.result(cls, "speedup", None, "higher", None),
-                "invalid_reasons": ["a --workload file has no arrival times to replay"]}
+                "invalid_reasons": ["a --workload file has no traffic kinds to judge by; bursty replays its arrival times"]}
     trace = ctx.pool(cls)
     M.warmup(ctx, trace)
     window = W.peak_window(trace) if ctx.tier != "full" else None

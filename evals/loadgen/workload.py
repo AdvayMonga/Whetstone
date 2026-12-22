@@ -172,6 +172,17 @@ def conversations(pool: list[dict], max_turns: int = 6) -> list[list[dict]]:
     return convs
 
 
+def replay(pool: list[dict]) -> list[dict]:
+    """Every logged request of the records that hold `turn_arrivals_s`, as a trace record at its own arrival time."""
+    out = []
+    for r in pool:
+        turns = r.get("expected_turn_output_tokens")
+        for j, (e, t) in enumerate(zip(turn_ends(r), r.get("turn_arrivals_s") or [])):
+            out.append({**r, "id": f"{r['id']}.t{j}", "messages": r["messages"][:e], "turn_index": j, "arrival_s": t,
+                        "expected_output_tokens": turns[j] if turns else None})
+    return out
+
+
 def realistic(pool: list[dict], rate: float, duration_s: float, seed, model, system: str | None = None,
               **req_kw) -> list[Request]:
     """Conversation traffic: sittings at `rate` per second from `model.schedule`, each a conversation from the pool.

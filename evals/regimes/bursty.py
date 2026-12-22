@@ -8,11 +8,12 @@ FACT = ("the spike trace open loop at a searched multiple of its real request ra
 
 
 def run(ctx: M.Ctx) -> dict:
-    """The spike trace at `speed` x its real request rate over its own span; below full, cropped to the peak window."""
-    if ctx.workload is not None:
+    """The spike trace at `speed` x its real request rate over its own span; below full, cropped to the peak window.
+    With a workload file: its own requests at the times its log recorded, in place of the spike trace."""
+    trace = ctx.pool("spike") if ctx.workload is None else W.replay(ctx.pool())
+    if not trace:
         return {**M.result("bursty", "speedup", None, "higher", None),
-                "invalid_reasons": ["a --workload file has no arrival times to replay"]}
-    trace = ctx.pool("spike")
+                "invalid_reasons": ["the --workload file has no arrival times to replay (`lab traffic import` writes them)"]}
     M.warmup(ctx, trace)
     window = W.peak_window(trace) if ctx.tier != "full" else None
 

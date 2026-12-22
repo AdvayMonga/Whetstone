@@ -162,7 +162,7 @@ def test_every_regime_runs_on_a_fake_engine():
 
 
 def test_every_regime_runs_from_a_workload_file():
-    """One workload file is the pool for every regime; bursty and the elastic regimes have no arrival times."""
+    """One workload file is the pool for every regime; bursty needs its arrival times, the elastic ones its kinds."""
     recs = [{"id": f"w-{k}", "prompt": f"question {k}", "max_tokens": 16, "build_prompt_tokens": 3, "subset": "s"}
             for k in range(30)]
     recs += [{"id": f"c-{k}", "max_tokens": 16, "subset": "multi", "messages": [
@@ -188,6 +188,12 @@ def test_every_regime_runs_from_a_workload_file():
                 assert not res["valid"] and "arrival times" in res["invalid_reasons"][0], res
             else:
                 assert res["regime"] == name and res["valid"] and res["value"] is not None, (name, res)
+        timed = Path(tempfile.mkdtemp()) / "timed.jsonl"                 # as `lab traffic import` writes it
+        timed.write_text("".join(json.dumps({**r, "turn_arrivals_s": [0.1 * k, 0.1 * k + 0.05]}) + "\n"
+                                 for k, r in enumerate(recs[30:] * 4)))
+        res = REGIMES["bursty"](measure.Ctx(url, "m", workload=str(timed), min_requests=10, interactive=tight,
+                                            conversational=tight))
+        assert res["valid"] and res["value"] is not None, res
         no_convs = Path(tempfile.mkdtemp()) / "single.jsonl"
         no_convs.write_text("".join(json.dumps(r) + "\n" for r in recs[:30]))
         res = shared_prefix_multi_turn.run(measure.Ctx(url, "m", workload=str(no_convs), min_requests=10))

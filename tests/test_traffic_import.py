@@ -41,6 +41,7 @@ def test_a_session_is_one_conversation_until_its_history_is_rewritten():
     rec = logs.record(convs[0], 0)
     assert rec["turn_ends"] == [2, 4, 6] and rec["expected_turn_output_tokens"] == [40, 41, 42]
     assert rec["tools"] == TOOLS and rec["messages"] == s[-1]["messages"]
+    assert rec["turn_arrivals_s"] == [0.0, 5.0, 10.0] and logs.record(convs[1], 1, t0=5.0)["turn_arrivals_s"] == [15.0]
 
 
 def test_import_writes_a_workload_and_a_timing_model_the_regimes_replay(tmp_path):
@@ -57,6 +58,11 @@ def test_import_writes_a_workload_and_a_timing_model_the_regimes_replay(tmp_path
     assert agent and all(q.ignore_eos and q.max_tokens in (40, 41, 42, 43) for q in agent)
     assert {len(q.messages) for q in agent} <= {2, 4, 6, 8}            # turn j resends the history to its end
     assert any(not q.tools and q.messages[-1]["content"].endswith("one-off") for q in reqs)
+    trace = W.replay(pool)                                             # every logged request at its own time
+    assert len(trace) == 81 and [r["arrival_s"] for r in trace[:5]] == [0.0, 5.0, 10.0, 15.0, 60.0]
+    assert [len(r["messages"]) for r in trace[:4]] == [2, 4, 6, 8] and trace[1]["expected_output_tokens"] == 41
+    sent = W.scaled(trace, 1.0)
+    assert len(sent) == 81 and sent[0].at_s == 0.0 and sent[-1].at_s == 1800.0 and W.replay([{"id": "x"}]) == []
 
 
 def test_import_refuses_a_log_too_short_to_fit_and_a_request_without_time(tmp_path):

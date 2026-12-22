@@ -7,7 +7,7 @@ The ways an inference server gets used. One file per regime; each has `run` and 
 | `single_stream` | one user at a time | `steady_interactive` traffic, one request after another | p99 time per output token |
 | `saturated` | as many users as it can hold | all traffic, closed loop, concurrency doubled then bisected | goodput, req/s, plus throughput vs speed-per-user curve |
 | `realistic` | real conversation traffic | all traffic on real conversation timing, users added until it breaks | goodput, req/s |
-| `bursty` | sudden spikes | the `spike` trace replayed at a growing multiple of its real rate | the highest multiple it holds |
+| `bursty` | sudden spikes | the `spike` trace (or an imported request log, at its own recorded times) replayed at a growing multiple of its real rate | the highest multiple it holds |
 | `long_prompt_short_output` | long documents, short answers | `long_context` traffic on real timing, 64-token answers | goodput, req/s |
 | `short_prompt_long_output` | short questions, long answers | prompts ≤ 512 tokens, Poisson arrivals, 1,024-token answers | goodput, req/s |
 | `shared_prefix_multi_turn` | chat with history | conversations under one shared system prompt, each turn resends its history | goodput, sittings/s |
