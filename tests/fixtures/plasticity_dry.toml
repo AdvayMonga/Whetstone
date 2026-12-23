@@ -1,0 +1,110 @@
+# The plasticity benchmark's dry run: the six phases scaled down to seconds, against tests/plasticity_mock.py.
+
+[model]
+name = "mock"
+
+[run]
+port = 8731
+vocab = 1000
+timeout_s = 20
+think_max_s = 0.3
+ready_s = 20
+traces = "tests/fixtures/weka_tiny.jsonl"
+
+[factors]
+phase_s = [2]
+order = ["fixed", "shuffled"]
+rate = [1.0]
+sessions = ["idle", "trickle"]
+
+[seeds]
+train = [91]
+test = [11, 12]
+
+[train]
+phase_s = 2
+rate = 1.0
+
+[[stream]]
+name = "chat"
+phase = "chat"
+class = "interactive"
+kind = "open"
+in = 64
+out = 8
+rate = 15.0
+slo = ["ttft", "tpot"]
+
+[[stream]]
+name = "agent"
+phase = "agent"
+class = "agent"
+kind = "sessions"
+rate = 4.0
+trickle_s = 1.0
+slo = ["ttft", "tpot"]
+
+[[stream]]
+name = "cold"
+phase = "cold_long_context"
+class = "cold"
+kind = "open"
+in = 2000
+out = 4
+rate = 5.0
+slo = ["ttft"]
+
+[[stream]]
+name = "long_output"
+phase = "long_output"
+class = "bulk"
+kind = "open"
+in = 32
+out = 48
+rate = 10.0
+slo = ["e2e"]
+
+[[stream]]
+name = "mixed_chat"
+phase = "mixed"
+class = "interactive"
+kind = "open"
+in = 64
+out = 8
+rate = 8.0
+slo = ["ttft", "tpot"]
+
+[[stream]]
+name = "mixed_bulk"
+phase = "mixed"
+class = "bulk"
+kind = "open"
+in = 32
+out = 48
+rate = 5.0
+slo = ["e2e"]
+
+[[stream]]
+name = "agent_resume"
+phase = "agent_resume"
+class = "agent"
+kind = "resume"
+resumes = "agent"
+from = 0.5
+slo = ["ttft", "tpot"]
+
+# warm and cold adapt to each new kind of request for 0.8 s; warm starts from a trained library; static never adapts
+[arm.mock-warm]
+cmd = "exec python3 tests/plasticity_mock.py --port {port} --adapt-s 0.8 --library {library}"
+ready = "/health"
+library = "trained"
+
+[arm.mock-cold]
+cmd = "exec python3 tests/plasticity_mock.py --port {port} --adapt-s 0.8 --library {library}"
+ready = "/health"
+library = "empty"
+
+[arm.mock-static]
+cmd = "exec python3 tests/plasticity_mock.py --port {port} --ttft-s 0.03"
+ready = "/health"
+version = "python3 --version"

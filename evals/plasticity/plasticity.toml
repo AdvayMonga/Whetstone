@@ -1,0 +1,131 @@
+# The changing-workload benchmark (lab plasticity): six phases on one GPU, each engine arm a fresh server per run.
+# Rates are per second at rate scale 1 and are not yet calibrated on a GPU.
+
+[model]
+name = "openai/gpt-oss-20b"                  # what the client sends as `model`
+path = "~/models/gpt-oss-20b"
+
+[run]
+port = 8000
+vocab = 100000                               # prompts are random token ids in [1, vocab)
+timeout_s = 600                              # a request past this is a timeout
+think_max_s = 30                             # cap on a trace's think time between turns
+ready_s = 1800                               # how long a server may take to answer its readiness check
+traces = "local/plasticity/agentx.jsonl"     # agent sessions: a WekaTrace file, or a `lab traffic import` requests.jsonl
+
+[factors]
+phase_s = [30, 180, 600]
+order = ["fixed", "shuffled"]
+rate = [0.5, 1.0, 2.0]
+sessions = ["idle", "trickle"]
+
+[seeds]                                      # disjoint: a library is trained on one set, every score comes from the other
+train = [9101, 9102, 9103, 9104, 9105]
+test = [1201, 1202, 1203, 1204, 1205]
+
+[train]                                      # the training runs: shifting, fixed order, every train seed
+phase_s = 180
+rate = 1.0
+
+# Streams in phase order; streams sharing a phase run at the same time. kind: open (Poisson at `rate`),
+# sessions (sessions arrive at `rate`, turns follow on completion plus think time), resume (a sessions stream's
+# sessions continue; alone, each starts `from` of the way through its turns). slo: what its limits are on.
+[[stream]]
+name = "chat"
+phase = "chat"
+class = "interactive"
+kind = "open"
+in = 1024
+out = 256
+rate = 8.0
+slo = ["ttft", "tpot"]
+
+[[stream]]
+name = "agent"
+phase = "agent"
+class = "agent"
+kind = "sessions"
+rate = 0.1
+trickle_s = 60                               # trickle variant: a turn this often while the session waits to resume
+slo = ["ttft", "tpot"]
+
+[[stream]]
+name = "cold"
+phase = "cold_long_context"
+class = "cold"
+kind = "open"
+in = 32000
+out = 64
+rate = 0.2
+slo = ["ttft"]
+
+[[stream]]
+name = "long_output"
+phase = "long_output"
+class = "bulk"
+kind = "open"
+in = 512
+out = 1024
+rate = 4.0
+slo = ["e2e"]
+
+[[stream]]
+name = "mixed_chat"
+phase = "mixed"
+class = "interactive"
+kind = "open"
+in = 1024
+out = 256
+rate = 4.0
+slo = ["ttft", "tpot"]
+
+[[stream]]
+name = "mixed_bulk"
+phase = "mixed"
+class = "bulk"
+kind = "open"
+in = 512
+out = 1024
+rate = 2.0
+slo = ["e2e"]
+
+[[stream]]
+name = "agent_resume"
+phase = "agent_resume"
+class = "agent"
+kind = "resume"
+resumes = "agent"
+from = 0.5
+slo = ["ttft", "tpot"]
+
+# Arms: a launch command and a readiness path each; engines are external commands. {port} {library} and the [model]
+# keys are filled in. library: "trained" gets a copy of the training runs' directory, "empty" a new empty one.
+[arm.insystem-warm]
+cmd = "target/release/insystem serve --model {path} --served-model-name {name} --device cuda --addr 127.0.0.1:{port} --library {library}"
+cwd = "../insystem"
+ready = "/health"
+version = "git rev-parse HEAD"
+library = "trained"
+
+[arm.insystem-cold]
+cmd = "target/release/insystem serve --model {path} --served-model-name {name} --device cuda --addr 127.0.0.1:{port} --library {library}"
+cwd = "../insystem"
+ready = "/health"
+version = "git rev-parse HEAD"
+library = "empty"
+
+[arm.insystem-static]
+cmd = "target/release/insystem serve --model {path} --served-model-name {name} --device cuda --addr 127.0.0.1:{port}"
+cwd = "../insystem"
+ready = "/health"
+version = "git rev-parse HEAD"
+
+[arm.vllm]
+cmd = "vllm serve {path} --served-model-name {name} --host 127.0.0.1 --port {port} --enable-prompt-tokens-details"
+ready = "/health"
+version = "vllm --version"
+
+[arm.sglang]
+cmd = "python3 -m sglang.launch_server --model-path {path} --served-model-name {name} --host 127.0.0.1 --port {port} --enable-cache-report"
+ready = "/health"
+version = "python3 -c 'import sglang; print(sglang.__version__)'"
