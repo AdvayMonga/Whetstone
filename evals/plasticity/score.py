@@ -6,6 +6,7 @@ import json
 import random
 from collections import defaultdict
 from pathlib import Path
+from os.path import commonprefix
 from statistics import fmean, median
 
 REF_RATE = 1.0          # limits come from the steady runs at this rate scale
@@ -82,6 +83,17 @@ def adaptation(run: dict, lim: dict, steady: dict, window_s: float) -> dict:
     return out
 
 
+def answers(run: dict, alone: dict) -> dict:
+    """phase -> (the share of its requests answered as in the arm's steady run of it, the median matching prefix in
+    characters); `alone` maps a phase to that run's {request id: text}."""
+    out = {}
+    for p in run["phases"]:
+        pairs = [(r["text"], alone[p["name"]][r["id"]]) for r in run["rows"]
+                 if r["phase"] == p["name"] and r["outcome"] == "ok" and r["id"] in alone.get(p["name"], {})]
+        out[p["name"]] = (fmean(a == b for a, b in pairs), median(len(commonprefix(x)) for x in pairs)) if pairs else (None, None)
+    return out
+
+
 def ci(xs: list[float]) -> list[float] | None:
     """Mean and a 95% bootstrap interval over repeats."""
     xs = [x for x in xs if x is not None]
@@ -94,6 +106,10 @@ def ci(xs: list[float]) -> list[float] | None:
 
 def score(runs: list[dict], k: float = 2.0, window_s: float = 10.0) -> dict:
     """Each arm's shifting runs scored against the limits and its own steady runs, per cell of the factors."""
+    texts = {(r["arm"], r["only"], r["phase_s"], r["rate"], r["seed"]): {x["id"]: x["text"] for x in r["rows"] if x["outcome"] == "ok"}
+             for r in runs if r["mode"] == "steady"}            # before the lead-in is dropped: every answer pairs
+    runs = [{**r, "rows": [x for x in r["rows"] if x["sched_s"] >= r["config"]["score"]["lead_in_s"]]}
+            if r["mode"] == "steady" else r for r in runs]           # a steady run is scored after its lead-in
     lim = limits(runs, k)
     if not lim:
         raise ValueError(f"no steady runs at rate {REF_RATE} to derive the limits from")
@@ -109,24 +125,28 @@ def score(runs: list[dict], k: float = 2.0, window_s: float = 10.0) -> dict:
     for (arm, phase_s, order, rate, mode), reps in cells.items():
         names = list(dict.fromkeys(s["phase"] for s in reps[0]["config"]["stream"]))
         own = {n: steady[arm, n, phase_s, rate] for n in names}
-        if not all(own.values()):
-            raise ValueError(f"{arm}: no steady run of every phase at phase_s {phase_s}, rate {rate}")
+        if not all(any(v is not None for v in own[n].values()) for n in names):
+            raise ValueError(f"{arm}: no steady requests past the lead-in for every phase at phase_s {phase_s}, rate {rate}")
         base = {n: fmean(v for v in own[n].values() if v is not None) for n in names}
-        att, ret, ada = [], [], []
+        att, ret, ada, ans = [], [], [], []
         for run in reps:
             a = attainment(run, lim)
             att.append(a)
             ret.append({n: a[n] / (own[n].get(run["seed"]) or base[n]) if a[n] is not None and base[n] else None
                         for n in names})
             ada.append(adaptation(run, lim, base, window_s))
+            ans.append(answers(run, {n: texts.get((arm, n, phase_s, rate, run["seed"]), {}) for n in names}))
         mean = lambda d: fmean(v for v in d.values() if v is not None)
         phases = {n: {"attainment": ci([a[n] for a in att]), "steady": round(base[n], 4),
-                      "retention": ci([r[n] for r in ret]), "adapt_s": ci([d.get(n) for d in ada])} for n in names}
+                      "retention": ci([r[n] for r in ret]), "adapt_s": ci([d.get(n) for d in ada]),
+                      "answers_same": ci([a[n][0] for a in ans]), "answers_prefix": ci([a[n][1] for a in ans])} for n in names}
         worst = min((n for n in names if phases[n]["attainment"]), key=lambda n: phases[n]["attainment"][0])
         out.append({"arm": arm, "phase_s": phase_s, "order": order, "rate": rate, "sessions": mode, "repeats": len(reps),
                     "attainment": ci([mean(a) for a in att]), "worst_phase": worst,
                     "worst": phases[worst]["attainment"], "retention": ci([mean(r) for r in ret]),
-                    "adapt_s": ci([mean(d) for d in ada]), "client_kept": all(r["headroom"]["kept"] for r in reps),
+                    "adapt_s": ci([mean(d) for d in ada]),
+                    "answers_same": ci([mean({n: v[0] for n, v in a.items()}) for a in ans]),
+                    "answers_min": reps[0]["config"]["score"].get("answers_min"), "client_kept": all(r["headroom"]["kept"] for r in reps),
                     "phases": phases})
     return {"k": k, "window_s": window_s, "limits_s": {"/".join(key): round(v, 5) for key, v in sorted(lim.items())},
             "cells": sorted(out, key=lambda c: (c["phase_s"], c["order"], c["rate"], c["sessions"], c["arm"]))}
@@ -136,10 +156,11 @@ def table(res: dict) -> str:
     """The cells as a markdown table: mean [95% interval]."""
     f = lambda c, pct=True: "-" if c is None else (f"{c[0]:.1%} [{c[1]:.1%}, {c[2]:.1%}]" if pct
                                                     else f"{c[0]:.1f} [{c[1]:.1f}, {c[2]:.1f}]")
-    rows = ["| phase s | order | rate | sessions | arm | n | attainment | worst phase | retention | adapt s | client |",
-            "|---|---|---|---|---|---|---|---|---|---|---|"]
+    failed = lambda c: " FAIL" if c["answers_min"] is not None and c["answers_same"] and c["answers_same"][0] < c["answers_min"] else ""
+    rows = ["| phase s | order | rate | sessions | arm | n | attainment | worst phase | retention | adapt s | same answers | client |",
+            "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for c in res["cells"]:
         rows.append(f"| {c['phase_s']} | {c['order']} | {c['rate']} | {c['sessions']} | {c['arm']} | {c['repeats']} | "
                     f"{f(c['attainment'])} | {c['worst_phase']} {f(c['worst'])} | {f(c['retention'])} | "
-                    f"{f(c['adapt_s'], False)} | {'kept' if c['client_kept'] else 'LATE'} |")
+                    f"{f(c['adapt_s'], False)} | {f(c['answers_same'])}{failed(c)} | {'kept' if c['client_kept'] else 'LATE'} |")
     return "\n".join(rows)

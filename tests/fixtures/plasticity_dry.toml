@@ -1,4 +1,4 @@
-# The plasticity benchmark's dry run: the six phases scaled down to seconds, against tests/plasticity_mock.py.
+# The plasticity benchmark's dry run: the six phases scaled down to 3 s each, against tests/plasticity_mock.py.
 
 [model]
 name = "mock"
@@ -12,17 +12,20 @@ ready_s = 20
 traces = "tests/fixtures/weka_tiny.jsonl"
 
 [factors]
-phase_s = [2]
+phase_s = [3]
 order = ["fixed", "shuffled"]
 rate = [1.0]
 sessions = ["idle", "trickle"]
 
+[score]
+lead_in_s = 1.5
+
 [seeds]
 train = [91]
-test = [11, 12]
+test = [4, 5]
 
 [train]
-phase_s = 2
+phase_s = 3
 rate = 1.0
 
 [[stream]]
@@ -93,14 +96,14 @@ resumes = "agent"
 from = 0.5
 slo = ["ttft", "tpot"]
 
-# warm and cold adapt to each new kind of request for 0.8 s; warm starts from a trained library; static never adapts
+# warm and cold adapt to each new kind of request for 0.5 s; warm starts from a trained library; static never adapts
 [arm.mock-warm]
-cmd = "exec python3 tests/plasticity_mock.py --port {port} --adapt-s 0.8 --library {library}"
+cmd = "exec python3 tests/plasticity_mock.py --port {port} --adapt-s 0.5 --library {library}"
 ready = "/health"
 library = "trained"
 
 [arm.mock-cold]
-cmd = "exec python3 tests/plasticity_mock.py --port {port} --adapt-s 0.8 --library {library}"
+cmd = "exec python3 tests/plasticity_mock.py --port {port} --adapt-s 0.5 --library {library}"
 ready = "/health"
 library = "empty"
 

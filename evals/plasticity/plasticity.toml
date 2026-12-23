@@ -19,6 +19,10 @@ order = ["fixed", "shuffled"]
 rate = [0.5, 1.0, 2.0]
 sessions = ["idle", "trickle"]
 
+[score]
+lead_in_s = 10                               # a steady run's first seconds are left out of its baseline and the limits
+# answers_min = 0.99                         # a cell fails below this share of answers equal to the steady run's (off)
+
 [seeds]                                      # disjoint: a library is trained on one set, every score comes from the other
 train = [9101, 9102, 9103, 9104, 9105]
 test = [1201, 1202, 1203, 1204, 1205]

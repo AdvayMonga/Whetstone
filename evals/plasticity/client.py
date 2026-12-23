@@ -43,7 +43,7 @@ def turns(rec: dict, key: str, vocab: int, think_max_s: float) -> list[dict]:
 def _message(url: str, model: str, rid: str, session: str | None, out: int, fixed: bool = True, prompt=None,
              messages=None) -> bytes:
     """The whole HTTP request, ready to write."""
-    body = {"model": model, "max_tokens": out, "temperature": 0.0, "stream": True,
+    body = {"model": model, "max_tokens": out, "temperature": 0.0, "seed": 0, "stream": True,
             "stream_options": {"include_usage": True}}
     body.update({"prompt": prompt} if messages is None else {"messages": messages})
     if fixed:
@@ -76,7 +76,7 @@ def build(cfg: dict, sched: dict, url: str) -> tuple[list, list]:
 def _row(rid: str, phase: str, cls: str, sched_s: float, n_in, n_out: int, session=None, turn=None) -> dict:
     return {"id": rid, "phase": phase, "class": cls, "session": session, "turn": turn, "sched_s": sched_s,
             "send_s": None, "first_s": None, "token_s": [], "end_s": None, "in_tokens": n_in, "max_tokens": n_out,
-            "prompt_tokens": None, "out_tokens": 0, "cached_tokens": None, "outcome": "error", "http": None, "detail": ""}
+            "prompt_tokens": None, "out_tokens": 0, "cached_tokens": None, "outcome": "error", "http": None, "detail": "", "text": ""}
 
 
 async def send(url: str, msg: bytes, row: dict, clock, timeout_s: float) -> dict:
@@ -115,8 +115,10 @@ async def send(url: str, msg: bytes, row: dict, clock, timeout_s: float) -> dict
                     row["cached_tokens"] = (usage.get("prompt_tokens_details") or {}).get("cached_tokens")
                 for ch in ev.get("choices") or []:
                     d = ch.get("delta") or {}
-                    if ch.get("text") or d.get("content") or d.get("reasoning_content") or d.get("reasoning"):
+                    text = ch.get("text") or d.get("content") or d.get("reasoning_content") or d.get("reasoning")
+                    if text:
                         row["token_s"].append(round(clock(), 5))
+                        row["text"] += text
                     ended |= bool(ch.get("finish_reason"))
             row["outcome"] = "ok" if row["token_s"] and ended else "error"
             row["detail"] = "" if row["outcome"] == "ok" else "the stream ended without tokens or a finish"

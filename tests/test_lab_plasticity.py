@@ -69,7 +69,7 @@ def test_weka_turns_share_tokens_by_hash_block():
     assert [len(x["messages"]) for x in t] == [1, 3] and [x["out"] for x in t] == [7, 9] and t[1]["think_s"] == 2.0
 
 
-CFG = {"stream": [{"phase": "a", "class": "c", "slo": ["ttft"]}, {"phase": "b", "class": "c", "slo": ["ttft", "e2e"]}]}
+CFG = {"score": {"lead_in_s": 5}, "stream": [{"phase": "a", "class": "c", "slo": ["ttft"]}, {"phase": "b", "class": "c", "slo": ["ttft", "e2e"]}]}
 
 
 def _made(arm, mode, seed, ttft, only=None, slow_until=0.0, phase_s=40):
@@ -80,7 +80,8 @@ def _made(arm, mode, seed, ttft, only=None, slow_until=0.0, phase_s=40):
         for t in range(phase_s):
             at = k * phase_s + t
             f = 1.0 if name == "b" and t < slow_until else ttft
-            rows.append({"phase": name, "class": "c", "sched_s": at, "token_s": [at + f, at + f + 0.1], "out_tokens": 2,
+            rows.append({"id": f"{name}{t}", "text": "x y" if name == "b" and t < slow_until else "x z",
+                         "phase": name, "class": "c", "sched_s": at, "token_s": [at + f, at + f + 0.1], "out_tokens": 2,
                          "end_s": at + f + 0.1, "outcome": "ok"})
     rows[0]["outcome"] = "shed"                                  # a shed request is a miss
     return {"arm": arm, "mode": mode, "seed": seed, "phase_s": phase_s, "rate": 1.0, "order": "fixed", "sessions": "idle",
@@ -94,7 +95,8 @@ near = lambda v: pytest.approx(v, abs=1e-4)       # scores are rounded to four p
 def test_score_limits_attainment_retention_adaptation():
     runs = []
     for seed in (1, 2):
-        runs += [_made("fast", "steady", seed, 0.1, only=p) for p in "ab"] + [_made("slow", "steady", seed, 0.15, only=p) for p in "ab"]
+        runs += [_made("fast", "steady", seed, 0.1, only=p, slow_until=5) for p in "ab"]    # slow inside the lead-in
+        runs += [_made("slow", "steady", seed, 0.15, only=p) for p in "ab"]
         runs += [_made("fast", "shift", seed, 0.1, slow_until=20), _made("slow", "shift", seed, 0.15)]
     res = score.score(runs, k=2.0, window_s=10.0)
     assert res["limits_s"]["a/c/ttft"] == near(0.2) and res["limits_s"]["b/c/e2e"] == near(0.4)
@@ -102,10 +104,13 @@ def test_score_limits_attainment_retention_adaptation():
     assert fast["repeats"] == 2 and fast["phases"]["a"]["attainment"][0] == near(39 / 40)
     assert fast["phases"]["b"]["attainment"][0] == near(0.5) and fast["worst_phase"] == "b"
     assert fast["attainment"][0] == near((39 / 40 + 0.5) / 2)       # equal weight per phase
-    assert fast["phases"]["b"]["retention"][0] == near(0.5 / (39 / 40))
+    assert fast["phases"]["b"]["steady"] == 1.0 and fast["phases"]["b"]["retention"][0] == near(0.5)
     assert fast["phases"]["b"]["adapt_s"][0] == 20.0 and slow["phases"]["b"]["adapt_s"][0] == 0.0
-    assert slow["retention"][0] == near((1 + 40 / 39) / 2) and slow["attainment"][1] <= slow["attainment"][0] <= slow["attainment"][2]
-    assert "fast" in score.table(res)
+    assert slow["retention"][0] == near((39 / 40 + 1) / 2) and slow["attainment"][1] <= slow["attainment"][0] <= slow["attainment"][2]
+    assert fast["phases"]["a"]["answers_same"][0] == 1.0          # b: answers 5 to 19 differ from the steady run's
+    assert fast["phases"]["b"]["answers_same"][0] == near(24 / 39) and fast["phases"]["b"]["answers_prefix"][0] == 3
+    assert slow["answers_same"][0] == 1.0 and fast["answers_min"] is None
+    assert "fast" in score.table(res) and "FAIL" not in score.table(res)
     never = score.score(runs[:4] + [_made("fast", "shift", 1, 0.1, slow_until=40)], window_s=10.0)["cells"][0]
     assert never["phases"]["b"]["adapt_s"][0] == 40.0                      # never back: the phase's length
 
@@ -122,30 +127,32 @@ def _config(tmp_path, **swap) -> Path:
 
 def test_generate_run_record_score_on_the_mock(tmp_path):
     """A cold arm is slow after each shift, a warm arm trained on a disjoint seed is not; scores come from the rows."""
-    cfg = _config(tmp_path, **{"phase_s = [2]": "phase_s = [1]", "test = [11, 12]": "test = [11]"})
+    cfg = _config(tmp_path, **{"phase_s = [3]": "phase_s = [1.5]", "test = [4, 5]": "test = [25]",
+                               "--adapt-s 0.5": "--drift --adapt-s 0.3",
+                               "lead_in_s = 1.5": "lead_in_s = 0.7\nanswers_min = 0.99"})
     lib = tmp_path / "warm" / "library"
     with pytest.raises(ValueError):
-        launch.run(cfg, "mock-warm", tmp_path / "x", 1, 11, train=True, library=lib, port=_port())    # a test seed
-    launch.run(cfg, "mock-warm", tmp_path / "warm" / "train", 1, 91, train=True, library=lib, port=_port())
+        launch.run(cfg, "mock-warm", tmp_path / "x", 1.5, 25, train=True, library=lib, port=_port())    # a test seed
+    launch.run(cfg, "mock-warm", tmp_path / "warm" / "train", 1.5, 91, train=True, library=lib, port=_port())
     assert "agent" in json.loads((lib / "shapes.json").read_text())
     phases = schedule.order(schedule.load(cfg), False, 0)
 
     def arm(name):
         port = _port()
         for p in phases:
-            launch.run(cfg, name, tmp_path / name / f"steady-{p}", 1, 11, only=p, library=lib, port=port)
-        return launch.run(cfg, name, tmp_path / name / "shift", 1, 11, sessions="trickle", library=lib, port=port)
+            launch.run(cfg, name, tmp_path / name / f"steady-{p}", 1.5, 25, only=p, library=lib, port=port)
+        return launch.run(cfg, name, tmp_path / name / "shift", 1.5, 25, sessions="trickle", library=lib, port=port)
     with ThreadPoolExecutor(2) as ex:
         warm, cold = ex.map(arm, ["mock-warm", "mock-cold"])
 
-    assert warm["wall_start"] > 1e9 and warm["environment"]["platform"] and warm["seed"] == 11
+    assert warm["wall_start"] > 1e9 and warm["environment"]["platform"] and warm["seed"] == 25
     assert warm["launch"].endswith(str((tmp_path / "mock-warm/shift/library").resolve())) and warm["headroom"]["n"] == warm["requests"]
     with gzip.open(tmp_path / "mock-warm/shift/rows.jsonl.gz", "rt") as f:
         rows = [json.loads(x) for x in f]
     assert {r["phase"] for r in rows} == {*phases, "trickle"} and all(r["outcome"] == "ok" for r in rows)
     r = next(r for r in rows if r["session"] and r["turn"] > 0)
     assert r["sched_s"] <= r["send_s"] <= r["first_s"] == r["token_s"][0] <= r["token_s"][-1] <= r["end_s"]
-    assert len(r["token_s"]) == r["out_tokens"] == r["max_tokens"] and r["prompt_tokens"] == r["in_tokens"]
+    assert len(r["token_s"]) == r["out_tokens"] == r["max_tokens"] == len(r["text"].split()) and r["prompt_tokens"] == r["in_tokens"]
     assert r["cached_tokens"] > 0.5 * r["prompt_tokens"]          # a session's later turn is mostly cached
     turns = [x["turn"] for x in rows if x["session"] == r["session"]]
     assert turns == list(range(len(turns)))                       # the resume continues where the session stopped
@@ -154,18 +161,21 @@ def test_generate_run_record_score_on_the_mock(tmp_path):
     by = {c["arm"]: c for c in res["cells"]}
     assert set(by) == {"mock-warm", "mock-cold"} and "trickle" not in by["mock-warm"]["phases"]
     assert by["mock-warm"]["attainment"][0] > by["mock-cold"]["attainment"][0] + 0.1
-    assert by["mock-cold"]["adapt_s"][0] > 0
+    assert by["mock-cold"]["adapt_s"][0] > 0 and by["mock-cold"]["retention"][0] < by["mock-warm"]["retention"][0] - 0.05
+    assert by["mock-warm"]["answers_same"][0] == 1.0 and by["mock-cold"]["phases"]["chat"]["answers_same"][0] == 1.0
+    assert by["mock-cold"]["answers_same"][0] < 0.99             # its answers changed while it adapted to a shift
+    assert [("FAIL" in line) for line in score.table(res).splitlines()[2:]] == [True, False]
     print(score.table(res))
 
 
 def test_shed_and_timeout_are_recorded(tmp_path):
     shed = _config(tmp_path, **{"--ttft-s 0.03": "--max-inflight 0"})
-    m = launch.run(shed, "mock-static", tmp_path / "shed", 1, 11, only="chat", port=_port())
+    m = launch.run(shed, "mock-static", tmp_path / "shed", 1.5, 4, only="chat", port=_port())
     with gzip.open(tmp_path / "shed/rows.jsonl.gz", "rt") as f:
         rows = [json.loads(x) for x in f]
     assert m["requests"] == len(rows) > 0 and {r["outcome"] for r in rows} == {"shed"} and rows[0]["http"] == 503
     late = _config(tmp_path, **{"--ttft-s 0.03": "--ttft-s 5", "timeout_s = 20": "timeout_s = 0.2"})
-    launch.run(late, "mock-static", tmp_path / "late", 1, 11, only="chat", port=_port())
+    launch.run(late, "mock-static", tmp_path / "late", 1.5, 4, only="chat", port=_port())
     with gzip.open(tmp_path / "late/rows.jsonl.gz", "rt") as f:
         rows = [json.loads(x) for x in f]
     assert {r["outcome"] for r in rows} == {"timeout"} and all(0.2 <= r["end_s"] - r["send_s"] < 1 for r in rows)

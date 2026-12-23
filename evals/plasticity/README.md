@@ -22,8 +22,10 @@ lab plasticity sweep --out local/plasticity/full [--arms vllm,sglang]           
 ```
 
 - A shifting run takes `--shuffled` (phase order by the seed), `--rate` (rate scale) and `--sessions trickle`.
-- A run directory holds `rows.jsonl.gz`, `manifest.json` (wall-clock start, seed, config, launch command, engine
+- Each row keeps the request's output text. A run directory holds `rows.jsonl.gz`, `manifest.json` (wall-clock start, seed, config, launch command, engine
   version, hardware, the client's send lag) and `server.log`. A sweep skips runs that already have a manifest.
+- A steady run's first `[score].lead_in_s` seconds (10) are recorded but left out of the limits and of the arm's
+  steady baseline, so a server's start does not count against it.
 - Scoring needs, for each arm, a steady run of every phase at the shifting run's phase length and rate, and steady
   runs at rate 1 for the limits.
 
@@ -33,9 +35,10 @@ lab plasticity sweep --out local/plasticity/full [--arms vllm,sglang]           
 | attainment | share of a phase's requests inside their limits; failed, shed and timed-out requests miss; mean over phases with equal weight, the worst phase beside it |
 | retention | attainment in the shifting run / the arm's own steady attainment for that phase |
 | adaptation | seconds after a shift until every later `--window` (10 s) is at 90% of steady attainment or better |
+| same answers | each request of a shifting run paired with the same request in the arm's steady run of that phase (requests are greedy, seed 0): the share with identical output, and per phase the median matching prefix in characters; `[score].answers_min` marks a cell FAIL below it (unset: reported only) |
 | intervals | mean and 95% bootstrap interval over the repeats (test seeds) |
 
-Dry run, no GPU (a mock engine, phases of 2 s):
+Dry run, no GPU (a mock engine, phases of 3 s):
 
 ```bash
 lab plasticity --config tests/fixtures/plasticity_dry.toml sweep --out local/plasticity/dry --window 0.5

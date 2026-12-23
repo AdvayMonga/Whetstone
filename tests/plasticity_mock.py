@@ -1,5 +1,5 @@
-"""A mock streaming OpenAI-compatible engine for the plasticity tests: fixed latencies, and slow for a while after
-a kind of request it has not seen (not in its library) first arrives."""
+"""A mock streaming OpenAI-compatible engine for the plasticity tests: fixed latencies, an answer fixed by the
+prompt, and slow for a while after a kind of request it has not seen (not in its library) first arrives."""
 from __future__ import annotations
 
 import argparse
@@ -7,6 +7,7 @@ import asyncio
 import json
 import os
 import time
+import zlib
 from pathlib import Path
 
 
@@ -18,7 +19,7 @@ def shape(headers: dict, body: dict) -> str:
 
 
 async def serve(port: int, ttft_s: float, tpot_s: float, adapt_s: float, slow: float, library: Path | None,
-                max_inflight: int | None):
+                max_inflight: int | None, drift: bool):
     known = set(json.loads((library / "shapes.json").read_text())) if library and (library / "shapes.json").exists() else set()
     first, last, inflight = {}, {}, [0]
 
@@ -35,7 +36,8 @@ async def serve(port: int, ttft_s: float, tpot_s: float, adapt_s: float, slow: f
                 return
             inflight[0] += 1
             kind, now = shape(headers, body), time.monotonic()
-            adapting = kind not in known and now - first.setdefault(kind, now) < adapt_s
+            shifted = bool(first) and kind not in first          # not the first kind this server saw
+            adapting = kind not in known and now - first.setdefault(kind, (now, shifted))[0] < adapt_s
             if kind not in known and not adapting:          # adapted: the library keeps it
                 known.add(kind)
                 if library:
@@ -51,8 +53,10 @@ async def serve(port: int, ttft_s: float, tpot_s: float, adapt_s: float, slow: f
                 writer.write(f"{len(line):x}\r\n".encode() + line + b"\r\n")
             await asyncio.sleep(ttft_s * (slow if adapting else 1.0))
             n = body["max_tokens"]
+            word = zlib.crc32(json.dumps(body.get("prompt") or body.get("messages")).encode()) + (
+                1 if drift and adapting and first[kind][1] else 0)      # drift: another answer while adapting to a shift
             for i in range(n):
-                chunk({"choices": [{"index": 0, "text": f"t{i} "}]})
+                chunk({"choices": [{"index": 0, "text": f"{(word + i) % 1000} "}]})
                 await writer.drain()
                 if i < n - 1:
                     await asyncio.sleep(tpot_s)
@@ -84,5 +88,6 @@ if __name__ == "__main__":
     ap.add_argument("--slow", type=float, default=10.0, help="TTFT multiple while adapting")
     ap.add_argument("--library", type=Path, help="kinds already adapted to are read from and saved here")
     ap.add_argument("--max-inflight", type=int, help="answer 503 past this many requests in flight")
+    ap.add_argument("--drift", action="store_true", help="answer differently while adapting after a shift")
     a = ap.parse_args()
-    asyncio.run(serve(a.port, a.ttft_s, a.tpot_s, a.adapt_s, a.slow, a.library, a.max_inflight))
+    asyncio.run(serve(a.port, a.ttft_s, a.tpot_s, a.adapt_s, a.slow, a.library, a.max_inflight, a.drift))
