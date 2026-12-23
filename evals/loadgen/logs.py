@@ -5,7 +5,8 @@
 LOG has one logged chat request per line: `time` (epoch seconds or ISO 8601), `messages`, and optionally
 `session_id`, `tools`, `max_tokens` and `output_tokens` (the completion's length). A session's requests are one
 conversation while each one's messages extend the last's; a request that rewrites the history starts a new one.
-DIR gets `requests.jsonl` (a workload: a task names it under [traffic], lab/goal.py) and `arrivals.json`.
+DIR gets `requests.jsonl` (a workload: a task names it under [traffic], lab/goal.py) and `arrivals.json`. Each
+record keeps when its requests arrived (`turn_arrivals_s`, from the log's first), which the bursty regime replays.
 """
 from __future__ import annotations
 
@@ -52,11 +53,13 @@ def conversations(requests: list[dict]) -> list[list[dict]]:
     return [c for convs in by.values() for c in convs]
 
 
-def record(conv: list[dict], k: int) -> dict:
-    """A conversation as a workload record: the last request's history, where each turn's ends, and its lengths."""
+def record(conv: list[dict], k: int, t0: float = 0.0) -> dict:
+    """A conversation as a workload record: the last request's history, where each turn's ends and when it arrived
+    (seconds after `t0`), and its lengths."""
     last = conv[-1]
     rec = {"id": f"log-{k}", "session_id": last["session_id"], "turn_index": 0, "messages": last["messages"],
-           "turn_ends": [len(r["messages"]) for r in conv], "max_tokens": max(r.get("max_tokens") or 0 for r in conv)
+           "turn_ends": [len(r["messages"]) for r in conv],
+           "turn_arrivals_s": [round(r["time"] - t0, 3) for r in conv], "max_tokens": max(r.get("max_tokens") or 0 for r in conv)
            or None}
     if last.get("tools"):
         rec["tools"] = last["tools"]
@@ -73,7 +76,7 @@ def build(log: Path, out: Path) -> dict:
     convs = conversations(requests)
     sittings = [s for c in convs for s in cut([r["time"] for r in c])]
     out.mkdir(parents=True, exist_ok=True)
-    (out / "requests.jsonl").write_text("".join(json.dumps(record(c, k)) + "\n" for k, c in enumerate(convs)))
+    (out / "requests.jsonl").write_text("".join(json.dumps(record(c, k, requests[0]["time"])) + "\n" for k, c in enumerate(convs)))
     digest = hashlib.sha256(Path(log).read_bytes()).hexdigest()
     (out / "arrivals.json").write_text(json.dumps({"source": {"log_sha256": digest}, "fit": fit(sittings)}, indent=1))
     span_h = (requests[-1]["time"] - requests[0]["time"]) / 3600

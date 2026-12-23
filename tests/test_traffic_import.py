@@ -41,6 +41,7 @@ def test_a_session_is_one_conversation_until_its_history_is_rewritten():
     rec = logs.record(convs[0], 0)
     assert rec["turn_ends"] == [2, 4, 6] and rec["expected_turn_output_tokens"] == [40, 41, 42]
     assert rec["tools"] == TOOLS and rec["messages"] == s[-1]["messages"]
+    assert rec["turn_arrivals_s"] == [0.0, 5.0, 10.0] and logs.record(convs[1], 1, t0=5.0)["turn_arrivals_s"] == [15.0]
 
 
 def test_import_writes_a_workload_and_a_timing_model_the_regimes_replay(tmp_path):
@@ -57,6 +58,32 @@ def test_import_writes_a_workload_and_a_timing_model_the_regimes_replay(tmp_path
     assert agent and all(q.ignore_eos and q.max_tokens in (40, 41, 42, 43) for q in agent)
     assert {len(q.messages) for q in agent} <= {2, 4, 6, 8}            # turn j resends the history to its end
     assert any(not q.tools and q.messages[-1]["content"].endswith("one-off") for q in reqs)
+    trace = W.replay(pool)                                             # every logged request at its own time
+    assert len(trace) == 81 and [r["arrival_s"] for r in trace[:5]] == [0.0, 5.0, 10.0, 15.0, 60.0]
+    assert [len(r["messages"]) for r in trace[:4]] == [2, 4, 6, 8] and trace[1]["expected_output_tokens"] == 41
+    sent = W.replayed(trace, 1.0, (0.0, 1e9))
+    assert len(sent) == 81 and sent[0].at_s == 0.0 and sent[-1].at_s == 1800.0 and W.replay([{"id": "x"}]) == []
+    assert len(W.replayed(trace, 1.0, (0.0, 120.0))) == 8              # the window's requests only
+
+
+def test_a_replay_sped_up_adds_whole_conversations_that_share_their_history():
+    convs = logs.conversations([r for k in range(10) for r in agent_session(f"s{k}", 60.0 * k, 4)])
+    trace = W.replay([logs.record(c, k) for k, c in enumerate(convs)])
+    sent = W.replayed(trace, 2.5, (0.0, 1e9), seed=1)
+    by = {}
+    for q in sent:
+        by.setdefault((q.session_id, q.messages[0]["content"]), []).append(q)     # a copy: its session and salt
+    assert 80 < len(sent) < 120 and all(len(c) == 4 for c in by.values())         # 2 whole copies and a part one
+    for c in by.values():                                                          # in order, each extending the last
+        assert all(b.at_s > a.at_s and b.messages[:len(a.messages)] == a.messages for a, b in zip(c, c[1:]))
+
+
+def test_replay_takes_a_prompt_record_and_refuses_times_that_do_not_match_the_turns():
+    one = W.replay([{"id": "p", "prompt": "x", "turn_arrivals_s": [3.0], "expected_output_tokens": 7}])
+    assert len(one) == 1 and one[0]["arrival_s"] == 3.0 and one[0]["expected_output_tokens"] == 7
+    with pytest.raises(ValueError, match="turn_arrivals_s"):
+        W.replay([{"id": "c", "turn_arrivals_s": [1.0], "messages": [
+            {"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}, {"role": "user", "content": "c"}]}])
 
 
 def test_import_refuses_a_log_too_short_to_fit_and_a_request_without_time(tmp_path):

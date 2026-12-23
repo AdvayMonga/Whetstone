@@ -172,6 +172,44 @@ def conversations(pool: list[dict], max_turns: int = 6) -> list[list[dict]]:
     return convs
 
 
+def replay(pool: list[dict]) -> list[dict]:
+    """Every logged request of the records that hold `turn_arrivals_s`, as a trace record at its own arrival time."""
+    out = []
+    for r in pool:
+        at, turns = r.get("turn_arrivals_s"), r.get("expected_turn_output_tokens") or []
+        if not at:
+            continue
+        msgs = messages(r)
+        ends = turn_ends({**r, "messages": msgs})
+        if len(at) != len(ends):
+            raise ValueError(f"workload record {r['id']}: {len(at)} turn_arrivals_s for {len(ends)} turns")
+        for j, (e, t) in enumerate(zip(ends, at)):
+            out.append({**r, "id": f"{r['id']}.t{j}", "conversation": r["id"], "messages": msgs[:e], "turn_index": j,
+                        "arrival_s": t, "expected_output_tokens": turns[j] if j < len(turns) else
+                        r.get("expected_output_tokens") if j == len(ends) - 1 else None})
+    return out
+
+
+def replayed(trace: list[dict], factor: float, window: tuple[float, float], seed: int = 0) -> list[Request]:
+    """`replay`'s records inside `window` at `factor` x their rate: whole copies of each conversation, every copy
+    its own salt (its turns share their history) and shifted by up to the mean gap; a part copy keeps a
+    conversation by chance."""
+    recs = sorted((r for r in trace if window[0] <= r["arrival_s"] < window[1]), key=lambda r: r["arrival_s"])
+    if not recs:
+        return []
+    t0, rng, convs = recs[0]["arrival_s"], random.Random(seed), defaultdict(list)
+    mean_gap = (recs[-1]["arrival_s"] - t0) / (len(recs) - 1) if len(recs) > 1 else 1.0
+    for r in recs:
+        convs[r["conversation"]].append(r)
+    out = []
+    for c in range(int(factor) + 1):
+        for turns in convs.values():
+            shift, keep = rng.random() * mean_gap * (c > 0), c < int(factor) or rng.random() < factor - int(factor)
+            if keep:
+                out += [to_request(r, r["arrival_s"] - t0 + shift, rid=f"{r['id']}#{c}", salt=c + 1) for r in turns]
+    return sorted(out, key=lambda q: q.at_s)
+
+
 def realistic(pool: list[dict], rate: float, duration_s: float, seed, model, system: str | None = None,
               **req_kw) -> list[Request]:
     """Conversation traffic: sittings at `rate` per second from `model.schedule`, each a conversation from the pool.
