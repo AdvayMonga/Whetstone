@@ -283,6 +283,19 @@ def test_run_reports_a_vm_stopped_under_the_command(fake, monkeypatch, capsys):
     assert vm.provider.get("t9").state == "stopped"                  # its disk is kept for the restart
 
 
+def test_setup_runs_the_script_the_target_names_for_its_engine(fake, monkeypatch):
+    monkeypatch.delenv("LAB_TARGET", raising=False)
+    assert labvm.setup_script() == labvm.SETUP
+    monkeypatch.setenv("LAB_TARGET", "evals/targets/inference-server.toml")
+    assert labvm.setup_script() == labvm.SETUP
+    monkeypatch.setenv("LAB_TARGET", "evals/targets/insystem.toml")
+    assert labvm.setup_script() == "evals/targets/insystem-vm-setup.sh"
+    vm = labvm.VM(name="t12")
+    labvm.arm(vm, labvm.start(vm), 60)
+    assert labvm.setup(vm) == 0
+    assert any(c[0] == "ssh" and "insystem-vm-setup.sh" in c[-1] for c in calls(fake))
+
+
 def test_a_vm_that_stopped_under_a_session_is_started_and_set_up_again_under_the_deadline_it_had(fake, monkeypatch):
     monkeypatch.setattr(labvm, "LOST_WAIT_S", 0.0)
     vm = labvm.VM(name="t10")
