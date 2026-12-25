@@ -2,6 +2,7 @@
 
 [model]
 name = "mock"
+max_model_len = 100000
 
 [run]
 port = 8731

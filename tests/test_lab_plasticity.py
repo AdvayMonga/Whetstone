@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from evals.plasticity import client, launch, schedule, score
+from evals.plasticity import client, launch, premise, schedule, score
 from evals.plasticity.__main__ import CONFIG
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -58,14 +58,15 @@ def test_rate_scale_shuffle_and_sessions():
 
 def test_weka_turns_share_tokens_by_hash_block():
     rec = json.loads((ROOT / "tests/fixtures/weka_tiny.jsonl").read_text().splitlines()[0])
-    a, b = client.turns(rec, "s1", 1000, 0.2), client.turns(rec, "s2", 1000, 0.2)
-    assert a[0]["in"] == len(a[0]["prompt"]) == rec["requests"][0]["input_length"]
+    a, b = client.turns(rec, "s1", 1000, 0.2, 10**6), client.turns(rec, "s2", 1000, 0.2, 10**6)
+    assert len(a) == 30 and len(client.turns(rec, "s1", 1000, 0.2, 400)) == 3     # subagent group skipped; context cap
+    assert a[0]["in"] == len(a[0]["prompt"]) == rec["requests"][0]["in"]
     assert a[1]["prompt"][:320] == a[0]["prompt"] + a[1]["prompt"][317:320]     # the next turn extends the last
     assert a[0]["prompt"] != b[0]["prompt"] and a[0]["think_s"] == 0 and 0 < a[1]["think_s"] <= 0.2
     log = {"messages": [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"},
                         {"role": "user", "content": "c"}], "turn_ends": [1, 3], "turn_arrivals_s": [0.0, 5.0],
            "expected_turn_output_tokens": [7, 9]}
-    t = client.turns(log, "s", 1000, 2.0)                        # a `lab traffic import` record
+    t = client.turns(log, "s", 1000, 2.0, 10**6)                        # a `lab traffic import` record
     assert [len(x["messages"]) for x in t] == [1, 3] and [x["out"] for x in t] == [7, 9] and t[1]["think_s"] == 2.0
 
 
@@ -113,6 +114,14 @@ def test_score_limits_attainment_retention_adaptation():
     assert "fast" in score.table(res) and "FAIL" not in score.table(res)
     never = score.score(runs[:4] + [_made("fast", "shift", 1, 0.1, slow_until=40)], window_s=10.0)["cells"][0]
     assert never["phases"]["b"]["adapt_s"][0] == 40.0                      # never back: the phase's length
+
+
+def test_premise_names_each_phase_best_and_the_one_config():
+    runs = [_made("x", "steady", 1, 0.1, only="a"), _made("x", "steady", 1, 0.1, only="b", slow_until=30),
+            _made("y", "steady", 1, 0.12, only="a"), _made("y", "steady", 1, 0.12, only="b")]
+    text, one = premise.table(runs)
+    assert one == "y" and "| a | x | 100.0% | 100 | 100.0% | 120 | 0.0% |" in text      # x is faster in a, y holds b
+    assert "| b | y | 100.0% |" in text
 
 
 def _config(tmp_path, **swap) -> Path:

@@ -19,19 +19,22 @@ def _ids(key: str, n: int, vocab: int) -> list[int]:
     return random.Random(key).choices(range(1, vocab), k=n)
 
 
-def turns(rec: dict, key: str, vocab: int, think_max_s: float) -> list[dict]:
+def turns(rec: dict, key: str, vocab: int, think_max_s: float, max_len: int) -> list[dict]:
     """A recorded session's turns: each one's prompt, output length and the think time before it."""
     out = []
     if "requests" in rec:                    # WekaTrace: equal hash blocks of a session are equal token ids
-        size, cache, prev_end = rec.get("block_size", 64), {}, None
+        size, cache = rec.get("block_size", 64), {}
         for r in rec["requests"]:
+            if "hash_ids" not in r:          # a subagent group: only the main agent's turns are replayed
+                continue
+            if r["in"] + r["out"] > max_len:     # the session ends where it outgrows the model's context
+                break
             for b in r["hash_ids"]:
                 if b not in cache:
                     cache[b] = _ids(f"{key}:{b}", size, vocab)
-            ids = [x for b in r["hash_ids"] for x in cache[b]][:r.get("input_length")]
-            think = 0.0 if prev_end is None else min(think_max_s, max(0.0, r["t"] - prev_end))
-            prev_end = r["t"] + r.get("api_time", 0)
-            out.append({"prompt": ids, "in": len(ids), "out": max(1, r["out"]), "fixed": True, "think_s": think})
+            ids = [x for b in r["hash_ids"] for x in cache[b]][:r["in"]]
+            out.append({"prompt": ids, "in": len(ids), "out": max(1, r["out"]), "fixed": True,
+                        "think_s": min(think_max_s, r.get("think_time", 0.0)) if out else 0.0})
         return out
     exp, at = rec.get("expected_turn_output_tokens"), rec["turn_arrivals_s"]     # a `lab traffic import` record
     for i, end in enumerate(rec["turn_ends"]):
@@ -58,6 +61,7 @@ def _message(url: str, model: str, rid: str, session: str | None, out: int, fixe
 def build(cfg: dict, sched: dict, url: str) -> tuple[list, list]:
     """Every prompt of the schedule, encoded: [(request, message)] and [(session, [turn with its message])]."""
     run, model, seed = cfg["run"], cfg["model"]["name"], sched["seed"]
+    max_len = cfg["model"]["max_model_len"]
     opens = [(q, _message(url, model, q["id"], None, q["out"], prompt=_ids(f"{seed}:{q['id']}", q["in"], run["vocab"])))
              for q in sched["requests"]]
     sessions = []
@@ -65,7 +69,7 @@ def build(cfg: dict, sched: dict, url: str) -> tuple[list, list]:
         recs = [json.loads(x) for x in Path(run["traces"]).expanduser().read_text().splitlines() if x.strip()]
         random.Random(f"{seed}:traces").shuffle(recs)
         for s in sched["agent_sessions"]:
-            ts = turns(recs[s["pick"] % len(recs)], f"{seed}:{s['id']}", run["vocab"], run["think_max_s"])
+            ts = turns(recs[s["pick"] % len(recs)], f"{seed}:{s['id']}", run["vocab"], run["think_max_s"], max_len)
             for k, t in enumerate(ts):
                 t["msg"] = _message(url, model, f"{s['id']}-t{k}", s["id"], t["out"], t["fixed"], t.pop("prompt", None),
                                     t.pop("messages", None))

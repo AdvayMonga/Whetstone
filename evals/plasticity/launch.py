@@ -18,10 +18,10 @@ from pathlib import Path
 from . import client, schedule
 
 
-def start(arm: dict, fields: dict, log: Path) -> subprocess.Popen:
+def start(arm: dict, cmd: str, log: Path) -> subprocess.Popen:
     """The arm's launch command, in its own process group, output to `log`."""
     cwd = arm.get("cwd") and Path(arm["cwd"]).expanduser()
-    return subprocess.Popen(arm["cmd"].format(**fields), shell=True, cwd=cwd, stdout=log.open("w"),
+    return subprocess.Popen(cmd, shell=True, cwd=cwd, stdout=log.open("w"),
                             stderr=subprocess.STDOUT, start_new_session=True)
 
 
@@ -39,7 +39,8 @@ def wait_ready(proc: subprocess.Popen, url: str, timeout_s: float) -> None:
     raise RuntimeError(f"the server was not ready at {url} after {timeout_s} s")
 
 
-def stop(proc: subprocess.Popen) -> None:
+def stop(proc: subprocess.Popen, arm: dict) -> None:
+    """End the server: its process group, then the arm's own stop command (a container's removal)."""
     for sig in (signal.SIGTERM, signal.SIGKILL):
         if proc.poll() is None:
             os.killpg(proc.pid, sig)
@@ -47,6 +48,8 @@ def stop(proc: subprocess.Popen) -> None:
                 proc.wait(15)
             except subprocess.TimeoutExpired:
                 pass
+    if arm.get("stop"):
+        subprocess.run(arm["stop"], shell=True, capture_output=True)
 
 
 def _out(cmd: str, cwd=None) -> str | None:
@@ -65,9 +68,10 @@ def environment(arm: dict) -> dict:
 
 def run(cfg_path: str | Path, arm_name: str, out: Path, phase_s: float, seed: int, rate: float = 1.0,
         shuffled: bool = False, sessions: str = "idle", only: str | None = None, train: bool = False,
-        library: Path | None = None, port: int | None = None) -> dict:
+        library: Path | None = None, port: int | None = None, args: str = "") -> dict:
     """One run in `out`: rows.jsonl.gz, manifest.json and server.log. A training run writes into `library`;
-    any other run of a trained arm serves from a copy of it."""
+    any other run of a trained arm serves from a copy of it. `args` are added to the launch command and name the
+    arm with it."""
     cfg = schedule.load(cfg_path)
     arm, seeds = cfg["arm"][arm_name], cfg["seeds"]
     if seed not in seeds["train" if train else "test"]:
@@ -89,17 +93,18 @@ def run(cfg_path: str | Path, arm_name: str, out: Path, phase_s: float, seed: in
     sched = schedule.generate(cfg, phase_s, seed, rate, shuffled, sessions, only)
     opens, sess = client.build(cfg, sched, url)              # every prompt is built before the clock starts
     fields = {**cfg["model"], "port": port, "library": lib and lib.resolve()}
-    proc = start(arm, fields, out / "server.log")
+    cmd = f"{arm['cmd'].format(**fields)} {args}".strip()
+    proc = start(arm, cmd, out / "server.log")
     try:
         wait_ready(proc, url + arm["ready"], cfg["run"]["ready_s"])
         rows, wall = asyncio.run(client.drive(url, opens, sess, cfg["run"]["timeout_s"]))
     finally:
-        stop(proc)
+        stop(proc, arm)
     with gzip.open(out / "rows.jsonl.gz", "wt") as f:
         f.writelines(json.dumps(r) + "\n" for r in rows)
-    manifest = {"arm": arm_name, "mode": "train" if train else "steady" if only else "shift", "seed": seed,
+    manifest = {"arm": f"{arm_name} {args}".strip(), "mode": "train" if train else "steady" if only else "shift", "seed": seed,
                 "phase_s": phase_s, "rate": rate, "order": sched["order"], "sessions": sessions, "only": only,
-                "wall_start": wall, "phases": sched["phases"], "launch": arm["cmd"].format(**fields),
+                "wall_start": wall, "phases": sched["phases"], "launch": cmd,
                 "environment": environment(arm), "headroom": client.headroom(rows), "requests": len(rows),
                 "config_sha256": hashlib.sha256(Path(cfg_path).read_bytes()).hexdigest(), "config": cfg}
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1, default=str))

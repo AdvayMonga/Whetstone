@@ -9,6 +9,7 @@ Raw rows are the product; every score is computed from them afterwards.
 | `schedule.py` | a run's schedule from the config, by seed: phase order, open-loop requests, agent sessions |
 | `client.py` | the open-loop client: prompts built before the clock starts, one raw row per request |
 | `launch.py` | one run (server up, drive, server down, rows and manifest written) and the sweep over the factors |
+| `premise.py` | one engine's auto_tune configs per phase: is one config best everywhere |
 | `score.py` | limits from the steady runs, SLO attainment, retention, adaptation time, intervals over repeats |
 
 ```bash
@@ -21,6 +22,11 @@ lab plasticity score local/plasticity/runs                                      
 lab plasticity sweep --out local/plasticity/full [--arms vllm,sglang]            # every run of [factors], then the scores
 ```
 
+- On a GPU VM (`lab vm start`, `lab vm setup` with the engine's target): `bash evals/plasticity/vm-setup.sh` adds docker,
+  the vLLM and SGLang images and the AgentX traces (`semianalysisai/cc-traces-weka-062126-256k`). Only a session's
+  main-agent turns are replayed, up to its first turn past `[model].max_model_len`.
+- `lab plasticity premise --arm vllm --out DIR --phase-s 60 --seed 1201` runs each config of vLLM's auto_tune grid on
+  each phase alone and prints, per phase, the best config against the one config best over all phases.
 - A shifting run takes `--shuffled` (phase order by the seed), `--rate` (rate scale) and `--sessions trickle`.
 - Each row keeps the request's output text. A run directory holds `rows.jsonl.gz`, `manifest.json` (wall-clock start, seed, config, launch command, engine
   version, hardware, the client's send lag) and `server.log`. A sweep skips runs that already have a manifest.
