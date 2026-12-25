@@ -286,10 +286,19 @@ def _lost(vm: VM) -> bool:
         time.sleep(POLL_S)
 
 
-def setup(vm: VM, script: str = SETUP) -> int:
-    """`script` of this environment on the VM, given the engine tree (vm-setup.sh: the engine's venv, the weights, the
-    GPU's counters)."""
-    return run(vm, f"bash {vm.env_dir}/{script} {vm.remote_dir}")
+def setup_script() -> str:
+    """The setup script the target names for its own engine, else this environment's."""
+    from evals.targets import target
+    try:
+        return target.load().raw.get("agents", {}).get("setup", SETUP)
+    except target.NoTarget:
+        return SETUP
+
+
+def setup(vm: VM, script: str | None = None) -> int:
+    """`script` of this environment on the VM, given the engine tree: the target's own, or vm-setup.sh (the engine's
+    venv, the weights, the GPU's counters)."""
+    return run(vm, f"bash {vm.env_dir}/{script or setup_script()} {vm.remote_dir}")
 
 
 def restart(vm: VM) -> bool:
@@ -366,7 +375,7 @@ def main(argv: list[str] | None = None) -> int:
     sp = sub.add_parser("stop", help="delete the VM and its disk: billing ends")
     sp.add_argument("--keep-disk", action="store_true", help="stop the VM and keep its disk (the disk stays billed)")
     sub.add_parser("types", help="what the account can rent right now")
-    sub.add_parser("setup", help="run lab/infra/cloud/vm-setup.sh on the VM (builds the engine's venv)")
+    sub.add_parser("setup", help="run the target's setup script on the VM, or lab/infra/cloud/vm-setup.sh (builds the engine's venv)")
     r = sub.add_parser("run", help="push both trees, run a command within the VM's time left, fetch an output dir; "
                                    "the VM stays running")
     r.add_argument("--stop", dest="keep", action="store_false", help="delete the VM and its disk afterwards")
