@@ -85,7 +85,7 @@ def test_the_held_out_split_is_named_where_the_corpus_is():
     assert glob.glob(str(ROOT / "evals/traces/*/seen.jsonl"))
     assert held in (ROOT / ".gitignore").read_text().split()
     assert held in _assigned("lab/infra/sandbox/surfaces.py", "HIDDEN")
-    assert f"--include={held}" in (ROOT / "lab/infra/cloud/vm.py").read_text()
+    assert f'also=("{held}",)' in (ROOT / "lab/infra/cloud/vm.py").read_text()
 
 
 def test_evals_never_imports_lab():

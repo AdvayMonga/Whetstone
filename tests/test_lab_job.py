@@ -222,10 +222,13 @@ def test_a_push_carries_what_git_would_and_removes_only_what_an_earlier_push_car
     (repo / "target" / "built").write_text("x")
     (repo / "new.py").write_text("x")
     (repo / ".env").write_text("MY_TOKEN=x\n")
-    assert job.files(repo) == [".gitignore", "new.py", "whetstone.toml"]          # not ignored files, never .env
+    (repo / ".claude").mkdir()
+    (repo / ".claude" / "settings.local.json").write_text("{}")
+    assert labvm.files(repo) == [".gitignore", "new.py", "whetstone.toml"]        # no ignored files, .env or .claude
     assert job.main(["smoke", "--keep"]) == 0
     prune = next(c[-1] for c in calls(fake) if c[0] == "ssh" and "comm -23" in c[-1])
-    assert "comm -23 ~/.whetstone/files ~/.whetstone/files.new" in prune and "(cd ~/myrepo && xargs -0 rm -f)" in prune
+    assert "comm -23 ~/.whetstone/files-myrepo ~/.whetstone/files-myrepo.new" in prune
+    assert "(cd ~/myrepo && xargs -0 rm -f)" in prune
 
 
 def test_a_job_whose_vm_is_taken_away_is_run_again_once(repo, fake, monkeypatch):  # noqa: F811
