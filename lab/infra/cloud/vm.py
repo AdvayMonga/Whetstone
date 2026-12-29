@@ -105,7 +105,7 @@ def arm(vm: VM, record: Record, minutes: int) -> None:
     deadline = time.time() + minutes * 60
     KNOWN_HOSTS_DIR.mkdir(parents=True, exist_ok=True)
     with open(KNOWN_HOSTS_DIR / f"{vm.name}.watchdog.log", "a") as log:
-        pid = _spawn_watchdog([sys.executable, "-m", "lab.infra.cloud.vm", "watchdog", "--deadline", f"{deadline:.0f}"], log)
+        pid = _spawn_watchdog([sys.executable, "-m", "lab.infra.cloud.vm", "watchdog", "--deadline", f"{deadline:.0f}"], log, vm)
     _watchdog_file(vm).write_text(f"{pid} {deadline:.0f}\n")
     try:
         ssh(vm, record, f"sudo shutdown -c >/dev/null 2>&1; sudo shutdown -h +{minutes} >/dev/null 2>&1 || true",
@@ -116,9 +116,10 @@ def arm(vm: VM, record: Record, minutes: int) -> None:
           f"({minutes} min) unless re-armed or stopped first", file=sys.stderr)
 
 
-def _spawn_watchdog(argv: list[str], log) -> int:
-    """Start the watchdog detached, in its own session; returns its pid."""
-    proc = subprocess.Popen(argv, cwd=engine.ENV_ROOT, env=os.environ, stdin=subprocess.DEVNULL, stdout=log,
+def _spawn_watchdog(argv: list[str], log, vm: VM) -> int:
+    """Start `vm`'s watchdog detached, in its own session; returns its pid."""
+    env = {**os.environ, "LAB_VM": vm.name, "LAB_VM_TYPE": vm.provider.type}
+    proc = subprocess.Popen(argv, cwd=engine.ENV_ROOT, env=env, stdin=subprocess.DEVNULL, stdout=log,
                             stderr=log, start_new_session=True)
     return proc.pid
 

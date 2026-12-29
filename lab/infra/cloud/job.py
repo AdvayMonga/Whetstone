@@ -1,6 +1,7 @@
 """A job of any repo's whetstone.toml on a GPU VM: start, push the repo, set up, run, fetch, delete.
 
   lab gpu [--keep] JOB            from the repo's root; no JOB lists them
+  lab gpu --own-vm JOB            on a VM of its own, deleted after: several of these run at once
   lab gpu [--sandbox] exec CMD... an ad hoc command in the repo's tree; the VM stays running
   lab gpu ssh                     a shell in the repo's tree; the VM stays running
   lab gpu stop                    delete the VM: billing ends
@@ -14,28 +15,35 @@ whetstone.toml:
   [vm]     type = "platform/preset"     # default: the provider's; `lab vm types` lists them
            spot = true                  # default
            max_hours = 4                # default; the VM is deleted this long after the last command started
+           usd_per_hour = 3.5           # its price, for the manifest's cost (else LAB_GPU_USD_PER_HOUR; else no cost)
   [setup]  script = "tools/setup.sh"    # the repo's own, run in its tree after the base setup; idempotent
            models = ["org/name"]        # Hub models, each to ~/models/name
   [jobs.X] run = "..."                  # in the repo's tree, under a login shell
-           fetch = "dir"                # brought back to local/runs/<time>-X-<commit>/, beside manifest.json;
-                                        # gitignore it: a push deletes what the VM's tree has and this one lacks
+           fetch = "dir"                # brought back to local/runs/<time>-X-<commit>/, beside manifest.json
+
+A push carries the files git tracks or would add, and removes from the VM only files an earlier push carried: what a
+job builds or writes there stays. A job whose spot VM is taken away is run again from the start, once.
            sandbox = true               # run in the jail: no network, no secrets, home read-only, the tree writable
 """
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import hashlib
 import json
 import os
 import re
 import shlex
 import shutil
+import secrets as token
 import subprocess
 import sys
+import tempfile
 import time
 import tomllib
 from pathlib import Path
 
+from lab.infra.cloud import providers
 from lab.infra.cloud import vm as labvm
 from lab.infra.cloud.providers import ProviderError, Record
 
@@ -44,6 +52,8 @@ BASE = Path(__file__).with_name("base-setup.sh")
 JAIL = Path(__file__).parents[1] / "sandbox" / "jail.Dockerfile"
 STATE = "~/.whetstone"       # on the VM: the base script, the jail's Dockerfile, the secrets, the setup markers
 COMMANDS = ("exec", "ssh", "stop", "doctor")
+ATTEMPTS = 2                 # a job whose VM is taken away is run again from the start, once
+TRIES, WAIT_S = 5, 20.0      # a delete or a fetch the network refused is asked again
 
 
 class Failed(Exception):
@@ -89,10 +99,13 @@ def shell(vm: labvm.VM, command: str, sandbox: bool = False) -> str:
             f'-v "$(readlink -f /usr/local/cuda):/usr/local/cuda:ro" -w "{tree}" lab-jail bash -lc {shlex.quote(command)}')
 
 
-def setup(vm: labvm.VM, record: Record, spec: dict, minutes: int, sandbox: bool = False) -> int:
-    """The base setup then the repo's script, once per VM and per version of either."""
+def setup(vm: labvm.VM, record: Record, root: Path, spec: dict, minutes: int, sandbox: bool = False) -> int:
+    """The base setup then the repo's script, once per VM and per version of either (the script file's own text
+    included)."""
     labvm._rsync(vm, str(BASE), str(JAIL), f"{labvm.ssh_target(vm, record)}:{STATE}/")
-    digest = hashlib.sha256(BASE.read_bytes() + JAIL.read_bytes() + json.dumps([spec, sandbox], sort_keys=True).encode())
+    script = root / (shlex.split(spec.get("script") or "-")[0])
+    digest = hashlib.sha256(BASE.read_bytes() + JAIL.read_bytes() + json.dumps([spec, sandbox], sort_keys=True).encode()
+                            + (script.read_bytes() if script.is_file() else b""))
     marker = f"{STATE}/setup-{digest.hexdigest()[:12]}"
     args = ["--sandbox"] * sandbox + [shlex.quote(m) for m in spec.get("models", [])]
     steps = [f". {STATE}/env; bash {STATE}/{BASE.name} {' '.join(args)}".rstrip()]
@@ -102,22 +115,61 @@ def setup(vm: labvm.VM, record: Record, spec: dict, minutes: int, sandbox: bool 
                      timeout_s=minutes * 60).returncode
 
 
-def up(root: Path, cfg: dict, sandbox: bool = False) -> tuple[labvm.VM, Record, int]:
+def machine(cfg: dict, own: bool = False) -> labvm.VM:
+    """The repo's VM: lab-<name>, its tree ~/<name>, of [vm] type; `own`: one of its own for a single run."""
+    slug = re.sub(r"[^a-z0-9]+", "-", cfg["name"].lower()).strip("-")      # a name the cloud and a shell both take
+    provider = providers.load(os.environ.get("LAB_VM_PROVIDER", "nebius"))
+    if "type" in cfg.get("vm", {}):
+        provider = dataclasses.replace(provider, type=cfg["vm"]["type"])
+    return labvm.VM(name=f"lab-{slug}" + (f"-{token.token_hex(3)}" if own else ""), remote_dir=f"~/{slug}",
+                    provider=provider)
+
+
+def files(root: Path) -> list[str]:
+    """What a push carries: the files git tracks or would add (without git: every file), never .env."""
+    out = git(root, "ls-files", "-co", "--exclude-standard")
+    names = out.splitlines() if out is not None else [f.relative_to(root).as_posix() for f in root.rglob("*")]
+    return sorted(n for n in names if n != ".env" and (root / n).is_file())
+
+
+def push(vm: labvm.VM, record: Record, root: Path) -> None:
+    """The tree's files to the VM; of what is there, only files an earlier push carried and this one lacks are removed."""
+    target = labvm.ssh_target(vm, record)
+    with tempfile.TemporaryDirectory() as d:
+        listing = Path(d) / "files.new"
+        listing.write_text("".join(f"{n}\n" for n in files(root)))
+        labvm._rsync(vm, f"--files-from={listing}", f"{root}/", f"{target}:{vm.remote_dir}/")
+        labvm._rsync(vm, str(listing), f"{target}:{STATE}/")
+    labvm.ssh(vm, record, f"test -f {STATE}/files && LC_ALL=C comm -23 {STATE}/files {STATE}/files.new | tr '\\n' '\\0' "
+                          f"| (cd {vm.remote_dir} && xargs -0 rm -f); mv {STATE}/files.new {STATE}/files")
+
+
+def again(what: str, fn, *args, **kwargs):
+    """`fn` asked up to TRIES times, WAIT_S apart, while the cloud or the network refuses."""
+    for left in range(TRIES - 1, -1, -1):
+        try:
+            return fn(*args, **kwargs)
+        except ProviderError as e:
+            if not left:
+                raise
+            print(f"[lab gpu] {what} failed, asking again in {WAIT_S:.0f}s: {str(e).splitlines()[0]}", file=sys.stderr)
+            time.sleep(WAIT_S)
+
+
+def up(root: Path, cfg: dict, vm: labvm.VM, sandbox: bool = False) -> tuple[Record, int]:
     """The VM running, armed for [vm] max_hours from now, holding this tree and the secrets, and set up."""
     spec = cfg.get("vm", {})
     minutes = int(spec.get("max_hours", 4) * 60)
     values = secrets(root, cfg.get("secrets", []))
-    vm = labvm.VM()
     record = labvm.start(vm, spot=spec.get("spot", True))
     labvm.wait_ssh(vm, record)
     labvm.arm(vm, record, minutes)
-    labvm._rsync(vm, "--delete", "--exclude=.git", "--exclude=.env", "--filter=:- .gitignore", f"{root}/",
-                 f"{labvm.ssh_target(vm, record)}:{vm.remote_dir}/")
+    push(vm, record, root)
     put_secrets(vm, record, values)
-    if (code := setup(vm, record, cfg.get("setup", {}), minutes, sandbox)) != 0:
+    if (code := setup(vm, record, root, cfg.get("setup", {}), minutes, sandbox)) != 0:
         print(f"[lab gpu] setup failed (exit {code})", file=sys.stderr)
         raise Failed(code)
-    return vm, record, minutes
+    return record, minutes
 
 
 def remote(vm: labvm.VM, record: Record, command: str, minutes: int, sandbox: bool) -> int:
@@ -139,56 +191,61 @@ def load(root: Path) -> dict:
     return cfg
 
 
-def select(cfg: dict) -> None:
-    """The environment names the VM for this process and for the watchdog it spawns."""
-    slug = re.sub(r"[^a-z0-9]+", "-", cfg["name"].lower()).strip("-")      # a name the cloud and a shell both take
-    os.environ.update({"LAB_VM": f"lab-{slug}", "LAB_VM_DIR": f"~/{slug}"})
-    if "type" in cfg.get("vm", {}):
-        os.environ["LAB_VM_TYPE"] = cfg["vm"]["type"]
+def rate(cfg: dict) -> float | None:
+    """The VM's USD per hour: [vm] usd_per_hour, else LAB_GPU_USD_PER_HOUR, else unknown."""
+    value = cfg.get("vm", {}).get("usd_per_hour") or os.environ.get("LAB_GPU_USD_PER_HOUR")
+    return float(value) if value else None
 
 
-def run(root: Path, cfg: dict, name: str, job: dict, keep: bool) -> tuple[int, Path]:
+def run(root: Path, cfg: dict, name: str, job: dict, keep: bool, own: bool = False) -> tuple[int, Path]:
     """`job` ({run, fetch, sandbox}) under the label `name`; its exit code and its local/runs dir. Failed when the
-    setup fails."""
+    setup fails. `own`: on a VM of its own, always deleted."""
     sandbox = bool(job.get("sandbox"))
+    vm = machine(cfg, own)
     kept_disk = False
+    began = time.time()
     try:
-        vm, record, minutes = up(root, cfg, sandbox)
         commit = git(root, "rev-parse", "HEAD")
-        started = time.time()
-        out = root / "local" / "runs" / f"{time.strftime('%Y%m%d-%H%M%S', time.gmtime(started))}-{name}-{(commit or 'nogit')[:7]}"
-        code = remote(vm, record, job["run"], minutes, sandbox)
-        kept_disk = code == 255 and labvm._lost(vm)
-        if kept_disk:
-            print(f"[lab gpu] {vm.name} stopped under the job (preempted?); its disk is kept: running it again "
-                  "restarts the VM, `lab gpu stop` deletes it", file=sys.stderr)
-        elif job.get("fetch"):
+        for attempt in range(1, ATTEMPTS + 1):
+            record, minutes = up(root, cfg, vm, sandbox)
+            started = time.time()
+            code = remote(vm, record, job["run"], minutes, sandbox)
+            kept_disk = code == 255 and labvm._lost(vm)
+            if not kept_disk:
+                break
+            print(f"[lab gpu] {vm.name} stopped under the job (preempted?)"
+                  + ("; starting it and the job again" if attempt < ATTEMPTS else
+                     "; its disk is kept: running it again restarts the VM, `lab gpu stop` deletes it"), file=sys.stderr)
+        out = root / "local" / "runs" / (f"{time.strftime('%Y%m%d-%H%M%S', time.gmtime(started))}-{name}-"
+                                         f"{(commit or 'nogit')[:7]}" + (f"-{vm.name[-6:]}" if own else ""))
+        if job.get("fetch") and not kept_disk:
             try:
-                labvm.fetch(vm, record, job["fetch"], out)
+                again("fetch", labvm.fetch, vm, record, job["fetch"], out)
             except ProviderError as e:              # the manifest is still written and the VM still deleted
                 print(f"[lab gpu] fetch failed: {e}", file=sys.stderr)
         out.mkdir(parents=True, exist_ok=True)
+        usd_per_hour, vm_seconds = rate(cfg), round(time.time() - began)
         (out / "manifest.json").write_text(json.dumps({
             "repo": cfg["name"], "job": name, "run": job["run"], "sandbox": sandbox, "commit": commit,
             "dirty": bool(git(root, "status", "--porcelain")), "vm": vm.name, "vm_type": vm.provider.type,
-            "spot": cfg.get("vm", {}).get("spot", True),
+            "spot": cfg.get("vm", {}).get("spot", True), "attempts": attempt,
             "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
-            "seconds": round(time.time() - started), "exit": code}, indent=2) + "\n")
+            "seconds": round(time.time() - started), "vm_seconds": vm_seconds,       # the job; the VM, setup included
+            "cost": usd_per_hour and {"usd": round(vm_seconds / 3600 * usd_per_hour, 4), "usd_per_hour": usd_per_hour},
+            "exit": code}, indent=2) + "\n")
         print(f"[lab gpu] exit {code}; {out}", file=sys.stderr)
         return code, out
     finally:
-        vm = labvm.VM()
         if kept_disk:
-            labvm.stop(vm, keep_disk=True)
-        elif not keep:
-            labvm.stop(vm)
+            again("stop", labvm.stop, vm, keep_disk=True)
+        elif own or not keep:
+            again("delete", labvm.stop, vm)
             print(f"[lab gpu] {vm.name} deleted (billing ended)", file=sys.stderr)
 
 
-def doctor(root: Path, cfg: dict) -> int:
+def doctor(root: Path, cfg: dict, vm: labvm.VM) -> int:
     """What this machine and repo still need before a run, each with its fix; starts nothing. 1 when something is
     missing."""
-    vm = labvm.VM()
     key = Path(os.path.expanduser(vm.keyfile))
     private = key.with_suffix("") if key.suffix == ".pub" else key
     rows = [(f"{tool} on PATH", shutil.which(tool) is not None, f"install {tool}") for tool in ("ssh", "rsync")]
@@ -222,6 +279,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="lab gpu", description=__doc__.split("\n")[0])
     ap.add_argument("job", nargs="?", help=f"a job of {FILE}, or one of: {', '.join(COMMANDS)}")
     ap.add_argument("--keep", action="store_true", help="leave the VM running after the job (it stays billed)")
+    ap.add_argument("--own-vm", action="store_true", help="a job on a VM of its own, deleted after: several run at once")
     ap.add_argument("--sandbox", action="store_true", help="exec: run the command in the jail")
     ap.add_argument("--name", help=f"in place of {FILE}'s name")
     ap.add_argument("--type", help=f"in place of {FILE}'s [vm] type")
@@ -241,18 +299,18 @@ def main(argv: list[str] | None = None) -> int:
                          "`lab gpu exec CMD` needs no file")
     if args.job == "exec" and not command:
         raise SystemExit("lab gpu: exec needs a command")
-    select(cfg)
+    vm = machine(cfg)
     try:
         if args.job == "doctor":
-            return doctor(root, cfg)
+            return doctor(root, cfg, vm)
         if args.job == "stop":
-            labvm.stop(labvm.VM())
-            print(f"{labvm.VM().name}: deleted, billing ended")
+            again("delete", labvm.stop, vm)
+            print(f"{vm.name}: deleted, billing ended")
             return 0
         secrets(root, cfg.get("secrets", []))            # a missing one is refused before anything starts
         if args.job in jobs:
-            return run(root, cfg, args.job, jobs[args.job], args.keep)[0]
-        vm, record, minutes = up(root, cfg, args.sandbox)
+            return run(root, cfg, args.job, jobs[args.job], args.keep, args.own_vm)[0]
+        record, minutes = up(root, cfg, vm, args.sandbox)
         stays = f"[lab gpu] {vm.name} stays running for up to {minutes} min: `lab gpu stop` deletes it"
         if args.job == "ssh":
             code = subprocess.run(["ssh", "-t", *vm.ssh_opts, labvm.ssh_target(vm, record),
