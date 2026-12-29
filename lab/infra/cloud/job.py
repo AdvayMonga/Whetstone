@@ -99,10 +99,13 @@ def shell(vm: labvm.VM, command: str, sandbox: bool = False) -> str:
             f'-v "$(readlink -f /usr/local/cuda):/usr/local/cuda:ro" -w "{tree}" lab-jail bash -lc {shlex.quote(command)}')
 
 
-def setup(vm: labvm.VM, record: Record, spec: dict, minutes: int, sandbox: bool = False) -> int:
-    """The base setup then the repo's script, once per VM and per version of either."""
+def setup(vm: labvm.VM, record: Record, root: Path, spec: dict, minutes: int, sandbox: bool = False) -> int:
+    """The base setup then the repo's script, once per VM and per version of either (the script file's own text
+    included)."""
     labvm._rsync(vm, str(BASE), str(JAIL), f"{labvm.ssh_target(vm, record)}:{STATE}/")
-    digest = hashlib.sha256(BASE.read_bytes() + JAIL.read_bytes() + json.dumps([spec, sandbox], sort_keys=True).encode())
+    script = root / (shlex.split(spec.get("script") or "-")[0])
+    digest = hashlib.sha256(BASE.read_bytes() + JAIL.read_bytes() + json.dumps([spec, sandbox], sort_keys=True).encode()
+                            + (script.read_bytes() if script.is_file() else b""))
     marker = f"{STATE}/setup-{digest.hexdigest()[:12]}"
     args = ["--sandbox"] * sandbox + [shlex.quote(m) for m in spec.get("models", [])]
     steps = [f". {STATE}/env; bash {STATE}/{BASE.name} {' '.join(args)}".rstrip()]
@@ -163,7 +166,7 @@ def up(root: Path, cfg: dict, vm: labvm.VM, sandbox: bool = False) -> tuple[Reco
     labvm.arm(vm, record, minutes)
     push(vm, record, root)
     put_secrets(vm, record, values)
-    if (code := setup(vm, record, cfg.get("setup", {}), minutes, sandbox)) != 0:
+    if (code := setup(vm, record, root, cfg.get("setup", {}), minutes, sandbox)) != 0:
         print(f"[lab gpu] setup failed (exit {code})", file=sys.stderr)
         raise Failed(code)
     return record, minutes

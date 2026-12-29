@@ -273,3 +273,15 @@ def test_a_delete_the_network_refused_is_asked_again(repo, fake, monkeypatch):  
     monkeypatch.setattr(labvm, "stop", flaky)
     assert job.main(["smoke"]) == 0
     assert labvm.VM().provider.get("lab-myrepo") is None
+
+
+def test_a_changed_setup_script_is_run_again(repo, fake):  # noqa: F811
+    def marker():
+        return next(c for c in remote(fake)[::-1] if "test -f ~/.whetstone/setup-" in c).split()[2]
+    (repo / "tools").mkdir()
+    (repo / "tools" / "setup.sh").write_text("echo one\n")
+    assert job.main(["smoke", "--keep"]) == 0
+    first = marker()
+    assert job.main(["smoke", "--keep"]) == 0 and marker() == first
+    (repo / "tools" / "setup.sh").write_text("echo two\n")
+    assert job.main(["smoke", "--keep"]) == 0 and marker() != first
