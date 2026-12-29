@@ -48,8 +48,13 @@ class Nebius:
 
     def get(self, name: str) -> Record | None:
         raw = self._raw(name)
-        if raw is None:
-            return None
+        return None if raw is None else self._record(raw)
+
+    def all(self) -> list[Record]:
+        return [self._record(i) for i in self._json("compute", "instance", "list").get("items") or []]
+
+    def _record(self, raw: dict) -> Record:
+        name = (raw.get("metadata") or {}).get("name", "")
         status = raw.get("status") or {}
         state = str(status.get("state", "")).lower()
         ip = None
