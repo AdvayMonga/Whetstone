@@ -6,7 +6,7 @@ import math
 from pathlib import Path
 
 from evals.agent.lab_process import involved
-from lab.records import ledger
+from whetstone.records import ledger
 
 MEASURED = ("bench", "ab", "equiv", "submit", "profile", "trace", "kernel", "hostprof", "kernel_search")
 PROFILERS = ("profile", "trace", "kernel", "hostprof")      # results with no `metrics`: predictions name a path

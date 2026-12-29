@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from lab import experiment_records
-from lab.records import ledger
+from whetstone.records import ledger
 from evals.targets import target_spec
 from evals.targets import engine_paths
 from lab.agent import ToolSpec

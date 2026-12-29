@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 
 from lab.infra.runner import worker
-from lab.records import ledger
+from whetstone.records import ledger
 from evals.targets import target_spec
 from evals.targets import engine_paths
 from lab.agent_tools.evaltools import BENCH_TIER, headline

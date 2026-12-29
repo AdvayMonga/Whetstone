@@ -15,7 +15,7 @@ import pytest
 from lab.profile import gpu
 from lab.agent_tools import proftools
 from lab.infra.runner import serve
-from lab.records import ledger
+from whetstone.records import ledger
 from lab.agent_tools import tools as labtools
 from lab.budget import Budget, BudgetExceeded
 from lab.infra.sandbox import container, jail

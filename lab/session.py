@@ -16,7 +16,7 @@ from pathlib import Path
 from lab import agent, experiment_records
 from lab import live
 from lab.infra.runner import worker
-from lab.records import ledger
+from whetstone.records import ledger
 from evals.targets import target_spec
 from evals.targets import engine_paths
 from lab.budget import Budget, BudgetExceeded
@@ -295,7 +295,7 @@ def run(cfg: RunConfig, provider: agent.Provider | None = None) -> dict:
 
 def preflight(provider: str | None = None) -> list[str]:
     """What a run needs that is absent here: the target, the provider's package and credential, the store."""
-    from lab.records.remote import NoRemote, open_remote
+    from whetstone.records.remote import NoRemote, open_remote
     out = []
     try:
         target_spec.load()

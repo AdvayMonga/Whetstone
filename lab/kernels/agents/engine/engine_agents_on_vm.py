@@ -20,7 +20,8 @@ from evals.targets import target_spec
 from lab.kernels import run as runs
 from lab.kernels.agents.engine import agents, board, finish
 from lab.kernels.run.kernel_search_on_vm import MARGIN_S, Job, detach
-from lab.records import ledger, sync
+from whetstone.records import sync
+from whetstone.records import ledger
 from evals.targets import engine_paths
 
 SAVE_S = 900.0
@@ -71,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:
     more = [str(Path(p).expanduser()) for p in target_spec.load().raw["agents"].get("path", [])]
     os.environ["PATH"] = ":".join([*more, os.environ["PATH"]])
     from whetstone.gpu import providers
-    from lab.records.remote import open_remote
+    from whetstone.records.remote import open_remote
     remote, provider = open_remote(), providers.load(os.environ.get("LAB_VM_PROVIDER", "nebius"))
     out = runs.folder(a.run)
     if not out.exists():

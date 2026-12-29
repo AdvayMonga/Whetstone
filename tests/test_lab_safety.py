@@ -22,7 +22,7 @@ from tests.lab_fixtures import make_repo
     ("pyproject.toml", False, True),                 # a dependency file: its dependency tables only (the audit)
     ("uv.lock", False, True),
     ("sub/pyproject.toml", False, False),
-    ("lab/records/ledger.py", False, False),
+    ("whetstone/records/ledger.py", False, False),
     ("evals/traces/a/heldout.jsonl", True, False),
     ("CORPUS/A/HELDOUT.JSONL", True, False),
 ])

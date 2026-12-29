@@ -21,8 +21,8 @@ from lab.engine_evaluator import TOL
 from lab.loop import record as R
 from lab.loop.run_turns import Plan
 from lab.profile import gpu
-from lab.records import ledger
-from lab.records.remote import Remote
+from whetstone.records import ledger
+from whetstone.records.remote import Remote
 from evals.targets import engine_paths
 
 MAX_FAILED_TURNS = 3        # the run stops after this many failed turns in a row

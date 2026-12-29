@@ -6,7 +6,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from lab.records import ledger
+from whetstone.records import ledger
 
 
 class BudgetExceeded(RuntimeError):

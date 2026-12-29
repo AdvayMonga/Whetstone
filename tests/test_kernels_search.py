@@ -76,7 +76,7 @@ def test_a_search_on_the_toy_task_finds_the_speedup_and_keeps_every_program():
     from lab.kernels.evsearch.loop import search
     from lab.kernels.evsearch.search_records import Config
     from lab.kernels.tasks import load
-    from lab.records import ledger
+    from whetstone.records import ledger
     t = load("toy_rmsnorm")
     naive = iter([WRONG, "no diff here", FAST])                         # the writers' answers when shown the naive seed
     comment = "<<<<<<< SEARCH\n    xf = x.float()\n=======\n    # same\n    xf = x.float()\n>>>>>>> REPLACE"
@@ -480,7 +480,7 @@ def test_the_cli_starts_the_search_with_its_namer_writer_and_earlier_ideas(monke
 def test_the_run_is_a_ledger_record_after_every_generation_under_one_run_id(monkeypatch, tmp_path):
     from lab.kernels import archive
     from lab.kernels.evsearch import __main__ as cli
-    from lab.records import ledger
+    from whetstone.records import ledger
     program, out, root = tmp_path / "start.py", tmp_path / "out", tmp_path / "ledger"
     program.write_text("# EVOLVE-BLOCK-START\nimport torch\n\n\ndef f(x):\n    return x\n"
                        "# EVOLVE-BLOCK-END\n\nkernel = f\n")

@@ -386,7 +386,7 @@ def record(task, sets: dict, models: list[dict], iterations: int, device: str, t
     """Append the run's `kernels` ledger record: every candidate's seen-shape metrics and lineage, the trace and the
     best program as blobs."""
     import time
-    from lab.records import ledger
+    from whetstone.records import ledger
     root = root or ledger.ROOT
     rows = [json.loads(x) for x in trace.read_text().splitlines() if x.strip()] if trace.exists() else []
     cands = [{"id": r["child_id"], "parent": r["parent_id"], "iteration": r["iteration"],

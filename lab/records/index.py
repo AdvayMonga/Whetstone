@@ -30,7 +30,7 @@ import duckdb
 from lab.infra.runner import artifacts
 from lab import experiment_records
 from lab.profile import gpu
-from lab.records import ledger
+from whetstone.records import ledger
 
 QUERY_TIMEOUT_S = 60
 MAX_ROWS = 200

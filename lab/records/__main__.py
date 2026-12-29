@@ -1,4 +1,4 @@
-"""lab store push | pull | index | sql | archive (the remote is LAB_STORE; see lab/records/sync.py for its layout)."""
+"""lab store push | pull | index | sql | archive (the remote is LAB_STORE; see whetstone/records/sync.py for its layout)."""
 
 from __future__ import annotations
 
@@ -7,10 +7,11 @@ import json
 import sys
 from pathlib import Path
 
-from lab.records import ledger
+from whetstone.records import ledger
 from evals.targets.engine_paths import ENV_ROOT
-from lab.records import index, sync
-from lab.records.remote import open_remote
+from lab.records import index
+from whetstone.records import sync
+from whetstone.records.remote import open_remote
 
 RUNS, CORPUS = ENV_ROOT / "local" / "runs", ENV_ROOT / "evals" / "traces"
 

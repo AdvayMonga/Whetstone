@@ -19,7 +19,7 @@ from evals.regimes import saturated
 from lab.goal import Benchmark, Goal
 from lab.loop import record
 from lab.loop.run_turns import plan
-from lab.records.remote import DirRemote
+from whetstone.records.remote import DirRemote
 
 ROOT = Path(__file__).resolve().parents[1]
 VLLM = ROOT / "lab/configs/spaces/vllm.toml"

@@ -8,10 +8,11 @@ import types
 
 import pytest
 
-from lab.records import ledger
+from whetstone.records import ledger
 from lab.agent_tools.tools import Toolbox
-from lab.records import index, sync
-from lab.records.remote import DirRemote, S3Remote
+from lab.records import index
+from whetstone.records import sync
+from whetstone.records.remote import DirRemote, S3Remote
 
 
 def _lab(root, runs):

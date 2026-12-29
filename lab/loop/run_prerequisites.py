@@ -39,7 +39,7 @@ def engine_ref(repo: Path) -> tuple[dict, tuple[Problem, ...]]:
 def setup(v: gpu_vm.VM, env=os.environ, push: bool = True) -> tuple[Problem, ...]:
     """The problems with the target, model key, GitHub token (when wins are `push`ed), store, cloud login and the
     VM's account."""
-    from lab.records.remote import NoRemote, open_remote
+    from whetstone.records.remote import NoRemote, open_remote
     out = []
     spec = env.get("LAB_TARGET")
     if not spec or not Path(spec).resolve().is_relative_to(engine_paths.ENV_ROOT):

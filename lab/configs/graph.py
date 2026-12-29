@@ -65,8 +65,9 @@ def main(argv: list[str] | None = None) -> int:
     import argparse
     from pathlib import Path
 
-    from lab.records import ledger, sync
-    from lab.records.remote import open_remote
+    from whetstone.records import sync
+    from whetstone.records import ledger
+    from whetstone.records.remote import open_remote
     ap = argparse.ArgumentParser(prog="lab configs graph", description=__doc__.split("\n")[0])
     ap.add_argument("--run", help="default: the newest config search")
     ap.add_argument("--out", type=Path)

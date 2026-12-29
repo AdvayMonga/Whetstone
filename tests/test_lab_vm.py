@@ -163,7 +163,7 @@ def test_run_pushes_a_customers_target_and_hands_it_to_the_command(fake, monkeyp
     assert " LAB_TARGET=local/customers/c/target.toml " in cmd
 
 def test_run_in_the_environment_dir(fake, monkeypatch):
-    from lab.records import ledger
+    from whetstone.records import ledger
     monkeypatch.setattr(ledger, "ROOT", fake / "ledger")
     monkeypatch.delenv("LAB_STORE", raising=False)
     vm = gpu_vm.VM(name="t4e", remote_dir="~/repo", env_dir="~/env")
@@ -179,7 +179,7 @@ def test_run_in_the_environment_dir(fake, monkeypatch):
 
 
 def test_collect_merges_the_vms_ledger(fake, monkeypatch):
-    from lab.records import ledger
+    from whetstone.records import ledger
     monkeypatch.setattr(ledger, "ROOT", fake / "ledger")
     monkeypatch.delenv("LAB_STORE", raising=False)
     remote = fake / "vm-ledger"

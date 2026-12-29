@@ -298,7 +298,7 @@ def patch(task, tree: Path, program: str, held: dict | None = None) -> str:
 
 def finalists(search_dir: Path, record_id: str | None) -> list[tuple[str, str]]:
     """(id, code) of each candidate the search re-timed and kept, by its re-timed median, best first."""
-    from lab.records import ledger
+    from whetstone.records import ledger
     rec = next(ledger.records(ledger.ROOT, id=record_id), None) if record_id else None
     kept = sorted((r for r in ((rec or {}).get("result") or {}).get("retimed") or [] if "median" in r),
                   key=lambda r: -r["median"])

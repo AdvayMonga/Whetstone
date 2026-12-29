@@ -7,7 +7,7 @@ import subprocess
 import pytest
 
 from lab import cli, researcher_run, experiment_records
-from lab.records import ledger
+from whetstone.records import ledger
 pytest_plugins = ["tests.test_lab_proftools"]   # its `tb` fixture
 
 EXPECT = {"metric": "kernel_ms", "value": 1.0, "unit": "absolute", "why": "half the launches"}

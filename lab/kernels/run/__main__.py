@@ -30,7 +30,7 @@ def main(argv: list[str] | None = None) -> int:
         print("lab kernels run: nothing was started.\n" + "\n".join(f"- {x}" for x in missing), file=sys.stderr)
         return 2
     from whetstone.gpu import vm as gpu_vm
-    from lab.records.remote import open_remote
+    from whetstone.records.remote import open_remote
     v = gpu_vm.VM()
     if a.run:
         st = runs.state(open_remote(), a.run)

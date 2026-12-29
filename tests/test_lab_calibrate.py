@@ -132,7 +132,7 @@ def test_uncached_prompt_tokens_come_from_the_server_or_not_at_all():
 
 
 def test_heldout_aggregate_context_uses_the_seen_ceiling_only():
-    from lab.records import ledger
+    from whetstone.records import ledger
     from lab.agent_tools.evaltools import aggregate, heldout_context
     seen = {"ceiling": 20.0}
     m = {**aggregate({"value": 5.0}, 10.0, "higher", 3.0), **heldout_context(seen, {"value": 5.0}, 10.0, "higher")}
@@ -147,7 +147,7 @@ def test_heldout_aggregate_context_uses_the_seen_ceiling_only():
 
 
 def test_brief_ceilings_need_a_measured_gpu(t, tmp_path):
-    from lab.records import ledger
+    from whetstone.records import ledger
     from lab.agent_tools.evaltools import _ceiling_facts
     assert "no measurement" in _ceiling_facts(t, tmp_path)["missing"]
     ledger.append({"kind": "bench", "run": "r", "result": {"gpu": GPU}}, tmp_path)

@@ -15,7 +15,7 @@ from lab.infra.cloud import vm as labvm
 from whetstone.gpu import vm as gpu_vm
 from lab.kernels import run as runs
 from lab.kernels.run import kernel_search_on_vm, launch_kernel_search, kernel_search_status
-from lab.records.remote import DirRemote
+from whetstone.records.remote import DirRemote
 
 
 def _folder(tmp_path):
@@ -100,7 +100,7 @@ def _main(tmp_path, monkeypatch, search):
     monkeypatch.setattr(runs, "folder", lambda run: tmp_path / "runs" / run)
     monkeypatch.setattr(kernel_search_on_vm.sync, "push_ledger", lambda root, r: 0)
     monkeypatch.setattr(kernel_search_on_vm.sync, "pull_ledger", lambda root, r: 0)
-    monkeypatch.setattr("lab.records.remote.open_remote", lambda: remote)
+    monkeypatch.setattr("whetstone.records.remote.open_remote", lambda: remote)
     monkeypatch.setattr("whetstone.gpu.providers.load", lambda name: provider)
     monkeypatch.setattr(kernel_search_on_vm, "detach", lambda log: False)
     monkeypatch.setattr(kernel_search_on_vm, "search", search)
@@ -224,7 +224,7 @@ def _status(tmp_path, monkeypatch, state, vm_state):
     out.mkdir(parents=True)
     runs.save(remote, "kgen-1", out, {"run": "kgen-1", "task": "region:a:b", "regime": "saturated", "vm": "lab-gpu", "state": state,
                                       "stage": "search", "generation": 4, "updated": 0.0, "deadline": 4e9})
-    monkeypatch.setattr("lab.records.remote.open_remote", lambda: remote)
+    monkeypatch.setattr("whetstone.records.remote.open_remote", lambda: remote)
     p = FakeNebius()
     p.state = vm_state
     monkeypatch.setattr(gpu_vm, "VM", lambda name: types.SimpleNamespace(name=name, provider=p))

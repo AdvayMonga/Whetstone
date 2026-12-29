@@ -10,7 +10,7 @@ from pathlib import Path
 
 from evals.targets import engine_paths
 from lab import experiment_records
-from lab.records import ledger
+from whetstone.records import ledger
 from lab.budget import Budget
 from lab.infra.sandbox.surfaces import may_write
 from lab.workspace import Workspace

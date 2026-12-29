@@ -27,7 +27,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--run")
     a = ap.parse_args(argv)
     from whetstone.gpu import vm as gpu_vm
-    from lab.records.remote import open_remote
+    from whetstone.records.remote import open_remote
     remote = open_remote()
     run = a.run or runs.last_run(remote)
     st = runs.state(remote, run) if run else None

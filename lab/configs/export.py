@@ -11,8 +11,9 @@ from pathlib import Path
 
 from lab.configs import graph
 from lab.configs.config_search_task import Task
-from lab.records import ledger, sync
-from lab.records.remote import open_remote
+from whetstone.records import sync
+from whetstone.records import ledger
+from whetstone.records.remote import open_remote
 from evals.targets import engine_paths
 
 

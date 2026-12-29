@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from lab.records import ledger
+from whetstone.records import ledger
 from lab.gate import validate
 from evals.targets import target_spec
 from evals.loadgen import regime_measure

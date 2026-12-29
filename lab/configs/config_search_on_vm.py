@@ -45,8 +45,9 @@ def main(argv: list[str] | None = None) -> int:
     from whetstone.gpu import providers
     from lab.kernels.run.kernel_search_on_vm import detach
     from lab.loop.run_turns import plan
-    from lab.records import ledger, sync
-    from lab.records.remote import open_remote
+    from whetstone.records import sync
+    from whetstone.records import ledger
+    from whetstone.records.remote import open_remote
     remote, provider = open_remote(), providers.load(os.environ.get("LAB_VM_PROVIDER", "nebius"))
     work = engine_paths.ENV_ROOT / "local" / "runs" / "configs" / a.run
     work.mkdir(parents=True, exist_ok=True)
