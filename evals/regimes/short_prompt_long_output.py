@@ -1,5 +1,5 @@
 """short_prompt_long_output: short prompts, answers up to 1024 tokens, Poisson arrivals; goodput in req/s."""
-from evals.loadgen import measure as M, workload as W
+from evals.loadgen import regime_measure as M, workload as W
 
 SHORT_PROMPT_TOKENS = 512
 LONG_ANSWER = "\n\nAnswer in depth, with explanation and examples."

@@ -11,7 +11,7 @@ import time
 
 from evals.targets import target
 
-from . import measure
+from . import regime_measure
 from evals.regimes import REGIMES, cold_start
 from .workload import corpus_version
 
@@ -39,7 +39,7 @@ def main():
     r.add_argument("--synthetic", action="store_true",
                    help="traffic generated fresh from the corpus's seen split (evals/loadgen/synth.py), by --seed; nothing kept")
     r.add_argument("--split", choices=("seen", "heldout"), default="seen")
-    r.add_argument("--tier", choices=tuple(measure.TIERS), default="min")
+    r.add_argument("--tier", choices=tuple(regime_measure.TIERS), default="min")
     r.add_argument("--seed", type=int, default=0); r.add_argument("--timeout", type=float, default=600.0)
     r.add_argument("--tokenizer", help="re-count output tokens with this HF tokenizer (default: server usage)")
     r.add_argument("--client-procs", type=int, help="client processes (default: 4 open loop, 1 closed loop)")
@@ -66,7 +66,7 @@ def main():
             from transformers import AutoTokenizer
             tok = AutoTokenizer.from_pretrained(a.tokenizer)
             count = lambda s: tok.encode(s, add_special_tokens=False)
-        ctx = measure.Ctx.from_target(t, a.url, split=a.split, tier=a.tier, seed=a.seed, timeout=a.timeout, count_tokens=count,
+        ctx = regime_measure.Ctx.from_target(t, a.url, split=a.split, tier=a.tier, seed=a.seed, timeout=a.timeout, count_tokens=count,
                                      tol=a.tol, client_procs=a.client_procs, client_cpus=_cpus(a.client_cpus))
         if a.corpus:
             ctx.corpus = a.corpus

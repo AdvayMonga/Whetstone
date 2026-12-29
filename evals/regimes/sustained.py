@@ -1,7 +1,7 @@
 """sustained: closed loop at a searched concurrency; goodput in req/s at the highest concurrency meeting the limits."""
 import random
 
-from evals.loadgen import measure as M, workload as W
+from evals.loadgen import regime_measure as M, workload as W
 from evals.loadgen.runner import summarize
 
 FACT = ("closed loop over every corpus class at a searched number of clients; each level scores the requests sent "

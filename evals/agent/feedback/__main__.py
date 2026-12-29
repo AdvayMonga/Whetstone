@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 
-from evals.agent.feedback.report import feedback, render_for_agent
+from evals.agent.feedback.session_feedback import feedback, render_for_agent
 
 
 def main():

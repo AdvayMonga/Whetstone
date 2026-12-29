@@ -17,7 +17,7 @@ from typing import Callable
 from lab.kernels.evsearch import context, diff, diversity
 from lab.kernels.evsearch.calls import Calls, Model, lines
 from lab.kernels.kernel_eval_tiers import Evaluator, Result
-from lab.kernels.evsearch.program import Config, Idea, Program
+from lab.kernels.evsearch.search_records import Config, Idea, Program
 
 
 STATE = "state.json"

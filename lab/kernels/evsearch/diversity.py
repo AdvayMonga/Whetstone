@@ -8,7 +8,7 @@ import random
 import re
 import tokenize
 
-from lab.kernels.evsearch.program import Idea, Program
+from lab.kernels.evsearch.search_records import Idea, Program
 
 FLOOR = 0.05                 # added to each draw weight, so the weakest program can still be picked
 CLOSE = 0.88                 # cosine of two ideas' texts at which they are close
@@ -72,7 +72,7 @@ class Similar:
     earlier run (`past`: the task's entries of the idea archive, embedded)."""
 
     def __init__(self, embedder=None, past=()):
-        self.embedder, self.past = embedder, list(past)   # lab.records.search's; None: nothing is matched
+        self.embedder, self.past = embedder, list(past)   # lab.records.experiment_search's; None: nothing is matched
         self.run: list[tuple[list, Idea]] = []            # this search's ideas, embedded
 
     def _vectors(self, plans: list[dict]) -> list:
@@ -82,7 +82,7 @@ class Similar:
     def match(self, named: list[dict]) -> list[dict]:
         """One row per close pair: {named: its index, like: an index of `named`, an Idea or an archive entry, where,
         cosine}."""
-        from lab.records.search import _cosine
+        from lab.records.experiment_search import _cosine
         if self.embedder is None or not named:
             return []
         vs, out = self._vectors(named), []

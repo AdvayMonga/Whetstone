@@ -36,14 +36,14 @@ def main(argv: list[str] | None = None) -> int:
     os.environ.update(json.loads(sys.stdin.read() or "{}"))       # the secrets: in this process's memory only
     from evals.targets import target
     from lab.budget import gpu_rate
-    from lab.configs import search
+    from lab.configs import config_search
     from lab.configs.propose import Proposer
     from lab.configs.launch_config_search import inputs_prefix
     from lab.configs.server import Server
     from lab.configs.config_search_task import Task
     from lab.engine_evaluator import Evaluator, Metrics
     from lab.infra.cloud import providers
-    from lab.kernels.run.job import detach
+    from lab.kernels.run.kernel_search_on_vm import detach
     from lab.loop.run_turns import plan
     from lab.records import ledger, sync
     from lab.records.remote import open_remote
@@ -72,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:
             out = subprocess.run(task.space.flags.format(image=task.image or task.space.image), shell=True,
                                  capture_output=True, text=True, check=True).stdout
             task = replace(task, space=task.space.with_flags(out))
-        task, grid = search.autotune(task) if a.grid else (task, None)
+        task, grid = config_search.autotune(task) if a.grid else (task, None)
         ref = f"references/{t.reference_dir.name}/"     # built once per model, then kept in the store
         if not target.reference_complete(t.reference_dir):
             for key in sorted(remote.keys(ref), key=lambda k: k.endswith("meta.json")):     # meta.json last: complete
@@ -84,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
             hf.build(t.reference_dir, t.tasks, worker.Remote([], str(engine.ENV_ROOT), engine.python(), env, sudo=True))
             for p in sorted(t.reference_dir.iterdir(), key=lambda p: p.name == "meta.json"):
                 remote.put(ref + p.name, p)
-        from lab.kernels.llm import Claude
+        from lab.kernels.kernel_search_llm import Claude
         o = task.goal
         gpus = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"],
                               capture_output=True, text=True, check=True).stdout.splitlines()
@@ -95,14 +95,14 @@ def main(argv: list[str] | None = None) -> int:
         sp = task.space
         evaluator = Evaluator(task.goal, t, sp.api, Metrics(sp.metrics, sp.metrics_prefix))
         args = (plan(a.run, a.n, a.budget, gpu_rate()[0], a.vm), task,
-                search.Parts(Server(task, t), evaluator, proposer, stop), remote, work)
+                config_search.Parts(Server(task, t), evaluator, proposer, stop), remote, work)
     except BaseException as e:                   # noqa: BLE001  the VM is stopped whatever happened
         traceback.print_exc()
         record.finish(remote, a.run, {"state": "failed", "reason": f"{type(e).__name__}: {e}"[-2000:], "vm": a.vm},
                       [], stop)
         return 0
     try:
-        search.run(*args, grid=grid)
+        config_search.run(*args, grid=grid)
     except BaseException:                        # noqa: BLE001  the search finished the run and stopped the VM
         traceback.print_exc()
     return 0

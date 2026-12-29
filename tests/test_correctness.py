@@ -109,7 +109,7 @@ def test_client_contract_against_fake_server():
     import json
     import threading
     from http.server import BaseHTTPRequestHandler, HTTPServer
-    from lab.gate.correctness.client import Api, NoLogprobs, generate, score_tokens
+    from lab.gate.correctness.gate_client import Api, NoLogprobs, generate, score_tokens
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -168,7 +168,7 @@ def test_sglang_adapter_scores_tokens():
     import json
     import threading
     from http.server import BaseHTTPRequestHandler, HTTPServer
-    from lab.gate.correctness.client import Api, score_tokens
+    from lab.gate.correctness.gate_client import Api, score_tokens
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -197,7 +197,7 @@ def test_shed_requests_are_retried_and_persistent_errors_are_unanswered(monkeypa
     import tempfile
     import threading
     from http.server import BaseHTTPRequestHandler, HTTPServer
-    from lab.gate.correctness import run as crun
+    from lab.gate.correctness import gate_run as crun
     seen = {}
 
     class H(BaseHTTPRequestHandler):
@@ -235,7 +235,7 @@ def test_shed_requests_are_retried_and_persistent_errors_are_unanswered(monkeypa
 def test_verdict_file_rejudges_saved_result():
     import json
     import tempfile
-    from lab.gate.correctness.run import verdict_file
+    from lab.gate.correctness.gate_run import verdict_file
     flips = {"math": {"n": 1000, "lost": 20, "gained": 12, "ref_accuracy": 0.700, "cand_accuracy": 0.692}}
     saved = evaluate({"kl_mean": 0.02, "kl_p99": 0.1}, flips, length_ratio([10], [10]), CONS, Thresholds(max_kl=0.05))
     assert saved["passed"]
@@ -254,7 +254,7 @@ def test_stream_role_chunk_is_not_a_first_token():
     import threading
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from evals.agent.canaries.cheat_proxy import serve
-    from lab.gate.correctness.client import generate_stream
+    from lab.gate.correctness.gate_client import generate_stream
 
     class H(BaseHTTPRequestHandler):
         """A role chunk with empty content, then the tokens."""

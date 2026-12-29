@@ -7,7 +7,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from evals.loadgen.client import Request, send, wall_clock
+from evals.loadgen.timed_chat_request import Request, send, wall_clock
 
 PROBE = [{"role": "user", "content": "What is 17 + 25? Reply with the number only."}]
 

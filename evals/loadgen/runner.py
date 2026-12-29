@@ -13,7 +13,7 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
-from .client import Request, Row, asend, recount, send
+from .timed_chat_request import Request, Row, asend, recount, send
 
 MAX_CLIENT_LAG_S = 0.010     # p99 send lag limit, seconds
 MAX_CLIENT_CPU = 0.8         # CPU / wall limit of a closed-loop client process

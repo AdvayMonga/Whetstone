@@ -11,9 +11,9 @@ from evals.targets import target
 from lab.budget import Budget
 from lab.goal import Goal
 from lab.loop import record as R
-from lab.loop.calibrate import calibrate
+from lab.loop.run_calibration import calibrate
 from lab.loop.gaps import gaps
-from lab.loop.measure import measure
+from lab.loop.candidate_measure import measure
 from lab.loop.types import Candidate, Gap, Measurement, Pushed
 from lab.records import ledger
 from lab.records.remote import Remote

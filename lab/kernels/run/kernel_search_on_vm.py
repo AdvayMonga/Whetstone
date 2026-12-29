@@ -3,7 +3,7 @@ served engine, freeze, gate, patch (only for a step A/B winner). The run folder 
 the ledger go to the store after every saved generation, at each stage and at the end; then the VM stops itself,
 also after a failure and before its deadline (`lab kernels status` deletes it). `lab kernels run` starts it and sends the secrets on stdin (JSON).
 
-  python -m lab.kernels.run.job --run RUN --task TASK --vm NAME --instance ID --deadline EPOCH  < env.json
+  python -m lab.kernels.run.kernel_search_on_vm --run RUN --task TASK --vm NAME --instance ID --deadline EPOCH  < env.json
 """
 from __future__ import annotations
 
@@ -138,7 +138,7 @@ def detach(log: Path) -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m lab.kernels.run.job", description=__doc__.split("\n")[0])
+    ap = argparse.ArgumentParser(prog="python -m lab.kernels.run.kernel_search_on_vm", description=__doc__.split("\n")[0])
     ap.add_argument("--run", required=True)
     ap.add_argument("--task", required=True)
     ap.add_argument("--regime", required=True)

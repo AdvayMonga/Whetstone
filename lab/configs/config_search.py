@@ -1,5 +1,5 @@
 """The config search on this GPU host: the baseline measured, the branches opened, then
-turns that each measure one candidate on the branch with the highest score (lab/configs/score.py)."""
+turns that each measure one candidate on the branch with the highest score (lab/configs/branch_score.py)."""
 from __future__ import annotations
 
 import itertools
@@ -11,7 +11,7 @@ from typing import Callable
 from evals.baselines import autotune as autotune_grid
 from evals.regimes import saturated
 from lab.budget import Budget
-from lab.configs import score as S
+from lab.configs import branch_score as S
 from lab.configs.server import ServeError
 from lab.configs.propose import Proposer
 from lab.configs.space import Config

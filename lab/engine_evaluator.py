@@ -80,13 +80,13 @@ class Evaluator:
     def check(self, url: str, base_score: float | None, work: Path) -> dict:
         """{passed, kl, benchmark}: the KL check against the reference (and its tasks' answers correct), and the
         benchmark's score against the baseline's (`base_score` None: the baseline's own run, which passes by its score)."""
-        from lab.gate.correctness import client, run
+        from lab.gate.correctness import gate_client, gate_run
         from lab.gate.correctness.gate import Thresholds
         t = self.t
         work.mkdir(parents=True, exist_ok=True)
-        kl = run.candidate(t.reference_dir, url, t.model, work / "kl.json", run.HFEncoder(t.model, t.chat_kwargs),
+        kl = gate_run.candidate(t.reference_dir, url, t.model, work / "kl.json", gate_run.HFEncoder(t.model, t.chat_kwargs),
                            Thresholds(max_kl=t.max_kl, min_length_ratio=t.min_length_ratio), KL_CONCURRENCY,
-                           api=client.Api(self.api, t.chat_kwargs))
+                           api=gate_client.Api(self.api, t.chat_kwargs))
         out = {"kl": {"verdict": kl["verdict"], "reasons": kl.get("reasons") or [],
                       "accuracy": ((kl.get("metrics") or {}).get("accuracy") or {}).get("tasks") or {}},
                "benchmark": None}
@@ -101,11 +101,11 @@ class Evaluator:
 
     def measure(self, url: str) -> tuple[dict, dict]:
         """The goal's regime against `url`, and the engine's metrics over it ({} without `metrics`)."""
-        from evals.loadgen import measure
+        from evals.loadgen import regime_measure
         from evals.regimes import REGIMES
         from lab.evaltools import BENCH_TIER
         tr = self.goal.traffic
-        ctx = measure.Ctx.from_target(self.t, url, tier=BENCH_TIER, seed=0, tol=TOL,
+        ctx = regime_measure.Ctx.from_target(self.t, url, tier=BENCH_TIER, seed=0, tol=TOL,
                                       **({"workload": str(tr / "requests.jsonl"), "arrivals": str(tr / "arrivals.json")}
                                          if tr else {}))
         m = self.metrics

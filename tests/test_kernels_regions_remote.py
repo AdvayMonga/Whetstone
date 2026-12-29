@@ -256,7 +256,7 @@ FAKE_MODEL = """
 import json, sys
 sys.path.insert(0, {root!r})
 try:
-    from lab.kernels import llm
+    from lab.kernels import kernel_search_llm
 except Exception:
     llm = None
 
@@ -275,7 +275,7 @@ class Claude:
         return json.dumps({{"ideas": [{{"parent": parent, "optimisation_method": "m", "modification_plan": "p"}}]}}), 0.01
 
 if llm is not None:
-    llm.Claude = Claude
+    kernel_search_llm.Claude = Claude
 """
 
 

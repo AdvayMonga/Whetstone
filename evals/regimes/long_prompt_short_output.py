@@ -1,5 +1,5 @@
 """long_prompt_short_output: long-context prompts, 64-token answers, real conversation timing; goodput in req/s."""
-from evals.loadgen import measure as M, workload as W
+from evals.loadgen import regime_measure as M, workload as W
 
 FACT = (M.REAL_TRAFFIC + " over long_context prompts, max_tokens 64", "goodput, good requests/s", "conversational")
 

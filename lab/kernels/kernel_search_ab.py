@@ -29,16 +29,16 @@ def _last_json(text: str) -> dict:
 
 def _openevolve(a, out: Path, seed: int) -> dict:
     import yaml
-    from lab.kernels.evolve import run
-    cfg = yaml.safe_load((run.HERE / "config.yaml").read_text())
+    from lab.kernels.evolve import openevolve_run
+    cfg = yaml.safe_load((openevolve_run.HERE / "config.yaml").read_text())
     cfg["llm"]["models"] = [{"name": a.model, "weight": 1.0}]
     cfg["random_seed"] = seed
-    cfg["prompt"]["template_dir"] = str(run.HERE / "prompts")
+    cfg["prompt"]["template_dir"] = str(openevolve_run.HERE / "prompts")
     out.mkdir(parents=True, exist_ok=True)
     (out / "config.yaml").write_text(yaml.safe_dump(cfg))
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
-        run.main(["run", "--task", a.task, "--shapes", a.shapes, "--out", str(out), "--iterations", str(a.evals - 1),
+        openevolve_run.main(["run", "--task", a.task, "--shapes", a.shapes, "--out", str(out), "--iterations", str(a.evals - 1),
                   "--config", str(out / "config.yaml"), "--device", a.device,
                   *(["--initial", a.initial] if a.initial else [])])
     return _last_json(buf.getvalue())
@@ -66,7 +66,7 @@ ARMS = {"kernels.agents": _agents, "kernels.evsearch": _search, "openevolve": _o
 
 
 def _gate(a, program: Path, shapes: Path) -> dict:
-    from lab.kernels.evolve import run
+    from lab.kernels.evolve import openevolve_run
     from lab.kernels.eval.ship import gate_passed
     remote = os.environ.get("KERNEL_EVAL_SSH")
     if remote:                    # the GPU is where the evaluator runs: the gate runs there, on copies sent by stdin
@@ -81,7 +81,7 @@ def _gate(a, program: Path, shapes: Path) -> dict:
     else:
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            run.main(["gate", "--task", a.task, "--shapes", str(shapes), "--program", str(program), "--device", a.device])
+            openevolve_run.main(["gate", "--task", a.task, "--shapes", str(shapes), "--program", str(program), "--device", a.device])
         text = buf.getvalue()
     g = json.loads(text[text.index("{"):]) if "{" in text else {}       # gate prints one indented JSON object
     return {**g, "passed": gate_passed(g) if g else False}

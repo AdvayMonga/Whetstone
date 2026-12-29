@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 from lab.infra.runner import artifacts, profiles, serve, worker
-from lab.infra.context import calibrate
+from lab.infra.context import ceiling_context
 from lab import live
 from lab.records import ledger
 from evals.targets import target
@@ -40,10 +40,10 @@ def run_regimes(url: str, t: target.Target, names: list[str], split: str, tier: 
     """Each regime's result; with `rows`, every measured client row is appended to it, tagged with its regime.
     `hints` / `bands`: where the base's searches ended and each regime's noise band; `tol`: the searches' relative
     resolution, over the bands."""
-    from evals.loadgen import measure
+    from evals.loadgen import regime_measure
     from evals.regimes import REGIMES
     watch = split == "seen"             # only the seen split's progress goes to the dashboard
-    ctx = measure.Ctx.from_target(t, url, split=split, tier=tier, seed=seed, rows=rows, hints=hints or {},
+    ctx = regime_measure.Ctx.from_target(t, url, split=split, tier=tier, seed=seed, rows=rows, hints=hints or {},
                                 bands=bands or {}, tol=tol, on_rows=_progress if watch else None)
     out = []
     for n in names:
@@ -146,14 +146,14 @@ def harness_facts(t: target.Target, ledger_root: Path | None = None) -> dict:
     """What the referee measures against: the parameters the agent cannot read off its ledger."""
     from lab.gate import validate                        # validate imports this module
 
-    from evals.loadgen import measure
+    from evals.loadgen import regime_measure
     from evals.regimes import REGIMES
     from evals.loadgen.workload import corpus_version
     facts = {
         "model": t.model,
         "latency_limits": {"interactive": t.interactive.__dict__, "conversational": t.conversational.__dict__},
         "goodput_attainment": 0.99,
-        "tiers": {k: dict(v) for k, v in measure.TIERS.items()},
+        "tiers": {k: dict(v) for k, v in regime_measure.TIERS.items()},
         "correctness": {"policy": f"mean KL per token from the reference <= {t.max_kl} on the reference's own answers, output length "
                         f"{t.min_length_ratio}..{Thresholds.max_length_ratio} of the reference's",
                         "reference": "the model's weights run greedy in transformers",
@@ -193,7 +193,7 @@ def _ceiling_facts(t: target.Target, ledger_root: Path | None) -> dict:
     if g is None:
         return {"missing": "no measurement in this ledger yet, so no GPU to compute ceilings for"}
     try:
-        return calibrate.facts(t, g)
+        return ceiling_context.facts(t, g)
     except Exception as e:                       # noqa: BLE001
         return {"missing": f"ceilings not computed: {type(e).__name__}: {e}"}
 
@@ -292,7 +292,7 @@ class EvalTools:
                       "artifacts": artifacts.store(work, self.s.ledger_root)}
             self._record("bench", "bench", args, result, snap, config={"split": "seen", "tier": tier, "seed": seed})
             return _said("bench", result)
-        cal = calibrate.calibrate_results(r["results"], artifacts.read_rows(work), target.load(), r.get("gpu"), tier,
+        cal = ceiling_context.calibrate_results(r["results"], artifacts.read_rows(work), target.load(), r.get("gpu"), tier,
                                           "seen", seed)
         failed = {"profiles_failed": r["profiles_failed"]} if r.get("profiles_failed") else {}
         stored = artifacts.store(work, self.s.ledger_root)
@@ -522,7 +522,7 @@ class EvalTools:
             if split == "seen":                 # the base's context travels with the baseline record
                 cal = cache.with_suffix(".calibrated.json")
                 prior = json.loads(cal.read_text()) if cal.exists() else {}
-                prior.update(calibrate.calibrate_results(r["results"], base_rows, t, r.get("gpu"), tier, split,
+                prior.update(ceiling_context.calibrate_results(r["results"], base_rows, t, r.get("gpu"), tier, split,
                                                          self.seed))
                 cal.write_text(json.dumps(prior, indent=1))
         return have

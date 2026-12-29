@@ -1,4 +1,4 @@
-"""The gap register's facts from an evals/baselines/profile.py dir: per load point, every engine's client numbers, GPU
+"""The gap register's facts from an evals/baselines/engine_time_profile.py dir: per load point, every engine's client numbers, GPU
 busy share, kernel time, launches, top kernels and top Python frames.
 
     lab compare gap DIR [--top 12] [--out gap.md]

@@ -5,7 +5,7 @@
 #   lab vm setup                                  # engine venv + docker (lab/infra/cloud/vm-setup.sh)
 #   rsync local/equiv/ref to ~/Whetstone/data/equiv/ref       # equiv's reference outputs (gitignored)
 #   ssh: bash ~/Whetstone/compare/vm-setup.sh
-#   ssh: cd ~/Whetstone && ulimit -n 65536 && setsid nohup ~/inference-server/.venv/bin/python -m evals.baselines.run \
+#   ssh: cd ~/Whetstone && ulimit -n 65536 && setsid nohup ~/inference-server/.venv/bin/python -m evals.baselines.engine_comparison \
 #        --out ~/compare > ~/compare.log 2>&1 < /dev/null &
 #   fetch ~/compare, then: lab compare report DIR --gpu-usd-per-hour <price>
 set -euo pipefail

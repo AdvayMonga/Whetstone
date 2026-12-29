@@ -25,8 +25,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--budget", type=float, help="dollars; the run stops before the turn after they are spent")
     a = ap.parse_args(argv)
     from lab.infra.cloud import vm
-    from lab.kernels.run import launch
-    from lab.loop import run_turns, record, status
+    from lab.kernels.run import launch_kernel_search
+    from lab.loop import run_turns, record, loop_run_status
     from lab.loop.run_prerequisites import engine_ref, setup
     from lab.goal import Goal
     run = f"run-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
@@ -47,19 +47,19 @@ def main(argv: list[str] | None = None) -> int:
     from lab.records.remote import open_remote
     remote = open_remote()
     last = record.last_run(remote)
-    if status.tidy(v, record.status(remote, last) if last else None):
+    if loop_run_status.tidy(v, record.status(remote, last) if last else None):
         print(f"deleted {v.name}, the VM of {last}", flush=True)
     if v.provider.get(v.name) is not None:
         print(f"lab run: nothing was started. A VM named {v.name} already exists: `lab status` reads its run, "
               "`lab vm stop` deletes it.", file=sys.stderr)
-        print(status.billing(v))
+        print(loop_run_status.billing(v))
         return 2
-    launch.go(v, run, [JOB, "--task", task, *(["--n", a.n] if a.n else []),
+    launch_kernel_search.go(v, run, [JOB, "--task", task, *(["--n", a.n] if a.n else []),
                        *(["--budget", f"{a.budget:g}"] if a.budget is not None else []),
                        "--commit", ref["commit"], "--onto", ref["onto"], "--origin", ref["origin"]])
     print(f"{run}: running on {v.name}; `lab status` reads it. The VM stops itself at the end; `lab status` then "
           "deletes it.")
-    print(status.billing(v))
+    print(loop_run_status.billing(v))
     return 0
 
 

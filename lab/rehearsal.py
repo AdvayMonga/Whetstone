@@ -88,7 +88,7 @@ def items(n: int) -> list[dict]:
 
 
 def make_reference(script: Path, out: Path, n: int, encoder) -> dict:
-    from lab.gate.correctness import run as crun
+    from lab.gate.correctness import gate_run as crun
     proc, url = _serve(script)
     try:
         return crun.reference(url, MODEL, out, items(n), encoder, top_k=5, div_n=min(n, 60), concurrency=8)
@@ -139,7 +139,7 @@ regimes = ["single_stream"]
 
 
 def setup(d: Path, python: str = sys.executable, n: int = 200, encoder=None) -> dict:
-    from lab.gate.correctness import run as crun
+    from lab.gate.correctness import gate_run as crun
     d = d.resolve()
     if (d / "engine").exists():
         raise SystemExit(f"{d / 'engine'} exists: set up a fresh directory")

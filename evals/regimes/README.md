@@ -20,5 +20,5 @@ The ways an inference server gets used. One file per regime; each has `run` and 
 
 - **Traffic** comes from `evals/traces/` (real BurstGPT timing, real WildChat text).
 - **Limits**: elastic requests use their kind's limits from `evals/traces/manifest.json`; all others but `single_stream`, `offline` and `cold_start` are judged at TTFT 2 s, TPOT 100 ms (p99). Goodput is the highest load where ≥ 99% of requests meet both.
-- **Shared machinery** (the context, tiers, warmup, goodput search) is in `evals/loadgen/measure.py`.
+- **Shared machinery** (the context, tiers, warmup, goodput search) is in `evals/loadgen/regime_measure.py`.
 - `REGIMES` in `__init__.py` maps each load regime's name to its `run(ctx)`; `cold_start.run` takes a launch command instead of a running server.

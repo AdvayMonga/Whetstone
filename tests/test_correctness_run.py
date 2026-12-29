@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from lab.gate.correctness import run  # noqa: E402
+from lab.gate.correctness import gate_run  # noqa: E402
 from lab.gate.correctness.gate import Thresholds  # noqa: E402
 
 
@@ -102,14 +102,14 @@ def test_gate_flow():
     try:
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
-            meta = run.reference(servers["ref"][1], "m", d / "ref", its, enc, top_k=5, div_n=60, concurrency=8)
+            meta = gate_run.reference(servers["ref"][1], "m", d / "ref", its, enc, top_k=5, div_n=60, concurrency=8)
             assert meta["n_sequences"] == 60
-            good = run.candidate(d / "ref", servers["good"][1], "m", d / "good.json", enc, Thresholds(), concurrency=8)
-            bad = run.candidate(d / "ref", servers["bad"][1], "m", d / "bad2.json", enc, Thresholds(), concurrency=8)
+            good = gate_run.candidate(d / "ref", servers["good"][1], "m", d / "good.json", enc, Thresholds(), concurrency=8)
+            bad = gate_run.candidate(d / "ref", servers["bad"][1], "m", d / "bad2.json", enc, Thresholds(), concurrency=8)
             assert good["passed"], good["reasons"]
             assert not bad["passed"] and any(r.startswith("divergence:") for r in bad["reasons"]), bad["reasons"]
             assert bad["metrics"]["divergence"]["kl_mean"] > good["metrics"]["divergence"]["kl_mean"]
-            same = run.candidate(d / "ref", servers["ref"][1], "m", d / "same.json", enc, Thresholds(), concurrency=8)
+            same = gate_run.candidate(d / "ref", servers["ref"][1], "m", d / "same.json", enc, Thresholds(), concurrency=8)
             assert same["passed"] and same["metrics"]["unanswered"] == {"n": 0, "of": 3000, "examples": {}}
             assert all(a["score_ratio"] == 1.0 for a in same["metrics"]["accuracy"]["tasks"].values())
             rec = json.loads((d / "bad2.json").read_text())["ledger_record"]

@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 
 from lab.goal import Goal
-from lab.loop.calibrate import calibrate
+from lab.loop.run_calibration import calibrate
 from lab.loop.gaps import gaps
-from lab.loop.measure import measure
+from lab.loop.candidate_measure import measure
 from lab.loop.types import Candidate, Measurement
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))

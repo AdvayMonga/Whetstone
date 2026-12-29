@@ -213,16 +213,16 @@ def _multi_turn_corpus(d: Path):
 
 
 def _fake_reference(monkeypatch, fail=lambda req: False):
-    from evals.loadgen import client
+    from evals.loadgen import timed_chat_request
     sent = []
 
     def fake_send(url, model, req, scheduled, clock, chat_kwargs=None, **k):
         sent.append((url, req, chat_kwargs))
         if fail(req):
-            return client.Row(req.id, "silent_drop", 0.0, 0.0, detail="200 with no generated text")
-        return client.Row(req.id, "ok", 0.0, 0.0, n_tokens=len(req.messages[-1]["content"]))
+            return timed_chat_request.Row(req.id, "silent_drop", 0.0, 0.0, detail="200 with no generated text")
+        return timed_chat_request.Row(req.id, "ok", 0.0, 0.0, n_tokens=len(req.messages[-1]["content"]))
 
-    monkeypatch.setattr(client, "send", fake_send)
+    monkeypatch.setattr(timed_chat_request, "send", fake_send)
     monkeypatch.setattr(lengths.time, "sleep", lambda s: None)
     return sent
 

@@ -272,13 +272,13 @@ class Toolbox(EvalTools, ProfTools):
         return text
 
     def search(self, args: dict) -> str:
-        from lab.records import search
+        from lab.records import experiment_search
         if not hasattr(self, "_embedder"):         # loaded once per toolbox; a missing model is a fact in each reply
             try:
-                self._embedder, self._no_embedder = search.FastEmbed(self.s.ledger_root / "index" / "models"), None
+                self._embedder, self._no_embedder = experiment_search.FastEmbed(self.s.ledger_root / "index" / "models"), None
             except Exception as e:                  # noqa: BLE001
                 self._embedder, self._no_embedder = None, f"{type(e).__name__}: {e}"[:500]
-        out = search.search(self.s.ledger_root, str(args.get("query") or ""), args.get("k") or 10, self._embedder,
+        out = experiment_search.search(self.s.ledger_root, str(args.get("query") or ""), args.get("k") or 10, self._embedder,
                             researcher=experiment_records.researcher(self.s.run_id))
         if self._no_embedder:
             out["embeddings_unavailable"] = self._no_embedder
@@ -352,7 +352,7 @@ class Toolbox(EvalTools, ProfTools):
 
     def specs(self) -> list[ToolSpec]:
         """The tool specs: what each tool does, returns and costs."""
-        from evals.loadgen import measure
+        from evals.loadgen import regime_measure
         from evals.regimes import REGIMES
         from lab.evaltools import HOLDOUT_BUDGET
         obj = {"type": "object", "properties": {}}
@@ -374,8 +374,8 @@ class Toolbox(EvalTools, ProfTools):
                     f" Costs GPU time: ~{t} per call; no GPU rate is configured on this host, so it is charged $0."
                     ) + offline + paused
         windows = ("one engine start plus, per regime, a measurement window of " +
-                   ", ".join(f"{v['final_s']:.0f} s at tier {k}" for k, v in measure.TIERS.items()) +
-                   ", plus probes of " + " / ".join(f"{v['probe_s']:.0f} s" for v in measure.TIERS.values()) +
+                   ", ".join(f"{v['final_s']:.0f} s at tier {k}" for k, v in regime_measure.TIERS.items()) +
+                   ", plus probes of " + " / ".join(f"{v['probe_s']:.0f} s" for v in regime_measure.TIERS.values()) +
                    " for regimes that search for a load")
         tg = target.load()
         prof = (f" Launch profiles: the engine's {tg.profiles} holds [general] and optional tables named after regimes. "
@@ -422,7 +422,7 @@ class Toolbox(EvalTools, ProfTools):
                      {"type": "object", "required": ["text"], "properties": {"text": {"type": "string"}}}, self.note),
             ToolSpec("bench", "Serve a pristine copy of your current workspace (jailed) and measure it under load "
                      f"regimes on the seen split. `regimes`: default {_names(self.bench_defaults())}; 'all'; or "
-                     f"any of {_names(REGIMES)}. `tier`: {BENCH_TIER} (default), {_names(t for t in measure.TIERS if t != BENCH_TIER)}. `seed`: the seen-split workload sample "
+                     f"any of {_names(REGIMES)}. `tier`: {BENCH_TIER} (default), {_names(t for t in regime_measure.TIERS if t != BENCH_TIER)}. `seed`: the seen-split workload sample "
                      f"(default {self.seed}). Returns one headline per regime "
                      f"(objective, value, direction, validity), raw. Takes {windows}. At the default seed and tier, each "
                      "search starts where the run's base measurement of that regime ended; every search stops once its "
@@ -431,7 +431,7 @@ class Toolbox(EvalTools, ProfTools):
                      "`profiled` (bundle, calibrated layer facts); a failed profile is recorded there and never fails the bench."
                      + prof + gpu("~2 min engine start plus 2-20 min per regime, plus the profile's 1-7 min when asked"),
                      {"type": "object", "properties": {"regimes": {"type": "array", "items": {"type": "string"}},
-                                                       "tier": {"type": "string", "enum": list(measure.TIERS)},
+                                                       "tier": {"type": "string", "enum": list(regime_measure.TIERS)},
                                                        "seed": {"type": "integer"},
                                                        "profile": {"type": "boolean"}}}, self.bench),
             ToolSpec("ab", "Serve the base commit (A) and a pristine copy of your current workspace (B, jailed) one "
@@ -520,18 +520,18 @@ def stage_harness(tree: Path) -> Path:
 
 
 def workload(args: dict, sizes: dict):
-    """lab.profile.profile's window and warmup requests and their source, at `sizes` (requests, prompt_len,
+    """lab.profile.served_engine_profile's window and warmup requests and their source, at `sizes` (requests, prompt_len,
     max_tokens): synthetic ids if asked, else seen-split corpus requests."""
-    from lab.profile import profile
-    return profile.workload(sizes["requests"], sizes["max_tokens"], int(args.get("seed", 0)),
+    from lab.profile import served_engine_profile
+    return served_engine_profile.workload(sizes["requests"], sizes["max_tokens"], int(args.get("seed", 0)),
                             args.get("corpus_class") or DEFAULT_CORPUS_CLASS,
                             sizes["prompt_len"] if args.get("synthetic") else None, corpus_dir=target.load().corpus_dir)
 
 
 def default_profile_runner(tree: Path, window: list, warmup: list, out: Path, **kw) -> Path:
-    """lab.profile.profile.run on the pristine tree, served in the jail with the harness staged in it."""
-    from lab.profile import profile
-    return profile.run(tree, window, warmup, out, harness=tree / HARNESS_DIR, **kw)
+    """lab.profile.served_engine_profile.run on the pristine tree, served in the jail with the harness staged in it."""
+    from lab.profile import served_engine_profile
+    return served_engine_profile.run(tree, window, warmup, out, harness=tree / HARNESS_DIR, **kw)
 
 
 def default_post_runner(tree: Path, argv: list[str], read: list[Path] = (), env: dict | None = None,

@@ -24,10 +24,10 @@ def main():
     if a.target:
         os.environ["LAB_TARGET"] = a.target        # the worker's jobs read the target from the environment
     t = target.load()
-    from lab.gate.correctness import client, run
+    from lab.gate.correctness import gate_client, gate_run
     from lab.gate.correctness.gate import Thresholds
     th = Thresholds(max_kl=t.max_kl, min_length_ratio=t.min_length_ratio)
-    enc = lambda: run.HFEncoder(t.model, t.chat_kwargs)
+    enc = lambda: gate_run.HFEncoder(t.model, t.chat_kwargs)
     if a.step == "reference":
         from pathlib import Path
         from lab.gate.correctness import hf
@@ -38,12 +38,12 @@ def main():
         ref = a.ref or (str(t.reference_dir) if t.reference_dir else None)
         if not ref:
             ap.error("no reference dir: pass --ref or set reference.dir in the target")
-        api = client.Api(a.api or t.engine.api, t.chat_kwargs)
-        res = run.candidate(ref, a.url, t.model, a.out, enc(), th, concurrency=a.concurrency, api=api)
+        api = gate_client.Api(a.api or t.engine.api, t.chat_kwargs)
+        res = gate_run.candidate(ref, a.url, t.model, a.out, enc(), th, concurrency=a.concurrency, api=api)
         print(res["verdict"].upper(), *res["reasons"], sep="\n  ")
     else:
         for path in a.results:
-            res = run.verdict_file(path, th)
+            res = gate_run.verdict_file(path, th)
             print(path, res["verdict"].upper(), *res["reasons"], sep="\n  ")
 
 

@@ -82,7 +82,7 @@ def main(argv: list[str] | None = None) -> int:
                 meta = {"env": {**served, **env}, "max_tokens": a.max_tokens}
                 if not reusable(d, meta):
                     shutil.rmtree(d, ignore_errors=True)
-                    p = subprocess.run([sys.executable, "-m", "lab.profile.profile", "--synthetic", "--prompt-len", str(plen),
+                    p = subprocess.run([sys.executable, "-m", "lab.profile.served_engine_profile", "--synthetic", "--prompt-len", str(plen),
                                         "--requests", str(b), "--max-tokens", str(a.max_tokens), "--warmup", "0",
                                         "--profiler", "cuda-range", "--out", str(d)],
                                        env={**os.environ, **meta["env"]}, capture_output=True, text=True)

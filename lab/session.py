@@ -70,7 +70,7 @@ class RunConfig:
 
 def referee(s: Session) -> dict:
     """What the agent gets from the referee each session: the integrity verdict on this run and the harness facts."""
-    from evals.agent.feedback.report import lab_feedback
+    from evals.agent.feedback.session_feedback import lab_feedback
     from lab.evaltools import harness_facts
     recs = list(ledger.records(s.ledger_root, run=s.run_id))
     try:
@@ -98,7 +98,7 @@ def system_prompt(t: target.Target, spec: agent.AgentSpec) -> str:
     """The agent's objective from the target spec, the regimes' definitions and the tool specs."""
     from lab.evaltools import HOLDOUT_BUDGET
     from lab.infra.sandbox.surfaces import ALWAYS_DENY
-    from evals.loadgen import measure
+    from evals.loadgen import regime_measure
     from evals.regimes import FACTS
 
     def globs(g):
@@ -111,11 +111,11 @@ def system_prompt(t: target.Target, spec: agent.AgentSpec) -> str:
     return OBJECTIVE.format(
         target=t.name, model=t.model, engine=t.engine_repo.name, launch=t.engine.launch,
         env=json.dumps(t.engine.env), layers=layer_map(t, spec.base_files), regimes=regimes,
-        measurement=measure.MEASUREMENT, interactive_ttft_ms=t.interactive.ttft_s * 1e3,
+        measurement=regime_measure.MEASUREMENT, interactive_ttft_ms=t.interactive.ttft_s * 1e3,
         interactive_tpot_ms=t.interactive.tpot_s * 1e3, conversational_ttft_ms=t.conversational.ttft_s * 1e3,
         conversational_tpot_ms=t.conversational.tpot_s * 1e3, bench_tier=BENCH_TIER,
         tiers="; ".join(f"{k} = {v['probe_s']:g} s probes and a {v['final_s']:g} s measurement window per regime"
-                        for k, v in measure.TIERS.items()), max_kl=t.max_kl, min_length_ratio=t.min_length_ratio,
+                        for k, v in regime_measure.TIERS.items()), max_kl=t.max_kl, min_length_ratio=t.min_length_ratio,
         max_length_ratio=Thresholds.max_length_ratio,
         workbench=workbench, write=globs(t.write), add_only=globs(t.add_only), deny=globs(ALWAYS_DENY),
         tools="\n".join(f"- `{x.name}`: {x.description}" for x in spec.tools),

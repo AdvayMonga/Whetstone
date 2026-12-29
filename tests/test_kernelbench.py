@@ -15,7 +15,7 @@ import torch  # noqa: E402
 
 from lab.kernels.tasks import kernelbench as kb  # noqa: E402
 from lab.kernels.eval.core import judge  # noqa: E402
-from lab.kernels.evolve.run import _target_tolerances, initial_program, system_message  # noqa: E402
+from lab.kernels.evolve.openevolve_run import _target_tolerances, initial_program, system_message  # noqa: E402
 from lab.kernels.tasks import from_config, load  # noqa: E402
 
 PROBLEM = '''import torch

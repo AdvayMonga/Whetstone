@@ -1,5 +1,5 @@
 """overload: real conversation traffic at 2x the measured goodput; does it degrade honestly (explicit errors, no silent drops)."""
-from evals.loadgen import measure as M, workload as W
+from evals.loadgen import regime_measure as M, workload as W
 from evals.loadgen.runner import find_goodput, summarize
 
 FACT = (M.REAL_TRAFFIC + " over every corpus class at 2x the sitting rate of its goodput; an explicit rejection "

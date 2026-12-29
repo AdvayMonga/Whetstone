@@ -10,7 +10,7 @@ import pytest
 from lab.records import ledger
 from lab.gate import validate
 from evals.targets import target
-from evals.loadgen import measure
+from evals.loadgen import regime_measure
 
 FAKE = Path(__file__).resolve().parent / "fake_engine.py"
 
@@ -40,9 +40,9 @@ dir = "{tmp_path / 'no-corpus'}"
                  ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "base"]):
         subprocess.run(["git", "-C", str(tmp_path / "engine"), *argv], check=True)
     target._cache.clear()
-    saved = dict(measure.TIERS["min"]); measure.TIERS["min"].update(probe_s=1.0, final_s=1.5)
+    saved = dict(regime_measure.TIERS["min"]); regime_measure.TIERS["min"].update(probe_s=1.0, final_s=1.5)
     yield target.load()
-    measure.TIERS["min"].update(saved); target._cache.clear()
+    regime_measure.TIERS["min"].update(saved); target._cache.clear()
 
 
 def test_validate_measures_bands(spec, tmp_path):

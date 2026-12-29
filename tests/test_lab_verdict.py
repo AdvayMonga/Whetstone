@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from evals.agent.feedback.report import feedback, render_for_agent  # noqa: E402
+from evals.agent.feedback.session_feedback import feedback, render_for_agent  # noqa: E402
 
 RUN = "run-20261002-120000-abc123"
 A, B = "a" * 24, "b" * 24

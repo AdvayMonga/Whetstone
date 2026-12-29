@@ -8,7 +8,7 @@ import pytest
 
 from lab import launch_loop_run
 from lab.infra.cloud import vm as labvm
-from lab.kernels.run import launch
+from lab.kernels.run import launch_kernel_search
 from lab.loop import record
 from lab.loop import run_prerequisites as S
 from lab.records.remote import DirRemote
@@ -46,7 +46,7 @@ def host(tmp_path, monkeypatch):
     def stop(v, keep_disk=False):
         h.deleted.append(v.name)
         h.provider.state = None
-    monkeypatch.setattr(launch, "go", go)
+    monkeypatch.setattr(launch_kernel_search, "go", go)
     monkeypatch.setattr(labvm, "stop", stop)
     return h
 

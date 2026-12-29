@@ -15,7 +15,7 @@ import time
 import uuid
 
 from lab.kernels import run as runs
-from lab.kernels.run import launch
+from lab.kernels.run import launch_kernel_search
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -25,7 +25,7 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--run", help="a stopped run to go on with")
     ap.add_argument("--regime", help="the regime whose load the kernels are captured and timed at (a new run)")
     a = ap.parse_args(argv)
-    missing = launch.missing()
+    missing = launch_kernel_search.missing()
     if missing:
         print("lab kernels run: nothing was started.\n" + "\n".join(f"- {x}" for x in missing), file=sys.stderr)
         return 2
@@ -50,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
                   file=sys.stderr)
             return 2
     else:
-        from lab.kernels.evolve.run import task_name
+        from lab.kernels.evolve.openevolve_run import task_name
         from lab.kernels.tasks import pipeline
         try:
             if a.task.split(":")[0] not in runs.OWN:
@@ -62,14 +62,14 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         last = runs.last_run(open_remote())
         st = runs.state(open_remote(), last) if last else None
-        if st is not None and launch.tidy(v, st):
+        if st is not None and launch_kernel_search.tidy(v, st):
             print(f"deleted {v.name}, the VM of the ended run {last}", flush=True)
         if v.provider.get(v.name) is not None:
             print(f"lab kernels run: nothing was started. A VM named {v.name} already exists: `lab vm stop` deletes "
                   "it, or set LAB_VM to another name.", file=sys.stderr)
             return 2
         run = f"kgen-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
-    launch.go(v, run, **plan)
+    launch_kernel_search.go(v, run, **plan)
     print(f"{run}: running on {v.name}; `lab kernels status --run {run}` reads it. The VM stops itself at the end; "
           "`lab kernels status` then deletes it.")
     return 0

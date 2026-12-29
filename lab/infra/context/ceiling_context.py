@@ -151,7 +151,7 @@ def calibrate_ncu(path: Path, gpu: dict | None) -> dict | None:
 
 
 def _window_s(out: Path) -> float | None:
-    """The profiled window of the lab.profile.profile bundle inside an instrument's output dir."""
+    """The profiled window of the lab.profile.served_engine_profile bundle inside an instrument's output dir."""
     metas = sorted(out.glob("bundle/*/meta.json"))
     return (json.loads(metas[-1].read_text()).get("window") or {}).get("wall_s") if metas else None
 
@@ -188,7 +188,7 @@ def calibrate_nsys(out: Path, ranged: bool, top: int = 15) -> dict | None:
             "memcpy_s": copy_s, "memcpy_count": copies, "kernels": kernels, "cuda_api": api,
             "window_missing": None if window_s else ("the trace was not limited to the profiled window (no "
                                                      "--capture-range cudaProfilerApi)" if not ranged else
-                                                     "no lab.profile.profile bundle with a window in the output"),
+                                                     "no lab.profile.served_engine_profile bundle with a window in the output"),
             "basis": "nsys stats over the capture range; kernel times are summed per kernel, so kernels overlapping "
                      "on several streams count once each and the share can exceed the GPU's busy time"}
 

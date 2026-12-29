@@ -1,4 +1,4 @@
-# The engine comparison (evals/baselines/run.py): every engine on one H200, the same corpus, client, tokenizer recount and
+# The engine comparison (evals/baselines/engine_comparison.py): every engine on one H200, the same corpus, client, tokenizer recount and
 # correctness reference; each at each precision; each with its own documented serving settings, nothing tuned by us.
 # {model} {port} {cfg} are filled by the driver; {cache} is the cold start's fresh cache dir (empty on a cold launch).
 # Versions are pinned per engine below.

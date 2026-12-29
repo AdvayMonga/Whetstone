@@ -1,5 +1,5 @@
 """bursty: the spike trace at a multiple of its request rate until it breaks; goodput as that multiple."""
-from evals.loadgen import measure as M, workload as W
+from evals.loadgen import regime_measure as M, workload as W
 from evals.loadgen.runner import summarize
 
 FACT = ("the spike trace open loop at a searched multiple of its real request rate over its own span, burst "

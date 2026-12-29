@@ -18,7 +18,7 @@ from pathlib import Path
 import torch
 
 from lab.kernels.eval import kernel_evaluator as jail
-from lab.kernels.evolve.run import _shapes, _target_tolerances, load_task, prepare, record, region_args, retime, setting, system_message, task_args, tolerances
+from lab.kernels.evolve.openevolve_run import _shapes, _target_tolerances, load_task, prepare, record, region_args, retime, setting, system_message, task_args, tolerances
 from lab.kernels.agents import confine
 from lab.kernels.agents.rows import rows
 from lab.kernels.agents.sessions import MODEL_NAME, Pool, sessions
@@ -28,7 +28,7 @@ from lab.kernels.tasks.shapes import seen_only
 from lab.kernels.promote import DETECTOR, RETIME, TIMING_SHAPES, exclude, stations
 from lab.kernels.agents.kernel_board import PROGRAM
 from lab.kernels.kernel_eval_tiers import Evaluator
-from lab.kernels.llm import Claude
+from lab.kernels.kernel_search_llm import Claude
 
 ROOT = Path(__file__).resolve().parents[3]
 ASK = """Make this kernel faster. The program is `program.py` in the current directory. Other agents work on the

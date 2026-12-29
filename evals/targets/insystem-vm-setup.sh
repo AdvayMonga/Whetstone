@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A fresh GPU VM made ready for the kernel agents on insystem (`lab.kernels.agents.engine.job`). Idempotent.
+# A fresh GPU VM made ready for the kernel agents on insystem (`lab.kernels.agents.engine.engine_agents_on_vm`). Idempotent.
 # Arg: the engine tree on the VM (insystem). Its .venv links to ~/venvs/lab, this environment's interpreter;
 # ~/venvs/ref runs the reference model; the weights are ~/models/gpt-oss-20b, the reference answers beside them.
 set -euo pipefail

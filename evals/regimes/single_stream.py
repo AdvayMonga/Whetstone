@@ -1,7 +1,7 @@
 """single_stream: one user at a time; p99 time per output token."""
 import random
 
-from evals.loadgen import measure as M, workload as W
+from evals.loadgen import regime_measure as M, workload as W
 from evals.loadgen.runner import summarize
 
 FACT = ("one request at a time (closed loop, concurrency 1) on steady_interactive prompts, for the "

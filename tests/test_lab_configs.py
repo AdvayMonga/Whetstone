@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from lab.configs import export, graph, onboard, propose, score, search
+from lab.configs import export, graph, onboard, propose, branch_score, config_search
 from lab.configs import space as S
 from lab.configs.server import ServeError
 from lab.configs.propose import ProposalError, Proposer, history, reply
@@ -206,23 +206,23 @@ def test_score_follows_the_gain_a_branch_can_still_reach():
     t = _tree(((), 20.0), ((("speculative-config", SPEC),), 40.0))
     t.add(Node(1, 0, (), {"max-num-seqs": 512}, "memory", True, 10.8, 8.0, 0.1))
     spec = (("speculative-config", SPEC),)
-    assert score.pick(t, 0.0, 0.1)[0] == spec                     # untried, high ceiling: 40 vs 8 + 12
+    assert branch_score.pick(t, 0.0, 0.1)[0] == spec                     # untried, high ceiling: 40 vs 8 + 12
     t.add(Node(2, 0, spec, dict(spec), None, True, 11.5, 15.0, 0.1))
     t.branches[spec].ceiling_pct = 15.0
-    assert score.pick(t, 0.0, 0.1)[0] == ()                       # spec capped at 15: main can still reach 20
+    assert branch_score.pick(t, 0.0, 0.1)[0] == ()                       # spec capped at 15: main can still reach 20
 
 
 def test_misses_cost_confidence_and_dead_or_converged_branches_close():
     spec = (("speculative-config", SPEC),)
     t = _tree(((), 30.0), (spec, 30.0))
     t.add(Node(1, 0, spec, {}, None, False, None, None, 0.1))     # the seed failed a gate: closed
-    assert score.score(t, spec, 0.0, 0.1).room_pct == 0.0
+    assert branch_score.score(t, spec, 0.0, 0.1).room_pct == 0.0
     t.add(Node(2, 0, (), {"a": 1}, "memory", True, 11.0, 10.0, 0.1, expect_pct=25.0))   # missed by 15
-    s = score.score(t, (), 0.0, 0.1)
+    s = branch_score.score(t, (), 0.0, 0.1)
     assert s.confidence == 0.5 and s.room_pct == 20.0 and s.score == pytest.approx(20.0)
-    assert score.score(t, (), 100.0, 0.1).score == pytest.approx(10.0)   # an hour of trial costs 100 %
+    assert branch_score.score(t, (), 100.0, 0.1).score == pytest.approx(10.0)   # an hour of trial costs 100 %
     t.branches[()].ceiling_pct = 10.0
-    assert score.pick(t, 0.0, 0.1) is None                        # at its ceiling
+    assert branch_score.pick(t, 0.0, 0.1) is None                        # at its ceiling
 
 
 # proposals
@@ -331,7 +331,7 @@ def _search(tmp_path, space, replies, values, n="4", goal="", **bench):
     prop = Proposer(lambda s, u: (json.dumps(next(asked)), 0.0), task.space, {})
     stopped = []
     fb = FakeBench(values, **bench)
-    recs = search.run(plan("configs-1", n, None), task, search.Parts(fb, fb, prop, lambda: stopped.append(1)),
+    recs = config_search.run(plan("configs-1", n, None), task, config_search.Parts(fb, fb, prop, lambda: stopped.append(1)),
                       DirRemote(tmp_path / "store"), tmp_path / "work", tmp_path / "ledger")
     return recs, stopped
 
@@ -368,7 +368,7 @@ def test_search_seeds_branches_tunes_and_records(tmp_path, space):
     assert recs[2]["config"]["group"] == "memory" and t2["gain_pct"] == pytest.approx((14 / base_v - 1) * 100)
     assert t2["best"] and recs[2]["config"]["parent"] == 1
     assert t3.get("unserved") and not t3["passed"] and not t3["best"]                        # tp=2 did not serve
-    report = search.report("configs-1", recs)
+    report = config_search.report("configs-1", recs)
     assert "new best" in report and "did not serve" in report
     svg = graph.svg(recs)
     assert svg.startswith("<svg") and svg.count("<circle") == 3 and 'class="best"' in svg
@@ -381,13 +381,13 @@ def test_search_seeds_branches_tunes_and_records(tmp_path, space):
 
 
 def test_the_autotune_grid_is_measured_against_the_baseline_without_the_proposer(tmp_path):
-    task, grid = search.autotune(Task.parse(task_file(tmp_path), ROOT))
+    task, grid = config_search.autotune(Task.parse(task_file(tmp_path), ROOT))
     assert len(grid) == 8 and {"max-num-seqs": 128, "max-num-batched-tokens": 512} in grid
     k = FakeBench.key
     values = {k({"max-num-seqs": 256}): 10.0, **{k(c): 10.0 + c["max-num-batched-tokens"] / 1024 for c in grid}}
     prop = Proposer(lambda s, u: pytest.fail("the grid asks no model"), task.space, {})
     fb = FakeBench(values)
-    recs = search.run(plan("configs-1", None, None), task, search.Parts(fb, fb, prop, lambda: None),
+    recs = config_search.run(plan("configs-1", None, None), task, config_search.Parts(fb, fb, prop, lambda: None),
                       DirRemote(tmp_path / "store"), tmp_path / "work", tmp_path / "ledger", grid=grid)
     assert [r["config"]["turn"] for r in recs] == list(range(9))
     assert {r["config"]["group"] for r in recs[1:]} == {"auto_tune"} and recs[1]["config"]["parent"] == 0

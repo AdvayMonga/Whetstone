@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fake_engine import make_server  # noqa: E402
 
 from evals.loadgen import workload as W  # noqa: E402
-from evals.loadgen.client import Request, send, wall_clock  # noqa: E402
+from evals.loadgen.timed_chat_request import Request, send, wall_clock  # noqa: E402
 
 REC = {"id": "r", "prompt": "hi", "max_tokens": 2048, "session_id": "s", "turn_index": 0}
 
@@ -41,7 +41,7 @@ def test_a_fixed_length_answer_runs_to_max_tokens_and_an_early_stop_is_truncated
 
 
 def test_streamed_reasoning_counts_as_generated_text():
-    from evals.loadgen.client import Row, _Stream
+    from evals.loadgen.timed_chat_request import Row, _Stream
     s, t = _Stream(), iter([1.0, 2.0, 3.0])
     for d in ({"reasoning_content": "think"}, {"reasoning": "more"}, {"content": "42"}):
         s.feed(b"data: " + json.dumps({"choices": [{"delta": d, "finish_reason": None}]}).encode(), lambda: next(t))
@@ -51,7 +51,7 @@ def test_streamed_reasoning_counts_as_generated_text():
 
 
 def test_tokens_without_text_are_not_a_silent_drop():
-    from evals.loadgen.client import Row, _Stream
+    from evals.loadgen.timed_chat_request import Row, _Stream
     def row(usage):
         s = _Stream()
         for chunk in ({"choices": [{"delta": {"content": ""}, "finish_reason": "length"}]}, {"choices": [], "usage": usage}):

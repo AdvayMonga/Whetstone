@@ -9,7 +9,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from .run import HFEncoder, _jsonl_read, _jsonl_write, sequences
+from .gate_run import HFEncoder, _jsonl_read, _jsonl_write, sequences
 
 ROWS = 64            # most prompts in one generate call
 TOKENS = 160_000     # most prompt + new tokens in one generate call

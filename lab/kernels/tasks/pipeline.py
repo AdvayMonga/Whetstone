@@ -247,7 +247,7 @@ def _judged(task, caps: list[Path], program: Path, out: Path, env: dict, held: d
     """`stage` of `program` under the gate's config (every seen and held-out shape) on `device`."""
     from lab.kernels.tasks import shapes as shapes_mod
     from lab.kernels.eval import kernel_evaluator
-    from lab.kernels.evolve.run import _ints, _target_tolerances, tolerances
+    from lab.kernels.evolve.openevolve_run import _ints, _target_tolerances, tolerances
     if held:
         sets = {**held["shapes"], "seen": [tuple(s) for s in held["shapes"]["seen"]],
                 "heldout": [tuple(s) for s in held["shapes"]["heldout"]]}

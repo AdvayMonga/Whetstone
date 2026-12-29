@@ -260,7 +260,7 @@ def test_graph_timing_is_cuda_only_and_a_kernel_that_cannot_be_timed_scores_zero
     import dataclasses
     from lab.kernels.eval import time_pair
     from lab.kernels.eval import core
-    from lab.kernels.evolve.run import system_message
+    from lab.kernels.evolve.openevolve_run import system_message
     t = load("toy_rmsnorm")
     p = time_pair(t.reference, t.reference, t.make_inputs, (8, 256), torch.float32, iters=3, warmup=1, graphs=True)
     assert p["clock"] == "host"                                  # no CUDA: host clock
@@ -281,7 +281,7 @@ def test_graph_timing_is_cuda_only_and_a_kernel_that_cannot_be_timed_scores_zero
 
 
 def test_ship_takes_a_region_with_a_passing_held_out_gate_only():
-    from lab.kernels.evolve.run import initial_program
+    from lab.kernels.evolve.openevolve_run import initial_program
     from lab.kernels.eval.ship import gate_passed, module_source, ship
     program = ("# EVOLVE-BLOCK-START\ndef entry(x):\n    return x\n\ndef faster(x):\n    return x * 1\n"
                "# EVOLVE-BLOCK-END\n\nkernel = faster\n")
@@ -371,7 +371,7 @@ def test_prompts_carry_facts_never_advice():
     except ImportError:
         print("skip: openevolve not installed")
         return
-    from lab.kernels.evolve.run import HERE, system_message
+    from lab.kernels.evolve.openevolve_run import HERE, system_message
     cfg = load_config(str(HERE / "config.yaml"))
     import dataclasses
     cfg.prompt.system_message = system_message(dataclasses.replace(load("toy_rmsnorm"), entry="fake_pkg.mod:entry"))
@@ -578,7 +578,7 @@ def test_openevolve_finds_the_known_good_edit_and_rejects_the_cheat():
         assert "rsqrt" in res.best_code and "return x.clone()" not in res.best_code
         seed = judge(t, SEED, list(t.seen_default), [], None, "cpu", None, 2, iters=3)["metrics"]["combined_score"]
         assert res.metrics.get("correct") == 1.0 and res.best_score > 3 * seed
-        from lab.kernels.evolve.run import record
+        from lab.kernels.evolve.openevolve_run import record
         from lab.records import ledger
         best = Path(d) / "best.py"
         best.write_text(res.best_code)
@@ -588,7 +588,7 @@ def test_openevolve_finds_the_known_good_edit_and_rejects_the_cheat():
         assert stored and stored[0]["id"] == rec["id"] and len(rec["result"]["candidates"]) >= 1
         assert all({"id", "parent", "metrics"} <= x.keys() for x in rec["result"]["candidates"])
         assert (Path(d) / "ledger" / rec["result"]["trace"]).exists() and rec["config"]["split"] == "seen"
-        from lab.kernels.evolve.run import retime
+        from lab.kernels.evolve.openevolve_run import retime
         code, metrics, retimed = retime(Path(d) / "oe" / "evolution_trace.jsonl", 2)
         assert "rsqrt" in code and metrics["correct"] == 1.0 and all(len(x["scores"]) == 3 for x in retimed)
         print("best", res.best_score)
@@ -623,7 +623,7 @@ if __name__ == "__main__":
 
 def test_captures_with_no_call_of_the_task_are_refused_not_replaced_by_defaults(tmp_path):
     from types import SimpleNamespace
-    from lab.kernels.evolve.run import _shapes
+    from lab.kernels.evolve.openevolve_run import _shapes
     (tmp_path / "calls.jsonl").write_text("")                   # no call seen
     try:
         _shapes(load("toy_rmsnorm"), SimpleNamespace(shapes=None, captures=[str(tmp_path)], equal_captures=False))

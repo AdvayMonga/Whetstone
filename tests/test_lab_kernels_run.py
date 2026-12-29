@@ -12,7 +12,7 @@ import pytest
 
 from lab.infra.cloud import vm as labvm
 from lab.kernels import run as runs
-from lab.kernels.run import job, launch, status
+from lab.kernels.run import kernel_search_on_vm, launch_kernel_search, kernel_search_status
 from lab.records.remote import DirRemote
 
 
@@ -54,20 +54,20 @@ def _job(tmp_path, monkeypatch, remote=None):
     out = tmp_path / "runs" / "kgen-1"
     out.mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(runs, "folder", lambda run: tmp_path / "runs" / run)
-    monkeypatch.setattr(job.sync, "push_ledger", lambda root, r: 0)
-    monkeypatch.setattr(job.sync, "pull_ledger", lambda root, r: 0)
+    monkeypatch.setattr(kernel_search_on_vm.sync, "push_ledger", lambda root, r: 0)
+    monkeypatch.setattr(kernel_search_on_vm.sync, "pull_ledger", lambda root, r: 0)
     a = types.SimpleNamespace(run="kgen-1", task="region:a:b", regime="saturated", vm="lab-gpu", instance="computeinstance-1",
                               deadline=4e9)
-    return job.Job(a, remote, FakeProvider()), remote, out
+    return kernel_search_on_vm.Job(a, remote, FakeProvider()), remote, out
 
 
 def test_the_job_saves_when_the_search_saves_a_generation(tmp_path, monkeypatch):
     j, remote, out = _job(tmp_path, monkeypatch)
-    monkeypatch.setattr(job, "SAVE_S", 0.01)
+    monkeypatch.setattr(kernel_search_on_vm, "SAVE_S", 0.01)
     (out / "search").mkdir()
     (out / "search" / "state.json").write_text(json.dumps({"ran": 3}))
     import threading
-    monkeypatch.setattr(job, "saved", lambda d: json.loads((d / "state.json").read_text())["ran"])
+    monkeypatch.setattr(kernel_search_on_vm, "saved", lambda d: json.loads((d / "state.json").read_text())["ran"])
     t = threading.Thread(target=j.watch)
     t.start()
     import time
@@ -96,14 +96,14 @@ def test_the_end_saves_then_stops_the_vm_even_when_the_save_fails(tmp_path, monk
 def _main(tmp_path, monkeypatch, search):
     remote, provider = DirRemote(tmp_path / "store"), FakeProvider()
     monkeypatch.setattr(runs, "folder", lambda run: tmp_path / "runs" / run)
-    monkeypatch.setattr(job.sync, "push_ledger", lambda root, r: 0)
-    monkeypatch.setattr(job.sync, "pull_ledger", lambda root, r: 0)
+    monkeypatch.setattr(kernel_search_on_vm.sync, "push_ledger", lambda root, r: 0)
+    monkeypatch.setattr(kernel_search_on_vm.sync, "pull_ledger", lambda root, r: 0)
     monkeypatch.setattr("lab.records.remote.open_remote", lambda: remote)
     monkeypatch.setattr("lab.infra.cloud.providers.load", lambda name: provider)
-    monkeypatch.setattr(job, "detach", lambda log: False)
-    monkeypatch.setattr(job, "search", search)
-    monkeypatch.setattr(job, "SAVE_S", 3600.0)
-    monkeypatch.setattr(job, "saved", lambda d: -1)
+    monkeypatch.setattr(kernel_search_on_vm, "detach", lambda log: False)
+    monkeypatch.setattr(kernel_search_on_vm, "search", search)
+    monkeypatch.setattr(kernel_search_on_vm, "SAVE_S", 3600.0)
+    monkeypatch.setattr(kernel_search_on_vm, "saved", lambda d: -1)
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"ANTHROPIC_API_KEY": "sk-test"})))
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     argv = ["--run", "kgen-1", "--task", "region:a:b", "--regime", "saturated", "--vm", "lab-gpu", "--instance", "ci-1", "--deadline", "4e9"]
@@ -119,14 +119,14 @@ def test_the_job_ends_done_or_failed_and_stops_its_vm_either_way(tmp_path, monke
         stage("search")
         return {}
     remote, provider, argv = _main(tmp_path, monkeypatch, ok)
-    assert job.main(argv) == 0
+    assert kernel_search_on_vm.main(argv) == 0
     assert seen["key"] == "sk-test" and "sk-test" not in " ".join(argv)
     assert runs.state(remote, "kgen-1")["state"] == "done" and provider.stopped == ["ci-1"]
 
     def boom(task, regime, out, stage):
         raise RuntimeError("no capture traffic")
     remote, provider, argv = _main(tmp_path / "f", monkeypatch, boom)
-    job.main(argv)
+    kernel_search_on_vm.main(argv)
     st = runs.state(remote, "kgen-1")
     assert st["state"] == "failed" and "no capture traffic" in st["reason"] and provider.stopped == ["ci-1"]
 
@@ -137,7 +137,7 @@ def test_a_run_on_a_new_vm_starts_from_its_last_snapshot(tmp_path, monkeypatch):
         return {}
     remote, provider, argv = _main(tmp_path, monkeypatch, search)
     runs.save(remote, "kgen-1", _folder(tmp_path / "old"), {"state": "running"})
-    job.main(argv)
+    kernel_search_on_vm.main(argv)
     assert runs.state(remote, "kgen-1")["state"] == "done"
 
 
@@ -179,7 +179,7 @@ def _launch(monkeypatch, setup_code=0, reply="started kgen-1\n"):
     def ssh(argv, input, text, capture_output, timeout):
         did.append(("ssh", argv[-1], json.loads(input)))
         return types.SimpleNamespace(returncode=0, stdout=reply, stderr="")
-    monkeypatch.setattr(launch.subprocess, "run", ssh)
+    monkeypatch.setattr(launch_kernel_search.subprocess, "run", ssh)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
     monkeypatch.setenv("LAB_STORE", "s3://bucket")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "aws-secret")
@@ -189,10 +189,10 @@ def _launch(monkeypatch, setup_code=0, reply="started kgen-1\n"):
 
 def test_launch_creates_the_vm_with_the_account_and_sends_secrets_on_stdin_only(monkeypatch):
     v, p, did = _launch(monkeypatch)
-    launch.go(v, "kgen-1", ["lab.kernels.run.job", "--task", "region:a:b", "--regime", "saturated"])
+    launch_kernel_search.go(v, "kgen-1", ["lab.kernels.run.kernel_search_on_vm", "--task", "region:a:b", "--regime", "saturated"])
     assert did[0] == ("start", "sa-1") and did[1:3] == ["arm", "setup"] and ("allow_stop", "lab-gpu") in p.calls
     _, cmd, sent = did[-1]
-    assert ("python -m lab.kernels.run.job --run kgen-1 --task region:a:b --regime saturated --vm lab-gpu "
+    assert ("python -m lab.kernels.run.kernel_search_on_vm --run kgen-1 --task region:a:b --regime saturated --vm lab-gpu "
             "--instance ci-9 --deadline") in cmd
     assert sent["ANTHROPIC_API_KEY"] == "sk-test" and sent["AWS_SECRET_ACCESS_KEY"] == "aws-secret"
     assert sent["LAB_TARGET"] == "evals/targets/inference-server.toml"
@@ -202,18 +202,18 @@ def test_launch_creates_the_vm_with_the_account_and_sends_secrets_on_stdin_only(
 def test_launch_deletes_the_vm_when_setup_or_the_start_of_the_job_fails(monkeypatch):
     v, p, did = _launch(monkeypatch, setup_code=1)
     with pytest.raises(RuntimeError, match="setup` failed"):
-        launch.go(v, "kgen-1", ["lab.kernels.run.job", "--task", "region:a:b", "--regime", "saturated"])
+        launch_kernel_search.go(v, "kgen-1", ["lab.kernels.run.kernel_search_on_vm", "--task", "region:a:b", "--regime", "saturated"])
     assert did[-1] == "stop" and not any(isinstance(d, tuple) and d[0] == "ssh" for d in did)
     v, p, did = _launch(monkeypatch, reply="Traceback ...")
     with pytest.raises(RuntimeError, match="did not start"):
-        launch.go(v, "kgen-1", ["lab.kernels.run.job", "--task", "region:a:b", "--regime", "saturated"])
+        launch_kernel_search.go(v, "kgen-1", ["lab.kernels.run.kernel_search_on_vm", "--task", "region:a:b", "--regime", "saturated"])
     assert did[-1] == "stop"
 
 
 def test_missing_names_what_this_host_lacks(monkeypatch):
     for k in ("ANTHROPIC_API_KEY", "LAB_STORE", "LAB_TARGET"):
         monkeypatch.delenv(k, raising=False)
-    assert len(launch.missing()) == 3
+    assert len(launch_kernel_search.missing()) == 3
 
 
 def _status(tmp_path, monkeypatch, state, vm_state):
@@ -227,22 +227,22 @@ def _status(tmp_path, monkeypatch, state, vm_state):
     p.state = vm_state
     monkeypatch.setattr(labvm, "VM", lambda name: types.SimpleNamespace(name=name, provider=p))
     went = []
-    monkeypatch.setattr(launch, "go", lambda v, run, job: went.append((v.name, run, *job[2::2])))
+    monkeypatch.setattr(launch_kernel_search, "go", lambda v, run, job: went.append((v.name, run, *job[2::2])))
     monkeypatch.setattr(labvm, "stop", lambda v, keep_disk=False: went.append(("deleted", v.name)))
-    monkeypatch.setattr(launch, "missing", lambda: [])
+    monkeypatch.setattr(launch_kernel_search, "missing", lambda: [])
     return went
 
 
 def test_status_starts_a_preempted_run_again_deletes_an_ended_runs_vm_and_leaves_others(tmp_path, monkeypatch, capsys):
     went = _status(tmp_path, monkeypatch, "running", "stopped")
-    assert status.main([]) == 0 and went == [("lab-gpu", "kgen-1", "region:a:b", "saturated")]
+    assert kernel_search_status.main([]) == 0 and went == [("lab-gpu", "kgen-1", "region:a:b", "saturated")]
     went = _status(tmp_path / "d", monkeypatch, "done", "absent")
-    assert status.main(["--run", "kgen-1"]) == 0 and went == []
+    assert kernel_search_status.main(["--run", "kgen-1"]) == 0 and went == []
     for ended in ("done", "failed", "stopped"):
         went = _status(tmp_path / ended, monkeypatch, ended, "stopped")
-        assert status.main([]) == 0 and went == [("deleted", "lab-gpu")]
+        assert kernel_search_status.main([]) == 0 and went == [("deleted", "lab-gpu")]
     went = _status(tmp_path / "g", monkeypatch, "running", "absent")
-    status.main([])
+    kernel_search_status.main([])
     assert went == [] and "goes on from generation 4" in capsys.readouterr().out
 
 
@@ -303,5 +303,5 @@ def test_a_task_with_its_own_job_is_planned_with_its_setup_and_lifetime(monkeypa
     from lab.kernels import run as runs
     assert runs.plan("region:a:b", "saturated") == {"job": [runs.JOB, "--task", "region:a:b", "--regime", "saturated"]}
     own = runs.plan("engine:80", "single_stream")
-    assert own["job"] == ["lab.kernels.agents.engine.job", "--task", "engine:80", "--regime", "single_stream"]
+    assert own["job"] == ["lab.kernels.agents.engine.engine_agents_on_vm", "--task", "engine:80", "--regime", "single_stream"]
     assert own["setup"] == "evals/targets/insystem-vm-setup.sh" and own["minutes"] > 12 * 60

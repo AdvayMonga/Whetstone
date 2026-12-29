@@ -13,7 +13,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from lab.records import ledger
-from lab.records.search import Cache, Embedder, _cosine, bm25
+from lab.records.experiment_search import Cache, Embedder, _cosine, bm25
 
 DISTINCT = 0.92              # cosine at or above which two ideas on one task are one idea
 FIELDS = ("bottleneck", "optimisation_method", "modification_plan")
@@ -208,7 +208,7 @@ def main(argv: list[str] | None = None) -> int:
 
 def _embedder(root: Path) -> Embedder | None:
     try:
-        from lab.records.search import FastEmbed
+        from lab.records.experiment_search import FastEmbed
         return FastEmbed(root / "index" / "models")
     except Exception:                            # noqa: BLE001  without fastembed: identical texts only, BM25 lookup
         return None

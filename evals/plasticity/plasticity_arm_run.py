@@ -15,7 +15,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import client, schedule
+from . import open_loop_client, schedule
 
 
 def start(arm: dict, cmd: str, log: Path) -> subprocess.Popen:
@@ -91,13 +91,13 @@ def run(cfg_path: str | Path, arm_name: str, out: Path, phase_s: float, seed: in
     port = port or cfg["run"]["port"]
     url = f"http://127.0.0.1:{port}"
     sched = schedule.generate(cfg, phase_s, seed, rate, shuffled, sessions, only)
-    opens, sess = client.build(cfg, sched, url)              # every prompt is built before the clock starts
+    opens, sess = open_loop_client.build(cfg, sched, url)              # every prompt is built before the clock starts
     fields = {**cfg["model"], "port": port, "library": lib and lib.resolve()}
     cmd = f"{arm['cmd'].format(**fields)} {args}".strip()
     proc = start(arm, cmd, out / "server.log")
     try:
         wait_ready(proc, url + arm["ready"], cfg["run"]["ready_s"])
-        rows, wall = asyncio.run(client.drive(url, opens, sess, cfg["run"]["timeout_s"]))
+        rows, wall = asyncio.run(open_loop_client.drive(url, opens, sess, cfg["run"]["timeout_s"]))
     finally:
         stop(proc, arm)
     with gzip.open(out / "rows.jsonl.gz", "wt") as f:
@@ -105,7 +105,7 @@ def run(cfg_path: str | Path, arm_name: str, out: Path, phase_s: float, seed: in
     manifest = {"arm": f"{arm_name} {args}".strip(), "mode": "train" if train else "steady" if only else "shift", "seed": seed,
                 "phase_s": phase_s, "rate": rate, "order": sched["order"], "sessions": sessions, "only": only,
                 "wall_start": wall, "phases": sched["phases"], "launch": cmd,
-                "environment": environment(arm), "headroom": client.headroom(rows), "requests": len(rows),
+                "environment": environment(arm), "headroom": open_loop_client.headroom(rows), "requests": len(rows),
                 "config_sha256": hashlib.sha256(Path(cfg_path).read_bytes()).hexdigest(), "config": cfg}
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1, default=str))
     return manifest

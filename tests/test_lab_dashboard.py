@@ -11,7 +11,7 @@ from lab.records import ledger
 from evals.targets import target
 from lab.agent import AgentReply
 from evals.regimes import REGIMES
-from evals.loadgen.client import Row
+from evals.loadgen.timed_chat_request import Row
 from tests.test_lab_runtime import ScriptedProvider
 
 pytest_plugins = ["tests.test_lab_runtime"]     # its `cfg` fixture

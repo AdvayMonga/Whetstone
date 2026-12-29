@@ -29,7 +29,7 @@ def describe(name: str, samples: Path, holder: Path) -> dict:
     """The region as the controller needs it: {holder, samples, start, shapes, stations, set}; `set` is every
     station of the region's set, in order."""
     from lab.kernels.tasks import regions, shapes
-    from lab.kernels.evolve.run import initial_program
+    from lab.kernels.evolve.openevolve_run import initial_program
     from lab.kernels.tasks import load
     from lab.profile.capture import STEP
     task = load(name, samples=str(samples), shared_weights=str(holder))

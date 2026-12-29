@@ -117,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
         return await asyncio.gather(*(agent(n, s, out / "agents", system, pool, a.library) for n in names))
     ends = asyncio.run(run())
     from lab.kernels import detect
-    from lab.kernels.llm import Claude
+    from lab.kernels.kernel_search_llm import Claude
     reader, spent = Claude(DETECTOR), [0.0]
 
     def read(system: str, user: str) -> str:

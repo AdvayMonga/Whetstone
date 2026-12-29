@@ -4,7 +4,7 @@ window's requests while the window is open. The bundle gets each process's profi
 kernel and op tables merged, the engine's counters at the window's ends, its telemetry, device samples and log, and
 provenance.
 
-  python -m lab.profile.profile (--corpus-class C | --synthetic) [--requests N] [--max-tokens N] [--out DIR] ...
+  python -m lab.profile.served_engine_profile (--corpus-class C | --synthetic) [--requests N] [--max-tokens N] [--out DIR] ...
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ import urllib.request
 from pathlib import Path
 
 from evals.loadgen import runner
-from evals.loadgen.client import Request
+from evals.loadgen.timed_chat_request import Request
 from evals.targets import target
 from lab.infra.runner import serve
 from lab.profile import bundle, gpu

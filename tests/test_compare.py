@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from evals.baselines import report, run as R  # noqa: E402
+from evals.baselines import comparison_report, engine_comparison as R  # noqa: E402
 
 FAKE = Path(__file__).resolve().parent / "fake_engine.py"
 os.environ.setdefault("LAB_TARGET", str(FAKE.parent.parent / "evals" / "targets" / "inference-server.toml"))
@@ -37,7 +37,7 @@ def test_the_driver_launches_checks_and_measures_each_configuration():
                 assert launch["ok"] and launch["fixed_tokens"] == 300, launch
                 res = json.loads((out / f"{e}-bf16" / "regimes-0.json").read_text())["results"]
                 assert res[0]["regime"] == "single_stream" and res[0]["valid"], res[0]["invalid_reasons"]
-            text = report.render(out)
+            text = comparison_report.render(out)
             assert "| single_stream |" in text and "fewer than 2 repeats" in text
     finally:
         R.command = real
@@ -47,14 +47,14 @@ def test_a_win_is_clear_only_beyond_noise_and_the_bracket():
     s = lambda v, spread=1.0, fails=None, n=3, better="higher": {"value": v, "n": n, "of": n, "spread_pct": spread,
                                                                   "fails_at": fails, "stopped": ["resolved"],
                                                                   "better": better, "invalid": []}
-    assert report.verdict({"a": s(10.0, fails=10.2), "b": s(8.0, fails=8.2)}, 2.0)["clear"]
-    near = report.verdict({"a": s(10.0, fails=10.2), "b": s(9.9, fails=10.1)}, 2.0)
+    assert comparison_report.verdict({"a": s(10.0, fails=10.2), "b": s(8.0, fails=8.2)}, 2.0)["clear"]
+    near = comparison_report.verdict({"a": s(10.0, fails=10.2), "b": s(9.9, fails=10.1)}, 2.0)
     assert near["winner"] == "a" and not near["clear"] and "within noise" in near["why"]
-    inside = report.verdict({"a": s(10.0, fails=10.2), "b": s(9.0, fails=12.0)}, 2.0)
+    inside = comparison_report.verdict({"a": s(10.0, fails=10.2), "b": s(9.0, fails=12.0)}, 2.0)
     assert not inside["clear"] and "bracket" in inside["why"]
-    lower = report.verdict({"a": s(0.0036, better="lower"), "b": s(0.0041, better="lower")}, 2.0)
+    lower = comparison_report.verdict({"a": s(0.0036, better="lower"), "b": s(0.0041, better="lower")}, 2.0)
     assert lower["winner"] == "a" and lower["clear"]
-    assert not report.verdict({"a": s(10.0, n=1), "b": s(5.0, n=1)}, 2.0)["clear"]
+    assert not comparison_report.verdict({"a": s(10.0, n=1), "b": s(5.0, n=1)}, 2.0)["clear"]
 
 
 if __name__ == "__main__":

@@ -125,7 +125,7 @@ class Server:
 
 def launch_check(url: str, model: str, chat_kwargs: dict) -> dict:
     """The model answers "17 + 25" with 42, and a fixed-length answer runs to exactly its length with ignore_eos."""
-    from evals.loadgen.client import Request, send, wall_clock
+    from evals.loadgen.timed_chat_request import Request, send, wall_clock
     from evals.regimes.cold_start import PROBE
     clock = wall_clock()
     probe = send(url, model, Request("check-42", PROBE, 16), clock(), clock, chat_kwargs=chat_kwargs)

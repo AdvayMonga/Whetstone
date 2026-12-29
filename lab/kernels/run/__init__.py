@@ -17,8 +17,8 @@ from lab.records.remote import Remote
 from lab.targets import engine
 
 PREFIX = "runs/kernels"
-JOB = "lab.kernels.run.job"            # the module `launch.go` starts on the VM
-OWN = {"engine": {"job": "lab.kernels.agents.engine.job", "minutes": 48 * 60}}      # by the task's name before any `:`
+JOB = "lab.kernels.run.kernel_search_on_vm"            # the module `launch.go` starts on the VM
+OWN = {"engine": {"job": "lab.kernels.agents.engine.engine_agents_on_vm", "minutes": 48 * 60}}      # by the task's name before any `:`
 SKIP = ("tree", "samples", "holder")      # the engine tree, the captured samples, the held weights: rebuilt on the VM
 SNAPSHOT = re.compile(r"/(\d+)\.json$")
 
