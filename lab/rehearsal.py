@@ -12,7 +12,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from lab.targets import engine
+from evals.targets import engine_paths
 from lab import rehearsal_server
 
 MODEL = "Qwen/Qwen3-30B-A3B"       # its tokenizer only: nothing loads the weights
@@ -127,7 +127,7 @@ max_kl = 0.01
 min_length_ratio = 0.90
 
 [corpus]
-dir = "{engine.ENV_ROOT / "evals" / "traces"}"
+dir = "{engine_paths.ENV_ROOT / "evals" / "traces"}"
 '''
 
 

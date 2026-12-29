@@ -15,7 +15,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lab.targets import engine
+from evals.targets import engine_paths
 from lab.infra.cloud import providers
 from lab.infra.cloud.providers import Provider, ProviderError, Record, env_field, pricing
 
@@ -121,7 +121,7 @@ def arm(vm: VM, record: Record, minutes: int) -> None:
 def _spawn_watchdog(argv: list[str], log, vm: VM) -> int:
     """Start `vm`'s watchdog detached, in its own session; returns its pid."""
     env = {**os.environ, "LAB_VM": vm.name, "LAB_VM_TYPE": vm.provider.type}
-    proc = subprocess.Popen(argv, cwd=engine.ENV_ROOT, env=env, stdin=subprocess.DEVNULL, stdout=log,
+    proc = subprocess.Popen(argv, cwd=engine_paths.ENV_ROOT, env=env, stdin=subprocess.DEVNULL, stdout=log,
                             stderr=log, start_new_session=True)
     return proc.pid
 
@@ -252,15 +252,15 @@ def push_tree(vm: VM, record: Record, root: Path, remote: str, also: tuple[str, 
 def push(vm: VM, record: Record) -> None:
     """Both working trees (push_tree), plus the held-out traces and the target's correctness reference when it is
     complete here (so the VM need not rebuild it)."""
-    push_tree(vm, record, engine.repo(), vm.remote_dir)
-    push_tree(vm, record, engine.ENV_ROOT, vm.env_dir, also=("evals/traces/*/heldout.jsonl",))
+    push_tree(vm, record, engine_paths.repo(), vm.remote_dir)
+    push_tree(vm, record, engine_paths.ENV_ROOT, vm.env_dir, also=("evals/traces/*/heldout.jsonl",))
     if (rel := target_rel()) and rel.startswith("local/"):     # a customer's target: gitignored, so pushed by name
         ssh(vm, record, f"mkdir -p {vm.env_dir}/{Path(rel).parent.as_posix()}")
-        _rsync(vm, str(engine.ENV_ROOT / rel), f"{ssh_target(vm, record)}:{vm.env_dir}/{rel}")
-    from evals.targets import target
-    ref = target.load().reference_dir
-    if target.reference_complete(ref) and ref.resolve().is_relative_to(engine.ENV_ROOT):
-        rel = ref.resolve().relative_to(engine.ENV_ROOT).as_posix()
+        _rsync(vm, str(engine_paths.ENV_ROOT / rel), f"{ssh_target(vm, record)}:{vm.env_dir}/{rel}")
+    from evals.targets import target_spec
+    ref = target_spec.load().reference_dir
+    if target_spec.reference_complete(ref) and ref.resolve().is_relative_to(engine_paths.ENV_ROOT):
+        rel = ref.resolve().relative_to(engine_paths.ENV_ROOT).as_posix()
         ssh(vm, record, f"mkdir -p {vm.env_dir}/{rel}")
         _rsync(vm, f"{ref}/", f"{ssh_target(vm, record)}:{vm.env_dir}/{rel}/")
 
@@ -269,7 +269,7 @@ def target_rel() -> str | None:
     """LAB_TARGET relative to this environment when it is inside it; the VM's commands get it so."""
     spec = os.environ.get("LAB_TARGET")
     p = Path(spec).resolve() if spec else None
-    return p.relative_to(engine.ENV_ROOT).as_posix() if p and p.is_relative_to(engine.ENV_ROOT) else None
+    return p.relative_to(engine_paths.ENV_ROOT).as_posix() if p and p.is_relative_to(engine_paths.ENV_ROOT) else None
 
 
 def fetch(vm: VM, record: Record, remote: str, local: Path, base: str | None = None, *extra: str) -> None:
@@ -288,19 +288,19 @@ def collect(vm: VM, record: Record) -> None:
         print(f"[lab.infra.cloud.vm] merged {ledger.merge(staging, ledger.ROOT)} ledger records", file=sys.stderr)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
-    fetch(vm, record, "local/runs", engine.ENV_ROOT / "local" / "runs", vm.env_dir,
+    fetch(vm, record, "local/runs", engine_paths.ENV_ROOT / "local" / "runs", vm.env_dir,
           "--exclude=workspace/", "--exclude=pristine/", "--exclude=base-tree-*/", "--exclude=scratch/")
     if os.environ.get("LAB_STORE"):
         from lab.records import sync
         from lab.records.remote import open_remote
-        print(f"[lab.infra.cloud.vm] stored {sync.push(ledger.ROOT, open_remote(), runs=engine.ENV_ROOT / 'local' / 'runs')}",
+        print(f"[lab.infra.cloud.vm] stored {sync.push(ledger.ROOT, open_remote(), runs=engine_paths.ENV_ROOT / 'local' / 'runs')}",
               file=sys.stderr)
 
 
 def local_sha() -> str | None:
     """The engine working tree's HEAD, shipped to the VM as ENGINE_GIT_SHA."""
     try:
-        out = subprocess.run(["git", "rev-parse", "HEAD"], cwd=engine.repo(), capture_output=True, text=True)
+        out = subprocess.run(["git", "rev-parse", "HEAD"], cwd=engine_paths.repo(), capture_output=True, text=True)
     except OSError:
         return None
     return out.stdout.strip() or None
@@ -324,10 +324,10 @@ def _lost(vm: VM) -> bool:
 
 def setup_script() -> str:
     """The setup script the target names for its own engine, else this environment's."""
-    from evals.targets import target
+    from evals.targets import target_spec
     try:
-        return target.load().raw.get("agents", {}).get("setup", SETUP)
-    except target.NoTarget:
+        return target_spec.load().raw.get("agents", {}).get("setup", SETUP)
+    except target_spec.NoTarget:
         return SETUP
 
 
@@ -384,7 +384,7 @@ def run(vm: VM, command: str, *, fetch_dir: str | None = None, local: Path | Non
               file=sys.stderr)
     if fetch_dir and not lost:
         try:
-            fetch(vm, record, fetch_dir, local or engine.ENV_ROOT / "local" / "runs", base=cwd)
+            fetch(vm, record, fetch_dir, local or engine_paths.ENV_ROOT / "local" / "runs", base=cwd)
         except ProviderError as e:
             print(f"[lab.infra.cloud.vm] fetch failed: {e}", file=sys.stderr)
     if where == "env" and not lost:
@@ -454,7 +454,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "setup":
         code = setup(vm)
         try:                                   # fetch the measured peaks
-            fetch(vm, p.get(vm.name), "lab/infra/calibration/peaks", engine.ENV_ROOT / "lab" / "infra" / "calibration" / "peaks", base=vm.env_dir)
+            fetch(vm, p.get(vm.name), "lab/infra/calibration/peaks", engine_paths.ENV_ROOT / "lab" / "infra" / "calibration" / "peaks", base=vm.env_dir)
         except ProviderError as e:
             print(f"[lab.infra.cloud.vm] peaks not fetched: {e}", file=sys.stderr)
         return code

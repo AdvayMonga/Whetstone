@@ -18,8 +18,8 @@ from pathlib import Path
 
 from lab.infra.runner import worker
 from lab.records import ledger
-from evals.targets import target
-from lab.targets import engine
+from evals.targets import target_spec
+from evals.targets import engine_paths
 from lab.evaltools import BENCH_TIER, headline
 
 
@@ -34,7 +34,7 @@ def band_pct(values: list[float], floor: float = 0.0) -> float | None:
     return max(2 * statistics.stdev(vals) / abs(statistics.mean(vals)) * 100, floor)
 
 
-def write_noise(regime: str, values: list[float], t: target.Target, extra: dict | None = None,
+def write_noise(regime: str, values: list[float], t: target_spec.Target, extra: dict | None = None,
                 root: Path = ledger.ROOT, floor: float = 0.0) -> dict:
     """One regime's band as a `noise` ledger record; returns its fields."""
     from evals.loadgen.workload import corpus_version
@@ -45,21 +45,21 @@ def write_noise(regime: str, values: list[float], t: target.Target, extra: dict 
     return d
 
 
-def validate(t: target.Target, noise_runs: int = 3, regimes: list[str] | None = None,
+def validate(t: target_spec.Target, noise_runs: int = 3, regimes: list[str] | None = None,
              out: Path | None = None, root: Path = ledger.ROOT, wk=None) -> dict:
     """The engine's HEAD commit measured `noise_runs` times as `measure` jobs on the worker; one `noise` record a
     regime."""
     from evals.regimes import REGIMES
     from lab.infra.sandbox import grader
     wk = wk or worker.load()
-    out = out or (target.ENV_ROOT / "local" / "validate" / t.name)
+    out = out or (target_spec.ENV_ROOT / "local" / "validate" / t.name)
     out.mkdir(parents=True, exist_ok=True)
     report: dict = {"target": t.name, "model": t.model, "noise": {}, "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
     names = regimes or list(REGIMES)
     if noise_runs > 0 and names:
         values: dict[str, list] = {n: [] for n in names}
         searched: set[str] = set()
-        sha = engine.commit(t.engine_repo)
+        sha = engine_paths.commit(t.engine_repo)
         with tempfile.TemporaryDirectory() as d:
             grader.export(t.engine_repo, sha, Path(d) / "tree")
             for k in range(noise_runs):
@@ -80,14 +80,14 @@ def validate(t: target.Target, noise_runs: int = 3, regimes: list[str] | None = 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="lab validate", description=__doc__.split("\n")[0])
-    target.add_argument(ap)
+    target_spec.add_argument(ap)
     ap.add_argument("--noise-runs", type=int, default=3)
     ap.add_argument("--regimes", help="comma-separated (default: all)")
     ap.add_argument("--out")
     a = ap.parse_args(argv)
     if a.target:
         os.environ["LAB_TARGET"] = a.target        # the worker's jobs read the target from the environment
-    t = target.load()
+    t = target_spec.load()
     rep = validate(t, a.noise_runs, a.regimes.split(",") if a.regimes else None, Path(a.out) if a.out else None)
     for n, d in rep["noise"].items():
         print(f"noise {n}: band {d['band_pct'] if d['band_pct'] is None else round(d['band_pct'], 2)}% over {d['runs']} runs")

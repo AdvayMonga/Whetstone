@@ -14,8 +14,8 @@ from dataclasses import dataclass, field
 from fnmatch import fnmatch
 from pathlib import Path
 
-from evals.targets import target
-from lab.targets import engine
+from evals.targets import target_spec
+from evals.targets import engine_paths
 from lab.profile import gpu
 from lab.infra.sandbox import container, jail
 from lab.infra.sandbox.surfaces import ALWAYS_DENY, HIDDEN, deps_only, may_write
@@ -126,7 +126,7 @@ def audit(repo: Path, base: str, workspace: Path) -> Audit:
     for rel in a.modified + a.deleted:
         if not may_write(rel, new_file=False):
             a.violations.append(f"may not change: {rel}")
-    deps = target.load().deps
+    deps = target_spec.load().deps
     for rel in a.deleted:
         if rel in deps:
             a.violations.append(f"may not delete a dependency file: {rel}")
@@ -190,17 +190,17 @@ def _argv(command: str) -> list[str]:
     import shlex
     words = shlex.split(command)
     if words and words[0] in ("python", "python3"):
-        words[0] = engine.python()
+        words[0] = engine_paths.python()
     return words
 
 
 def _engine_path() -> str:
-    return str(Path(engine.python()).parent) + os.pathsep + os.environ["PATH"]
+    return str(Path(engine_paths.python()).parent) + os.pathsep + os.environ["PATH"]
 
 
 def run_lint(tree: Path) -> Run:
     """Run the target's lint command, unjailed, with the engine's python first on PATH."""
-    proc = subprocess.run(_argv(target.load().lint), cwd=tree, capture_output=True, text=True,
+    proc = subprocess.run(_argv(target_spec.load().lint), cwd=tree, capture_output=True, text=True,
                           env={**os.environ, "PATH": _engine_path()})
     return Run(proc.returncode == 0, proc.returncode, (proc.stdout + proc.stderr)[-5000:])
 
@@ -228,12 +228,12 @@ def _jail_argv(tree: Path, argv: list[str], env_extra: dict | None, domains, loc
         name = container.new_name()
         container.give([tree.resolve(), tmp])
         wrapped = container.argv(name, tree, argv, {**env, "HOME": str(tmp)}, [tree.resolve(), tmp],
-                                 [engine.venv(), *readonly], engine.python(), bridge_port=port, memory=memory,
+                                 [engine_paths.venv(), *readonly], engine_paths.python(), bridge_port=port, memory=memory,
                                  gpu=gpu, ipc_host=ipc_host)
         cli_env = {k: os.environ[k] for k in ("PATH", "HOME", "DOCKER_HOST", "DOCKER_CONFIG") if k in os.environ}
         return wrapped, cli_env, tmp, name
-    config = jail.settings([tree.resolve(), tmp], engine.venv(), list(domains), readonly=readonly,
-                           python=engine.python(), local_binding=local_binding)
+    config = jail.settings([tree.resolve(), tmp], engine_paths.venv(), list(domains), readonly=readonly,
+                           python=engine_paths.python(), local_binding=local_binding)
     # restate TMPDIR: srt overrides it
     return jail.wrap(config, tree.with_suffix(f"{tag}.srt.json"), ["env", f"TMPDIR={tmp}", *argv]), env, tmp, None
 
@@ -289,5 +289,5 @@ def jailed(tree: Path, argv: list[str], *, timeout_s: float, env_extra: dict | N
 
 def run_tests(tree: Path, timeout_s: float = 1800) -> Run:
     """Run the target's test command on a pristine tree, inside the jail."""
-    proc = jailed(tree, _argv(target.load().test), timeout_s=timeout_s)
+    proc = jailed(tree, _argv(target_spec.load().test), timeout_s=timeout_s)
     return Run(proc.returncode == 0, proc.returncode, (proc.stdout + proc.stderr)[-5000:])

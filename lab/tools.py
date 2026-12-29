@@ -12,8 +12,8 @@ from typing import Any
 
 from lab import experiment_records
 from lab.records import ledger
-from evals.targets import target
-from lab.targets import engine
+from evals.targets import target_spec
+from evals.targets import engine_paths
 from lab.agent import ToolSpec
 from lab.budget import Budget, BudgetExceeded, gpu_rate
 from lab.evaltools import AB_CONCURRENCY, AB_PAIRS, AB_REQUESTS, BENCH_TIER, EvalTools
@@ -86,7 +86,7 @@ class Toolbox(EvalTools, ProfTools):
         from lab.evaltools import noise_band_pct
         base = next(ledger.records(self.s.ledger_root, run=self.s.run_id, kind="baseline"), None)
         name = args["expect"].get("metric")
-        band = (noise_band_pct(name, target.load(), self.s.ledger_root)
+        band = (noise_band_pct(name, target_spec.load(), self.s.ledger_root)
                 if tool in ("bench", "submit") and isinstance(name, str) else None)
         body["experiment"] = experiment_records.outcome(tool, args, result, metrics,
                                                  ((base or {}).get("result") or {}).get("metrics"), band,
@@ -363,7 +363,7 @@ class Toolbox(EvalTools, ProfTools):
         paused = (" While it runs, the container your shell runs in is paused, and processes in it holding the GPU are "
                   "killed and listed in the result." if ClaudeAgentSDK.containerized() else "")
 
-        deps = target.load().deps
+        deps = target_spec.load().deps
         offline = (f" Only your change reaches the engine here: if it changes {' or '.join(deps)}, those are installed "
                    "from scratch for it (package indexes only), and the engine then runs with no network, so anything it "
                    "needs at runtime (draft models, prebuilt kernels, files a library downloads when it is used) has to be "
@@ -377,7 +377,7 @@ class Toolbox(EvalTools, ProfTools):
                    ", ".join(f"{v['final_s']:.0f} s at tier {k}" for k, v in regime_measure.TIERS.items()) +
                    ", plus probes of " + " / ".join(f"{v['probe_s']:.0f} s" for v in regime_measure.TIERS.values()) +
                    " for regimes that search for a load")
-        tg = target.load()
+        tg = target_spec.load()
         prof = (f" Launch profiles: the engine's {tg.profiles} holds [general] and optional tables named after regimes. "
                 f"Every regime is measured on the general launch; a regime whose table is non-empty is also measured "
                 f"in its own engine start with {tg.profile_env}=<regime>, and that number is its headline (the general "
@@ -512,10 +512,10 @@ def stage_harness(tree: Path) -> Path:
     """Copy the profiling harness into the pristine tree, under HARNESS_DIR; returns that dir."""
     dest = tree / HARNESS_DIR / "lab" / "profile"
     dest.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(engine.ENV_ROOT / "lab" / "__init__.py", dest.parent / "__init__.py")
+    shutil.copyfile(engine_paths.ENV_ROOT / "lab" / "__init__.py", dest.parent / "__init__.py")
     for name in HARNESS:
         (dest / name).parent.mkdir(exist_ok=True)
-        shutil.copyfile(engine.ENV_ROOT / "lab" / "profile" / name, dest / name)
+        shutil.copyfile(engine_paths.ENV_ROOT / "lab" / "profile" / name, dest / name)
     return dest.parents[1]
 
 
@@ -525,7 +525,7 @@ def workload(args: dict, sizes: dict):
     from lab.profile import served_engine_profile
     return served_engine_profile.workload(sizes["requests"], sizes["max_tokens"], int(args.get("seed", 0)),
                             args.get("corpus_class") or DEFAULT_CORPUS_CLASS,
-                            sizes["prompt_len"] if args.get("synthetic") else None, corpus_dir=target.load().corpus_dir)
+                            sizes["prompt_len"] if args.get("synthetic") else None, corpus_dir=target_spec.load().corpus_dir)
 
 
 def default_profile_runner(tree: Path, window: list, warmup: list, out: Path, **kw) -> Path:
@@ -538,7 +538,7 @@ def default_post_runner(tree: Path, argv: list[str], read: list[Path] = (), env:
                         timeout_s: int = 3600):
     """Run an instrument's report step jailed in the pristine tree: the target's engine env plus `env`, `read`
     read-only."""
-    return grader.jailed(tree, argv, timeout_s=timeout_s, env_extra={**target.load().engine.env, **(env or {})},
+    return grader.jailed(tree, argv, timeout_s=timeout_s, env_extra={**target_spec.load().engine.env, **(env or {})},
                          read=read)
 
 

@@ -6,12 +6,12 @@ import argparse
 import json
 import sys
 
-from evals.targets import target
+from evals.targets import target_spec
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="lab sim", description=__doc__.split("\n")[1])
-    target.add_argument(ap)
+    target_spec.add_argument(ap)
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")
     r.add_argument("cls", help="a corpus class (steady_interactive, spike, long_context, mixed_1, ...)")
@@ -26,7 +26,7 @@ def main(argv: list[str] | None = None) -> int:
     from evals.loadgen import workload
     from evals.loadgen.runner import CONVERSATIONAL, summarize
     from evals.sim.scheduler import CostModel, Settings, simulate
-    t = target.load(a.target) if getattr(a, "target", None) else target.load()
+    t = target_spec.load(a.target) if getattr(a, "target", None) else target_spec.load()
     corpus = str(t.corpus_dir)
     if a.synthetic:
         from evals.loadgen import synth

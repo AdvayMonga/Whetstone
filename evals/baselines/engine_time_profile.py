@@ -65,10 +65,10 @@ def _server_pid(engine: str, srv) -> int:
 
 
 def profile(out: Path, engines: list[str], precision: str, points: list[str], plain: bool = False) -> None:
-    from evals.targets import target
+    from evals.targets import target_spec
     from evals.loadgen import runner, regime_measure
     from evals.loadgen.__main__ import _cpus
-    spec, t = R.load(), target.load()
+    spec, t = R.load(), target_spec.load()
     c = spec["common"]
     exe, root = _nsys()
     for engine in engines:

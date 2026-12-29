@@ -11,7 +11,7 @@ from pathlib import Path
 
 from lab.infra.context import ceiling_context, layers
 from lab.infra.runner import profiles, serve
-from evals.targets import target
+from evals.targets import target_spec
 from lab.agent import ToolSpec
 from lab.evaltools import _failed, _killed
 
@@ -129,7 +129,7 @@ class ProfTools:
         instrument(tool, args)
         snap = self._audited(tool, args)
         tree = self._pristine()
-        why = profiles.refusal(tree, target.load(), args.get("profile"))
+        why = profiles.refusal(tree, target_spec.load(), args.get("profile"))
         result = {"verdict": "refused", "reason": why} if why else self.run_instrument(tool, tree, args)
         head = result.pop("head", "")
         self._record("profile", tool, args, result, snap)
@@ -175,7 +175,7 @@ class ProfTools:
             if tool == "profile":
                 cal = ceiling_context.calibrate_kernels(path, gpu)
                 if cal is not None:
-                    cal["layers"] = layers.from_bundle(path, target.load(), gpu)
+                    cal["layers"] = layers.from_bundle(path, target_spec.load(), gpu)
                 return cal
             if tool == "kernel":
                 return ceiling_context.calibrate_ncu(path / "metrics.csv", gpu)
@@ -187,7 +187,7 @@ class ProfTools:
 
     def prof_specs(self, gpu) -> list[ToolSpec]:
         """`gpu(time)` renders the cost fact for a description."""
-        has = bool(target.load().profiles)
+        has = bool(target_spec.load().profiles)
         extra = {"profile": {"type": "string"}} if has else {}
         note = PROFILE_ARG if has else ""
         return [

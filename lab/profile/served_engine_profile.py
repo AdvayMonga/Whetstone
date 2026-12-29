@@ -24,10 +24,10 @@ from pathlib import Path
 
 from evals.loadgen import runner
 from evals.loadgen.timed_chat_request import Request
-from evals.targets import target
+from evals.targets import target_spec
 from lab.infra.runner import serve
 from lab.profile import bundle, gpu
-from lab.targets import engine
+from evals.targets import engine_paths
 
 WINDOW_S = 300           # the longest the engine may take to open or close the window
 SETTLE_S = 1.0           # the window is open once no further process has joined it for this long
@@ -120,14 +120,14 @@ def outcomes(rows: list) -> dict:
 def run(tree: Path, window: list[Request], warmup: list[Request], out: Path, *, source: dict, profiler: str = "torch",
         capture: list[str] = (), capture_bytes: int = CAPTURE_BYTES, pyspy: tuple[str, float, int, list[str]] | None = None,
         concurrency: int | None = None, prefix: list[str] = (), read: list[Path] = (), env: dict | None = None,
-        harness: Path = engine.ENV_ROOT, jailed: bool = True, timeout_s: float = 3600) -> Path:
+        harness: Path = engine_paths.ENV_ROOT, jailed: bool = True, timeout_s: float = 3600) -> Path:
     """Serve `tree` under the profiler and return the bundle directory, made in `out`. `warmup` runs first, all at once;
     then the window's requests, closed loop at `concurrency` in flight (default all), repeated for py-spy's seconds.
     `profiler`: torch (torch.profiler trace), cuda-range (the window marked for nsys and ncu), pyspy (`pyspy` = exe,
     seconds, rate, extra flags). `capture`: "module:function" entries recorded in the window, or the engine's own
     region capture (region:FIRST:LAST, its CAPTURE_REGION) from launch on. `prefix`: an instrument's command before the
     engine's; `harness` is where lab.profile imports from in the engine."""
-    t = target.load()
+    t = target_spec.load()
     out = bundle.new_dir(out)
     env = dict(env or {})
     cfg = {"dir": str(out), "profiler": profiler, "capture": list(capture), "capture_bytes": capture_bytes,
@@ -216,7 +216,7 @@ def main(argv: list[str] | None = None) -> int:
     window, warm, source = workload(a.requests, a.max_tokens, a.seed, a.corpus_class,
                                     a.prompt_len if a.synthetic else None, a.warmup,
                                     Path(a.corpus_dir) if a.corpus_dir else None)
-    print(run(Path(a.tree) if a.tree else target.load().engine_repo, window, warm, Path(a.out), source=source,
+    print(run(Path(a.tree) if a.tree else target_spec.load().engine_repo, window, warm, Path(a.out), source=source,
               profiler=a.profiler, capture=a.capture,
               capture_bytes=a.capture_bytes, pyspy=(a.pyspy_bin, a.seconds, a.rate, a.pyspy_arg) if a.profiler == "pyspy"
               else None, concurrency=a.concurrency, jailed=a.jailed))

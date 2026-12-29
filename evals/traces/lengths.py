@@ -113,7 +113,7 @@ def measure(url: str, model: str, chat_kwargs: dict, corpus_dir: Path = CORPUS_D
 
 
 if __name__ == "__main__":
-    from evals.targets import target
+    from evals.targets import target_spec
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--url", required=True, help="the target's reference, served")
     ap.add_argument("--target")
@@ -121,6 +121,6 @@ if __name__ == "__main__":
     ap.add_argument("--concurrency", type=int, default=64)
     ap.add_argument("--log", type=Path)
     a = ap.parse_args()
-    t = target.load(a.target)
+    t = target_spec.load(a.target)
     m = apply(Path(a.corpus), measure(a.url, t.model, t.chat_kwargs, Path(a.corpus), a.concurrency, log=a.log))
     print(f"corpus_version {m.corpus_version} (held-out budget key {m.budget_key})")

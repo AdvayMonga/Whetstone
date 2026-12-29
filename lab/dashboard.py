@@ -10,12 +10,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from lab.targets import engine
+from evals.targets import engine_paths
 from lab import experiment_records
 from lab.records import ledger
 
 PAGE = Path(__file__).parent / "dashboard.html"
-RUNS_DIR = engine.ENV_ROOT / "local" / "runs"
+RUNS_DIR = engine_paths.ENV_ROOT / "local" / "runs"
 MEASURED_KINDS = ("baseline", "bench", "ab", "equiv", "submit", "profile", "test")
 FEED = 60                                   # agent events shown, newest first
 

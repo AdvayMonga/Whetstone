@@ -16,12 +16,12 @@ import time
 import traceback
 from pathlib import Path
 
-from evals.targets import target
+from evals.targets import target_spec
 from lab.kernels import run as runs
 from lab.kernels.agents.engine import agents, board, finish
 from lab.kernels.run.kernel_search_on_vm import MARGIN_S, Job, detach
 from lab.records import ledger, sync
-from lab.targets import engine
+from evals.targets import engine_paths
 
 SAVE_S = 900.0
 STORE_ONLY = ("LAB_STORE", "LAB_STORE_ENDPOINT", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "GH_TOKEN")
@@ -33,8 +33,8 @@ def record(run: str, regime: str, out: Path) -> dict:
     rows, best = out / "judge" / "board.jsonl", out / "best_program.txt"
     return ledger.append({
         "kind": "kernels", "run": run, "tool": "kernels.agents.engine",
-        "config": {"split": "seen", "task": "engine", "engine": target.load().name, "target": board.load(out / "judge").target, "regime": regime,
-                   "loads": list(board.load(out / "judge").loads), "engine_commit": engine.commit(engine.repo())},
+        "config": {"split": "seen", "task": "engine", "engine": target_spec.load().name, "target": board.load(out / "judge").target, "regime": regime,
+                   "loads": list(board.load(out / "judge").loads), "engine_commit": engine_paths.commit(engine_paths.repo())},
         "result": {"finished": True, "best": r["winner"], **{k: r[k] for k in ("judged", "correct", "faster_beyond_noise")},
                    **({"board": ledger.put_blob(rows, suffix=".jsonl")} if rows.exists() and rows.stat().st_size else {}),
                    "best_program": ledger.put_blob(best, suffix=".txt") if best.exists() else None},
@@ -44,7 +44,7 @@ def record(run: str, regime: str, out: Path) -> dict:
 def experiment(run: str, task: str, regime: str, out: Path, scratch: Path, stage) -> None:
     """The agents with the task's budget and their ledger record, each skipped when `out` already holds it."""
     from lab.kernels.tasks import pipeline
-    spec = target.load()
+    spec = target_spec.load()
     corpus = spec.corpus_dir / pipeline.specs((regime,))[0][0] / "seen.jsonl"
     stage("agents")
     e = spec.raw["agents"]
@@ -52,7 +52,7 @@ def experiment(run: str, task: str, regime: str, out: Path, scratch: Path, stage
     if not (arm / finish.RESULT).exists():
         arm.mkdir(parents=True, exist_ok=True)
         (arm / "facts.txt").write_text((spec.raw.get("yardstick") or {}).get("facts", ""))
-        agents.main(["--repo", str(engine.repo()), "--weights", str(Path(e["weights"]).expanduser()), "--reference",
+        agents.main(["--repo", str(engine_paths.repo()), "--weights", str(Path(e["weights"]).expanduser()), "--reference",
                      str(Path(e["reference"]).expanduser()), "--requests", str(corpus), "--out", str(arm),
                      "--scratch", str(scratch / "agents"), "--budget", task.split(":")[1],
                      *(["--target", task.split(":")[2]] if task.count(":") > 1 else []),
@@ -68,7 +68,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--deadline", type=float, required=True, help="epoch seconds by which the VM is stopped")
     a = ap.parse_args(argv)
     os.environ.update(json.loads(sys.stdin.read() or "{}"))       # the secrets: in this process's memory only
-    more = [str(Path(p).expanduser()) for p in target.load().raw["agents"].get("path", [])]
+    more = [str(Path(p).expanduser()) for p in target_spec.load().raw["agents"].get("path", [])]
     os.environ["PATH"] = ":".join([*more, os.environ["PATH"]])
     from lab.infra.cloud import providers
     from lab.records.remote import open_remote

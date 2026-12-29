@@ -10,8 +10,8 @@ from pathlib import Path
 import pytest
 
 from lab.infra.sandbox import build
-from evals.targets import target
-from lab.targets import engine
+from evals.targets import target_spec
+from evals.targets import engine_paths
 from lab.infra.sandbox import container, jail
 
 
@@ -21,8 +21,8 @@ def deps_target(tmp_path, monkeypatch):
     repo = tmp_path / "engine"
     repo.mkdir()
     (repo / "pyproject.toml").write_text('[project]\nname = "e"\ndependencies = ["a"]\n')
-    t = dataclasses.replace(target.load(), engine_repo=repo, deps=("pyproject.toml",))
-    monkeypatch.setattr(target, "load", lambda path=None: t)
+    t = dataclasses.replace(target_spec.load(), engine_repo=repo, deps=("pyproject.toml",))
+    monkeypatch.setattr(target_spec, "load", lambda path=None: t)
     monkeypatch.setenv("LAB_WORKER_CACHE", str(tmp_path / "cache"))
     return t, repo
 
@@ -44,7 +44,7 @@ def pristine(tmp_path, repo: Path, change: dict[str, str]) -> Path:
 def test_unchanged_dependencies_keep_the_engines_venv_and_changed_ones_build_once(deps_target, tmp_path, monkeypatch):
     t, repo = deps_target
     tree = pristine(tmp_path, repo, {"src/inference_server/engine.py": "def speed():\n    return 2\n"})
-    assert not build.changed(tree) and build.python_for(tree) == engine.python()
+    assert not build.changed(tree) and build.python_for(tree) == engine_paths.python()
     flat = tmp_path / "flat"                                      # an exported base: no history, no change
     flat.mkdir()
     (flat / "pyproject.toml").write_text("anything")
@@ -140,7 +140,7 @@ def test_a_build_room_reaches_the_index_through_the_proxy_and_nothing_else(deps_
     out.touch()
     cmd = (f'python3 -c "$(cat {tree}/probe.py)" > "$(dirname "$UV_PROJECT_ENVIRONMENT")/probe.out" 2>&1; '
            'mkdir -p "$UV_PROJECT_ENVIRONMENT/bin" && ln -s /usr/bin/python3 "$UV_PROJECT_ENVIRONMENT/bin/python"')
-    monkeypatch.setattr(target, "load", lambda path=None: dataclasses.replace(t, build=cmd))
+    monkeypatch.setattr(target_spec, "load", lambda path=None: dataclasses.replace(t, build=cmd))
     real = container.argv
     monkeypatch.setattr(container, "argv", lambda *a, **k: real(*a[:5], [*a[5], tree], *a[6:], **k))  # probe readable
     venv = build.cache_dir() / "probe"

@@ -34,8 +34,8 @@ import tempfile
 import uuid
 from pathlib import Path
 
-from evals.targets import target
-from lab.targets import engine
+from evals.targets import target_spec
+from evals.targets import engine_paths
 from lab import live
 from lab.infra.runner import serve
 from lab.infra.sandbox import container
@@ -76,7 +76,7 @@ def job_test(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     except build.BuildFailed as e:              # returned as a failed run
         skipped = grader.Run(False, -1, str(e))
         return {"lint": dataclasses.asdict(skipped), "tests": dataclasses.asdict(skipped)}
-    with engine.using(py):
+    with engine_paths.using(py):
         lint = grader.run_lint(tree)
         tests = grader.run_tests(tree) if lint.passed else grader.Run(False, -1, "skipped: lint failed")
     return {"lint": dataclasses.asdict(lint), "tests": dataclasses.asdict(tests)}
@@ -91,11 +91,11 @@ def job_measure(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     from lab.infra.runner import artifacts, profiles
     from lab.infra.sandbox import build
     from lab.evaltools import _why, run_regimes
-    t = target.load()
+    t = target_spec.load()
     rows = [] if args["passive"] else None
     results, ready, failed = [], {}, {}
     try:
-        with engine.using(build.python_for(inputs["tree"])), container.quiet(args.get("workbench")) as killed:
+        with engine_paths.using(build.python_for(inputs["tree"])), container.quiet(args.get("workbench")) as killed:
             for prof, names in profiles.launches(inputs["tree"], t, args["names"]):
                 where = None
                 if args["passive"]:
@@ -137,11 +137,11 @@ def job_equiv(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     from lab.gate.correctness.gate import Thresholds
     from lab.infra.sandbox import build
     from lab.infra.runner import profiles
-    t = target.load()
+    t = target_spec.load()
     if (inputs["prior"] / "equiv.outputs.jsonl").exists():
         shutil.copyfile(inputs["prior"] / "equiv.outputs.jsonl", out / "equiv.outputs.jsonl")
     enc = hooks.get("encoder") or crun.HFEncoder(t.model, t.chat_kwargs)
-    with engine.using(build.python_for(inputs["tree"])), container.quiet(args.get("workbench")) as killed, \
+    with engine_paths.using(build.python_for(inputs["tree"])), container.quiet(args.get("workbench")) as killed, \
             serve.Served(inputs["tree"], t.engine, log=out / ENGINE_LOG, jailed=args["jailed"], artifacts=out,
                          env_extra=profiles.env(t, args.get("profile"))) as srv:
         api = gate_client.Api(t.engine.api, t.chat_kwargs)
@@ -159,9 +159,9 @@ def job_evaluate(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     from lab.goal import Goal
     from lab.infra.sandbox import build
     from lab.profile import gpu
-    t = target.load()
-    goal = Goal.load(engine.ENV_ROOT / args["task"], engine.ENV_ROOT)
-    with engine.using(build.python_for(inputs["tree"])), container.quiet(args.get("workbench")) as killed, \
+    t = target_spec.load()
+    goal = Goal.load(engine_paths.ENV_ROOT / args["task"], engine_paths.ENV_ROOT)
+    with engine_paths.using(build.python_for(inputs["tree"])), container.quiet(args.get("workbench")) as killed, \
             serve.Served(inputs["tree"], t.engine, log=out / ENGINE_LOG, jailed=args["jailed"]) as srv:
         res = Evaluator(goal, t, t.engine.api).evaluate(srv.url, 1, args.get("base_score"), out)
         srv.exclusive()
@@ -174,12 +174,12 @@ def job_ab(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     from evals.loadgen import paired_load_ab, regime_measure
     from lab.infra.sandbox import build
     from lab.profile import gpu
-    t = target.load()
+    t = target_spec.load()
     runs = []
     with container.quiet(args.get("workbench")) as killed:
         for i, arm in enumerate(paired_load_ab.order(args["pairs"])):
             tree = inputs["base" if arm == "A" else "change"]
-            with engine.using(build.python_for(tree)), \
+            with engine_paths.using(build.python_for(tree)), \
                     serve.Served(tree, t.engine, log=out / f"engine-{i}.log", jailed=args["jailed"]) as srv:
                 ctx = regime_measure.Ctx.from_target(t, srv.url, seed=args["seed"])
                 got = paired_load_ab.fixed_load(ctx, args["concurrency"], args["requests"])
@@ -196,11 +196,11 @@ def job_live_ab(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     from evals.loadgen import paired_load_ab, regime_measure
     from lab.infra.sandbox import build
     from lab.profile import gpu
-    t = target.load()
+    t = target_spec.load()
     runs = []
     if args["a"].keys() != args["b"].keys():        # a setting only one arm sets would stay on for the other
         raise ValueError("live_ab: both arms must set the same settings")
-    with container.quiet(args.get("workbench")) as killed, engine.using(build.python_for(inputs["tree"])), \
+    with container.quiet(args.get("workbench")) as killed, engine_paths.using(build.python_for(inputs["tree"])), \
             serve.Served(inputs["tree"], t.engine, log=out / "engine.log", jailed=args["jailed"],
                          env_extra={"LIVE_SETTINGS": "1"}) as srv:
         ctx = regime_measure.Ctx.from_target(t, srv.url, seed=args["seed"])
@@ -223,10 +223,10 @@ def job_step_ab(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     from evals.loadgen.runner import summarize
     from lab.infra.sandbox import build
     from lab.kernels.eval import stepab
-    t = target.load()
+    t = target_spec.load()
     tree, env = stepab.prepare(inputs["tree"], args["candidate"], out / "tree", args.get("replay_every", 0))
     with container.quiet(args.get("workbench")) as killed:
-        with engine.using(build.python_for(tree)), \
+        with engine_paths.using(build.python_for(tree)), \
                 serve.Served(tree, t.engine, log=out / "engine.log", jailed=args["jailed"], env_extra=env) as srv:
             ctx = regime_measure.Ctx.from_target(t, srv.url, seed=args["seed"])
             pool = ctx.pool(args["corpus_class"])
@@ -244,7 +244,7 @@ def job_reference(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     """`args`: tasks, seconds. The correctness reference in `prior` continued into `out` for about `seconds` of
     generation; `complete` when its meta.json is written."""
     from lab.gate.correctness import hf, tasks
-    t = target.load()
+    t = target_spec.load()
     shutil.copytree(inputs["prior"], out, dirs_exist_ok=True)
     build = hooks.get("reference") or hf.reference
     meta = build(t.model, out, tasks.load(tuple(args["tasks"])), t.chat_kwargs, seconds=args["seconds"])
@@ -258,7 +258,7 @@ def job_profile(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
         py = build.python_for(inputs["tree"])
     except build.BuildFailed as e:              # returned as a failed run
         return {"returncode": -1, "output": str(e)[-3000:], "instrument": None, "argv": [], "head": "", "killed": []}
-    with engine.using(py), container.quiet(args.get("workbench")) as killed:
+    with engine_paths.using(py), container.quiet(args.get("workbench")) as killed:
         return {**_profile(inputs, out, args, hooks), "killed": killed}
 
 
@@ -269,9 +269,9 @@ def _profile(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     from lab.infra.runner import profiles
     from lab import proftools, tools as T
     tree, kind, a = inputs["tree"], args["kind"], args["args"]
-    env = profiles.env(target.load(), a["profile"]) if a.get("profile") else {}
+    env = profiles.env(target_spec.load(), a["profile"]) if a.get("profile") else {}
     if a.get("capture"):                         # the target's capture env
-        env = {**env, **((target.load().raw.get("kernels") or {}).get("capture_env") or {})}
+        env = {**env, **((target_spec.load().raw.get("kernels") or {}).get("capture_env") or {})}
     if a.get("capture_task"):                    # the task's capture env
         from lab.kernels.tasks import load as load_task
         env = {**env, **dict(load_task(a["capture_task"]).capture_env)}
@@ -292,7 +292,7 @@ def _profile(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     T.stage_harness(tree)
     window, warmup, source = T.workload(a, proftools.workload(a))
     prefix = ins["wrap"](exe, work)
-    commands, log, code = [[*prefix, target.load().engine.launch]], "", 0
+    commands, log, code = [[*prefix, target_spec.load().engine.launch]], "", 0
     run = hooks.get("profile_runner") or T.default_profile_runner
     try:
         run(tree, window, warmup, work / "bundle", source=source, prefix=prefix, read=read, env=env,
@@ -501,11 +501,11 @@ def load(**hooks):
     if record is None or record.state != "running":
         raise WorkerError(f"{v.name} is not running: start it with `lab vm start` and set it up first")
     spec = Path(os.environ.get("LAB_TARGET", "")).resolve()
-    if not spec.is_relative_to(engine.ENV_ROOT):
+    if not spec.is_relative_to(engine_paths.ENV_ROOT):
         raise WorkerError(f"LAB_TARGET must be inside this repo to be found on the worker: {spec}")
     home = lambda p: p.replace("~", "$HOME", 1)       # noqa: E731 - expanded by the worker's shell
     return Remote(["ssh", *v.ssh_opts, vm.ssh_target(v, record)], v.env_dir, home(v.remote_dir) + "/.venv/bin/python",
-                  {"LAB_TARGET": spec.relative_to(engine.ENV_ROOT).as_posix(), "LAB_ENGINE_REPO": home(v.remote_dir)},
+                  {"LAB_TARGET": spec.relative_to(engine_paths.ENV_ROOT).as_posix(), "LAB_ENGINE_REPO": home(v.remote_dir)},
                   rsh=f"ssh {shlex.join(v.ssh_opts)}", sudo=v.login != "root")
 
 
@@ -526,7 +526,7 @@ def recovered():
 # -- the worker host's side ---------------------------------------------------------------------------------------
 
 def cache_dir() -> Path:
-    return Path(os.environ.get("LAB_WORKER_CACHE") or engine.ENV_ROOT / "local" / "runs" / "worker-cache")
+    return Path(os.environ.get("LAB_WORKER_CACHE") or engine_paths.ENV_ROOT / "local" / "runs" / "worker-cache")
 
 
 def _put(sha: str, data: bytes) -> None:
@@ -585,7 +585,7 @@ def _workbench(req: dict) -> dict:
     if os.environ.get("SUDO_UID"):                  # sshd binds the tunnel's socket here as the login user
         os.chown(sock_dir, int(os.environ["SUDO_UID"]), int(os.environ["SUDO_GID"]))
     (sock_dir / "proxy.sock").unlink(missing_ok=True)
-    scratch = engine.ENV_ROOT / "local" / "runs" / "remote" / "scratch" / req["session"]
+    scratch = engine_paths.ENV_ROOT / "local" / "runs" / "remote" / "scratch" / req["session"]
     argv = agent.workbench_command(req["name"], Path(req["workspace"]), scratch, agent_cli(req["sdk_version"]),
                                    sock_dir=sock_dir)
     return {"argv": argv, "sock": str(sock_dir / "proxy.sock")}
@@ -601,7 +601,7 @@ def main(argv: list[str] | None = None) -> int:
     elif argv[:1] == ["run"] and len(argv) == 2 and argv[1] in JOBS:
         sys.stdout.buffer.write(_run_job(argv[1], json.loads(sys.stdin.buffer.read())))
     elif argv == ["root"]:
-        print(engine.ENV_ROOT)
+        print(engine_paths.ENV_ROOT)
     elif argv[:1] == ["mkdir"] and len(argv) == 2:
         Path(argv[1]).mkdir(parents=True, exist_ok=True)
     elif argv == ["workbench"]:

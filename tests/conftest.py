@@ -11,9 +11,9 @@ import pytest
 # Every lab test runs against the example target unless the caller chose one.
 os.environ.setdefault("LAB_TARGET", str(pathlib.Path(__file__).resolve().parents[1] / "evals" / "targets" / "inference-server.toml"))
 
-from lab.targets import engine  # noqa: E402
+from evals.targets import engine_paths  # noqa: E402
 
-_src = engine.repo() / "src"
+_src = engine_paths.repo() / "src"
 if _src.is_dir() and str(_src) not in sys.path:
     sys.path.insert(0, str(_src))
 # The grader runs lint and tests with this interpreter.
@@ -29,7 +29,7 @@ def pytest_configure(config):
 def stub_backend_cls():
     """The engine's own test StubBackend, loaded from the engine repo's tests/."""
     pytest.importorskip("inference_server.server", reason="needs the engine and its deps", exc_type=ImportError)
-    path = engine.repo() / "tests" / "stub_backend.py"
+    path = engine_paths.repo() / "tests" / "stub_backend.py"
     if not path.exists():
         pytest.skip(f"no {path}")
     spec = importlib.util.spec_from_file_location("engine_stub_backend", path)

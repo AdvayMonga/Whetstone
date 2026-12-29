@@ -105,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
 def experiment_command(cmd: str, argv: list[str]) -> str:
     from lab.records import ledger
     from lab import researcher_run
-    from lab.targets import engine
+    from evals.targets import engine_paths
     if cmd == "start":
         ap = argparse.ArgumentParser(prog="lab start", description="a run whose workspace is BASE plus the files "
                                      "CHANGE touched inside the write surface; prints the run id")
@@ -114,7 +114,7 @@ def experiment_command(cmd: str, argv: list[str]) -> str:
         ap.add_argument("--change", required=True)
         ap.add_argument("--budget", type=float, required=True, help="dollars of GPU time for this run")
         a = ap.parse_args(argv)
-        return researcher_run.start(a.repo or engine.repo(), a.base, a.change, a.budget, ledger.ROOT, researcher_run.RUNS)
+        return researcher_run.start(a.repo or engine_paths.repo(), a.base, a.change, a.budget, ledger.ROOT, researcher_run.RUNS)
     pre = argparse.ArgumentParser(prog=f"lab {cmd}", add_help=False)
     pre.add_argument("--run")
     run = pre.parse_known_args(argv)[0].run

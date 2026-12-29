@@ -61,11 +61,11 @@ def test_budget_resumes_from_the_ledger(tmp_path):
 
 
 def test_engine_commit_is_none_for_a_dirty_tree_when_asked(tmp_path):
-    from lab.targets import engine
+    from evals.targets import engine_paths
     from tests.lab_fixtures import make_repo
     repo = make_repo(tmp_path)
-    head = engine.commit(repo)
-    assert len(head) == 40 and engine.commit(repo, clean=True) == head
+    head = engine_paths.commit(repo)
+    assert len(head) == 40 and engine_paths.commit(repo, clean=True) == head
     (repo / "README.md").write_text("changed\n")
-    assert engine.commit(repo, clean=True) is None and engine.commit(repo) == head
-    assert engine.commit(tmp_path / "nowhere") is None
+    assert engine_paths.commit(repo, clean=True) is None and engine_paths.commit(repo) == head
+    assert engine_paths.commit(tmp_path / "nowhere") is None

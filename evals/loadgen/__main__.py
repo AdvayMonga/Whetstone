@@ -9,7 +9,7 @@ import json
 import sys
 import time
 
-from evals.targets import target
+from evals.targets import target_spec
 
 from . import regime_measure
 from evals.regimes import REGIMES, cold_start
@@ -29,7 +29,7 @@ def _cpus(spec: str | None) -> list[int] | None:
 
 def main():
     ap = argparse.ArgumentParser(prog="lab regimes", description="measure a live server under the ten regimes")
-    target.add_argument(ap)
+    target_spec.add_argument(ap)
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")
     r.add_argument("regimes", help=f"comma-separated, or 'all': {', '.join(REGIMES)}")
@@ -51,7 +51,7 @@ def main():
     c.add_argument("--expect", default="42"); c.add_argument("--timeout", type=float, default=1800.0)
     c.add_argument("--no-warm", action="store_true"); c.add_argument("--log-dir"); c.add_argument("--out")
     a = ap.parse_args()
-    t = target.load(a.target)
+    t = target_spec.load(a.target)
 
     if a.cmd == "cold-start":
         res = cold_start.run(a.url, t.model, a.cmd, a.expect, a.timeout, warm=not a.no_warm, log_dir=a.log_dir)

@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from evals.targets import target
-from lab.targets import engine
+from evals.targets import target_spec
+from evals.targets import engine_paths
 from lab.infra.runner import serve, worker
 from lab.infra.sandbox import grader
 from tests.lab_fixtures import make_repo
@@ -29,15 +29,15 @@ def remote(tmp_path, monkeypatch):
     spec = _target(tmp_path, repo, tmp_path / "ref")
     monkeypatch.setenv("LAB_TARGET", str(spec))
     monkeypatch.setenv("LAB_ENGINE_REPO", str(repo))
-    target._cache.clear()
+    target_spec._cache.clear()
     tree = tmp_path / "tree"
     grader.export(repo, "HEAD", tree)
-    r = worker.Remote([], str(engine.ENV_ROOT), sys.executable, {"LAB_WORKER_CACHE": str(tmp_path / "cache")})
+    r = worker.Remote([], str(engine_paths.ENV_ROOT), sys.executable, {"LAB_WORKER_CACHE": str(tmp_path / "cache")})
     calls = []
     run = r._run
     r._run = lambda command, stdin=b"": calls.append(command.split()[0]) or run(command, stdin)
     yield r, tree, calls
-    target._cache.clear()
+    target_spec._cache.clear()
 
 
 def test_tree_sha_covers_content_and_exec_bit_and_refuses_links(tmp_path):
@@ -241,7 +241,7 @@ def test_a_job_whose_vm_stopped_runs_again_on_the_vm_brought_back(tmp_path, monk
 def test_ab_serves_base_and_change_in_a_b_b_a_order_at_one_load(tmp_path, monkeypatch):
     from evals.loadgen import paired_load_ab
     from lab.infra.sandbox import build
-    monkeypatch.setattr(worker.target, "load", lambda: type("T", (), {"engine": None})())
+    monkeypatch.setattr(worker.target_spec, "load", lambda: type("T", (), {"engine": None})())
     monkeypatch.setattr(build, "python_for", lambda tree: sys.executable)
     served = []
 
@@ -277,9 +277,9 @@ def test_live_ab_serves_once_and_sets_each_arm_on_the_running_engine(tmp_path, m
     from contextlib import nullcontext
     from evals.loadgen import paired_load_ab, regime_measure
     from lab.infra.sandbox import build
-    monkeypatch.setattr(worker.target, "load", lambda: type("T", (), {"engine": None})())
+    monkeypatch.setattr(worker.target_spec, "load", lambda: type("T", (), {"engine": None})())
     monkeypatch.setattr(build, "python_for", lambda tree: sys.executable)
-    monkeypatch.setattr(worker.engine, "using", lambda py: nullcontext())
+    monkeypatch.setattr(worker.engine_paths, "using", lambda py: nullcontext())
     served, state = [], {}
 
     class Served:

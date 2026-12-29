@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from evals.targets import target
+from evals.targets import target_spec
 
 GPU = {"name": "Fake GPU", "driver_version": "1.0"}
 
@@ -49,7 +49,7 @@ class FakeWorker:
         return {"complete": True}
 
 
-def make_target(tmp_path: Path, repo: Path, reference: bool = True) -> target.Target:
+def make_target(tmp_path: Path, repo: Path, reference: bool = True) -> target_spec.Target:
     ref = tmp_path / "reference"
     if reference:
         ref.mkdir()
@@ -76,7 +76,7 @@ conversational = {{ ttft_s = 0.25, tpot_s = 0.05 }}
 [corpus]
 dir = "{tmp_path / 'no-corpus'}"
 ''')
-    return target.parse(spec)
+    return target_spec.parse(spec)
 
 
 def make_peaks(tmp_path: Path) -> Path:

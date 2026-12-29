@@ -13,7 +13,7 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-from evals.targets import target
+from evals.targets import target_spec
 from lab.goal import Benchmark, Goal
 
 KL_CONCURRENCY = 32
@@ -74,7 +74,7 @@ class Evaluator:
     """Checks and measures an engine serving `goal` for target `t`'s model, limits and correctness reference; `api`:
     the engine's API dialect; `metrics`: its Prometheus page, read over each measurement when given."""
 
-    def __init__(self, goal: Goal, t: target.Target, api: str, metrics: Metrics | None = None):
+    def __init__(self, goal: Goal, t: target_spec.Target, api: str, metrics: Metrics | None = None):
         self.goal, self.t, self.api, self.metrics = goal, t, api, metrics
 
     def check(self, url: str, base_score: float | None, work: Path) -> dict:

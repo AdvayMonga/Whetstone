@@ -12,8 +12,8 @@ ENV_ROOT = Path(__file__).resolve().parents[2]
 
 def repo() -> Path:
     """The target's engine repo (LAB_ENGINE_REPO overrides)."""
-    from evals.targets import target
-    return target.load().engine_repo
+    from evals.targets import target_spec
+    return target_spec.load().engine_repo
 
 
 _using: list[str] = []
@@ -33,8 +33,8 @@ def python() -> str:
     """The target's engine interpreter (LAB_ENGINE_PYTHON overrides); this interpreter if that file does not exist."""
     if _using:
         return _using[-1]
-    from evals.targets import target
-    py = target.load().engine_python
+    from evals.targets import target_spec
+    py = target_spec.load().engine_python
     return py if Path(py).exists() else sys.executable
 
 

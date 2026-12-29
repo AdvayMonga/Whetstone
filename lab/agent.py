@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 
 from lab import apiproxy
 from lab import live
-from lab.targets import engine
+from evals.targets import engine_paths
 from lab.infra.runner.worker import WorkerLost
 from lab.infra.sandbox import container, jail
 from lab.infra.sandbox.grader import HF_HUB
@@ -135,13 +135,13 @@ def workbench_command(name: str, ws: Path, scratch: Path, cli: Path, base_url: s
     home, tmp = _scratch(scratch)
     ws = Path(ws).resolve()
     env = cli_env(home, tmp, ws, base_url or f"http://127.0.0.1:{PROXY_PORT_IN}")
-    env["PATH"] = f"{Path(engine.python()).parent}:{SYSTEM_PATH}"      # the agent's `python` is the engine's
+    env["PATH"] = f"{Path(engine_paths.python()).parent}:{SYSTEM_PATH}"      # the agent's `python` is the engine's
     command = [str(cli)] if sock_dir is None else [
         "sh", "-c", f'socat TCP-LISTEN:{PROXY_PORT_IN},bind=127.0.0.1,fork,reuseaddr UNIX-CONNECT:{sock_dir}/proxy.sock '
         '& exec "$0" "$@"', str(cli)]
     writable = [home.resolve(), tmp.resolve(), ws] + ([Path(sock_dir)] if sock_dir else [])
-    return container.workbench_argv(name, ws, command, env, writable, [engine.venv(), *_weights(), cli.parent],
-                                    engine.python())
+    return container.workbench_argv(name, ws, command, env, writable, [engine_paths.venv(), *_weights(), cli.parent],
+                                    engine_paths.python())
 
 
 def _live(msg, spent_usd: float) -> None:
@@ -193,13 +193,13 @@ class ClaudeAgentSDK:
             tmp_root = "/private/tmp" if sys.platform == "darwin" else "/tmp"
             cli_tmp = Path(f"{tmp_root}/claude-{os.getuid()}")    # the CLI's own per-project scratch
             cli_tmp.mkdir(parents=True, exist_ok=True)
-            config = jail.settings([home.resolve(), tmp.resolve(), ws, cli_tmp.resolve()], engine.venv(),
-                                   [base_url.removeprefix("http://")], readonly=_weights(), python=engine.python(),
+            config = jail.settings([home.resolve(), tmp.resolve(), ws, cli_tmp.resolve()], engine_paths.venv(),
+                                   [base_url.removeprefix("http://")], readonly=_weights(), python=engine_paths.python(),
                                    local_binding=True)     # lets srt on macOS reach 127.0.0.1
             argv = jail.wrap(config, spec.scratch / "srt.json", [str(cli)])
             keep = " ".join(f'"{k}=${k}"' for k in PASS_ENV)
             sets = " ".join(f"{k}={shlex.quote(v)}" for k, v in cli_env(home, tmp, ws, base_url).items())
-            line = f'exec env -i {keep} "PATH={Path(engine.python()).parent}:$PATH" {sets} {shlex.join(argv)} "$@"'
+            line = f'exec env -i {keep} "PATH={Path(engine_paths.python()).parent}:$PATH" {sets} {shlex.join(argv)} "$@"'
         script.write_text(f"#!/bin/bash\n{line}\n")
         script.chmod(0o700)
         return script

@@ -12,7 +12,7 @@ import time
 import uuid
 from pathlib import Path
 
-from lab.targets import engine
+from evals.targets import engine_paths
 
 JOB = "lab.loop.loop_run_on_vm"
 TASK = "lab/tasks/single_stream.toml"
@@ -32,13 +32,13 @@ def main(argv: list[str] | None = None) -> int:
     run = f"run-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
     try:
         run_turns.plan(run, a.n, a.budget)
-        task = (Path(a.task).resolve() if a.task else engine.ENV_ROOT / TASK).relative_to(engine.ENV_ROOT).as_posix()
-        Goal.load(engine.ENV_ROOT / task, engine.ENV_ROOT)
+        task = (Path(a.task).resolve() if a.task else engine_paths.ENV_ROOT / TASK).relative_to(engine_paths.ENV_ROOT).as_posix()
+        Goal.load(engine_paths.ENV_ROOT / task, engine_paths.ENV_ROOT)
     except (ValueError, OSError, KeyError) as e:
         print(f"lab run: nothing was started. {e}", file=sys.stderr)
         return 2
     v = vm.VM()
-    ref, unready = engine_ref(engine.repo())
+    ref, unready = engine_ref(engine_paths.repo())
     problems = (*setup(v), *unready)
     if problems:
         print("lab run: nothing was started.\n" + "\n".join(f"- {p.what}\n  fix: {p.fix}" for p in problems),

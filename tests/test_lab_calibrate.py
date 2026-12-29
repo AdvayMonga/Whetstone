@@ -6,7 +6,7 @@ import json
 import pytest
 
 from lab.infra.context import ceiling_context
-from evals.targets import target
+from evals.targets import target_spec
 from tests.test_validity_ceiling import QWEN3_30B_A3B
 
 GPU = {"name": "NVIDIA H200", "driver_version": "580.1", "clocks.sm": "1980"}
@@ -25,7 +25,7 @@ def results(regime="single_stream", objective="tpot_p99_s", value=0.02, better="
 @pytest.fixture
 def t(monkeypatch):
     monkeypatch.setattr(ceiling_context, "model_config", lambda model: QWEN3_30B_A3B)
-    return target.load()
+    return target_spec.load()
 
 
 def test_results_get_ceiling_pct_and_shape(t):

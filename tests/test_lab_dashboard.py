@@ -8,7 +8,7 @@ import pytest
 from lab import dashboard, live
 from lab import evaltools, session
 from lab.records import ledger
-from evals.targets import target
+from evals.targets import target_spec
 from lab.agent import AgentReply
 from evals.regimes import REGIMES
 from evals.loadgen.timed_chat_request import Row
@@ -64,9 +64,9 @@ def test_load_progress_is_written_for_the_seen_split_only(tmp_path, monkeypatch)
         return {}
     monkeypatch.setitem(REGIMES, "fake", fake)
     live.path = tmp_path / "live.jsonl"
-    evaltools.run_regimes("http://127.0.0.1:1", target.load(), ["fake"], "heldout", "min", 0)
+    evaltools.run_regimes("http://127.0.0.1:1", target_spec.load(), ["fake"], "heldout", "min", 0)
     assert not live.path.exists()
-    evaltools.run_regimes("http://127.0.0.1:1", target.load(), ["fake"], "seen", "min", 0)
+    evaltools.run_regimes("http://127.0.0.1:1", target_spec.load(), ["fake"], "seen", "min", 0)
     regime, probe = lines(live.path)
     assert regime["regime"] == "fake"
     assert probe["n"] == 2 and probe["ok"] == 1 and probe["ttft_p99_s"] == 0.1 and probe["tpot_p50_s"] == 0.01

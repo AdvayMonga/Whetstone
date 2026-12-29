@@ -31,8 +31,8 @@ def test_step_times_by_batch_and_the_faster_path(tmp_path):
 
 
 def test_crossover_reruns_on_a_changed_setting_and_marks_a_megakernel_that_never_ran(tmp_path, monkeypatch):
-    import evals.targets.target
-    monkeypatch.setattr(evals.targets.target, "load", lambda: types.SimpleNamespace(engine=types.SimpleNamespace(env={"W": "1"})))
+    import evals.targets.target_spec
+    monkeypatch.setattr(evals.targets.target_spec, "load", lambda: types.SimpleNamespace(engine=types.SimpleNamespace(env={"W": "1"})))
     ran = []
 
     def run(argv, env, **k):

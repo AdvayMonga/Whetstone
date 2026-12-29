@@ -10,7 +10,7 @@ import pytest
 
 from lab.records import ledger
 from lab.infra.runner import serve
-from evals.targets import target
+from evals.targets import target_spec
 from lab.budget import Budget
 from lab.session import Session
 from lab.tools import Toolbox
@@ -95,7 +95,7 @@ def lab(tmp_path, monkeypatch):
     monkeypatch.setenv("LAB_TARGET", str(spec))
     monkeypatch.setenv("LAB_ENGINE_REPO", str(repo))
     monkeypatch.setenv("LAB_ENGINE_PYTHON", sys.executable)
-    target._cache.clear()
+    target_spec._cache.clear()
     ws = Workspace(repo, "HEAD", tmp_path / "ws", tmp_path / "ledger"); ws.create()
     run_dir = tmp_path / "run"; run_dir.mkdir()
     s = Session("r1", "r1-s1", run_dir, ws, Budget.resume(5.0, "r1", tmp_path / "ledger"), tmp_path / "ledger")
@@ -112,7 +112,7 @@ def lab(tmp_path, monkeypatch):
     yield tb, s
     regime_measure.TIERS["min"].update(saved); regime_measure.TIERS["full"].update(probe_s=60.0, final_s=600.0); regime_measure.ARRIVALS = think
     runner.MAX_CLIENT_LAG_S = lag
-    target._cache.clear()
+    target_spec._cache.clear()
 
 
 def test_bench_serves_and_measures(lab):
@@ -222,7 +222,7 @@ def test_submit_needs_an_equiv_and_a_bench_then_records_one_aggregate_per_metric
     rec = next(r for r in ledger.records(s.ledger_root, kind="submit") if r.get("config", {}).get("split") == "heldout")
     assert "result" not in rec and rec["metrics"] == out["metrics"]        # the ledger's held-out shape, nothing else
     from lab import evaltools
-    assert evaltools.holdout_guard(target.load()).state()["n_queries"] == 1
+    assert evaltools.holdout_guard(target_spec.load()).state()["n_queries"] == 1
     assert (s.run_dir / "base-heldout-min.json").exists()
 
 
@@ -246,19 +246,19 @@ def test_submit_reports_no_heldout_delta_without_a_seen_delta(lab, monkeypatch, 
     root = tmp_path / "noise-ledger"
     band = {"regime": "single_stream", "band_pct": 1.0, "server": "engine"}
     ledger.append({"kind": "noise", "result": {**band, "target": "other"}}, root)
-    assert evaltools.noise_band_pct("single_stream", target.load(), root) is None
-    ledger.append({"kind": "noise", "result": {**band, "target": target.load().name}}, root)
-    assert evaltools.noise_band_pct("single_stream", target.load(), root) == 1.0
+    assert evaltools.noise_band_pct("single_stream", target_spec.load(), root) is None
+    ledger.append({"kind": "noise", "result": {**band, "target": target_spec.load().name}}, root)
+    assert evaltools.noise_band_pct("single_stream", target_spec.load(), root) == 1.0
     # the latest band counts, whatever the engine commit
-    ledger.append({"kind": "noise", "result": {**band, "target": target.load().name, "engine_commit": "abc",
+    ledger.append({"kind": "noise", "result": {**band, "target": target_spec.load().name, "engine_commit": "abc",
                                                "band_pct": 2.0}}, root)
-    assert evaltools.noise_band_pct("single_stream", target.load(), root) == 2.0
+    assert evaltools.noise_band_pct("single_stream", target_spec.load(), root) == 2.0
     # only on the corpus version it was measured on
     import dataclasses
 
     from evals.traces import CORPUS_DIR
     from evals.loadgen.workload import corpus_version
-    t = dataclasses.replace(target.load(), corpus_dir=CORPUS_DIR)
+    t = dataclasses.replace(target_spec.load(), corpus_dir=CORPUS_DIR)
     ledger.append({"kind": "noise", "result": {**band, "target": t.name, "corpus_version": "old", "band_pct": 3.0}}, root)
     assert evaltools.noise_band_pct("single_stream", t, root) == 2.0
     ledger.append({"kind": "noise", "result": {**band, "target": t.name, "band_pct": 4.0,
@@ -281,9 +281,9 @@ def test_submit_scores_the_task(lab, tmp_path):
 
 def test_tools_refuse_cleanly_when_the_engine_does_not_start(lab, monkeypatch):
     tb, s = lab
-    t = target.load()
-    broken = target.Server("python -c 'import sys; sys.exit(3)'", {}, "/health", "vllm", 5.0)
-    monkeypatch.setattr(target, "load", lambda path=None: t.__class__(**{**t.__dict__, "engine": broken}))
+    t = target_spec.load()
+    broken = target_spec.Server("python -c 'import sys; sys.exit(3)'", {}, "/health", "vllm", 5.0)
+    monkeypatch.setattr(target_spec, "load", lambda path=None: t.__class__(**{**t.__dict__, "engine": broken}))
     assert tb.bench({}).startswith("bench failed: engine did not start")
     rec = list(ledger.records(s.ledger_root, kind="bench"))[-1]
     assert rec["result"]["verdict"] == "error"
@@ -334,7 +334,7 @@ def test_a_measurement_shared_with_another_gpu_process_is_contaminated_and_never
     assert rec["verdict"] == "contaminated" and rec["gpu_processes"] == [AGENT_PROC] and "metrics" not in rec
     calls.clear()
     with pytest.raises(serve.Contaminated):
-        tb.base_seen(target.load(), ["single_stream"])
+        tb.base_seen(target_spec.load(), ["single_stream"])
     assert not list(s.run_dir.glob("base-*.json"))
 
 
@@ -342,7 +342,7 @@ def test_the_engines_own_gpu_processes_are_not_foreign(lab, monkeypatch):
     import time
     from lab.profile import gpu
     tb, s = lab
-    srv = serve.Served(tb._pristine(), target.load().engine, jailed=False)
+    srv = serve.Served(tb._pristine(), target_spec.load().engine, jailed=False)
     monkeypatch.setattr(serve, "POLL_S", 0.05)
     monkeypatch.setattr(gpu, "compute_apps", lambda: [] if srv.proc is None else
                         [{"pid": srv.proc.pid, "used_mib": 1, "name": "engine"}])
@@ -398,9 +398,9 @@ def test_baseline_is_measured_once_per_run_and_briefed_with_one_ledger_record(la
 def test_a_base_that_will_not_serve_is_briefed_as_a_fact(lab, monkeypatch, tmp_path):
     from lab import session
     tb, s = lab
-    t = target.load()
-    broken = target.Server("python -c 'import sys; sys.exit(3)'", {}, "/health", "vllm", 5.0)
-    monkeypatch.setattr(target, "load", lambda path=None: t.__class__(**{**t.__dict__, "engine": broken}))
+    t = target_spec.load()
+    broken = target_spec.Server("python -c 'import sys; sys.exit(3)'", {}, "/health", "vllm", 5.0)
+    monkeypatch.setattr(target_spec, "load", lambda path=None: t.__class__(**{**t.__dict__, "engine": broken}))
     cfg = session.RunConfig(goal="g", budget_usd=2.0, repo=s.workspace.repo, runs_dir=tmp_path / "runs",
                             ledger_root=tmp_path / "led", run_id="rx", max_sessions=1)
     p = TwoSessions()

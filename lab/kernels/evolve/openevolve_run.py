@@ -99,8 +99,8 @@ def setting(task, sets: dict, device: str, tol: dict) -> str:
         out.append(f"A captured call at shape {example[0]} (each tensor by shape and dtype): {json.dumps(example[1])}")
     out.append(_hardware(device))
     try:
-        from evals.targets import target
-        out.append(f"The engine's launch settings: {json.dumps(target.load().engine.env, sort_keys=True)}")
+        from evals.targets import target_spec
+        out.append(f"The engine's launch settings: {json.dumps(target_spec.load().engine.env, sort_keys=True)}")
     except Exception:                           # noqa: BLE001  no target: nothing to state
         pass
     if task.graphs:
@@ -406,8 +406,8 @@ def _target_tolerances(task=None) -> dict | None:
     if task is not None and task.tolerances:     # a public benchmark's own, never the engine target's
         return task.tolerances
     try:
-        from evals.targets import target
-        return (target.load().raw.get("kernels") or {}).get("tolerances")
+        from evals.targets import target_spec
+        return (target_spec.load().raw.get("kernels") or {}).get("tolerances")
     except Exception:                           # noqa: BLE001  no target: the checker's defaults
         return None
 

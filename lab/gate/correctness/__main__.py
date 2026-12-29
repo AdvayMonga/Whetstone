@@ -6,12 +6,12 @@ from __future__ import annotations
 import argparse
 import os
 
-from evals.targets import target
+from evals.targets import target_spec
 
 
 def main():
     ap = argparse.ArgumentParser(prog="lab correctness", description="correctness gate against live servers")
-    target.add_argument(ap)
+    target_spec.add_argument(ap)
     sub = ap.add_subparsers(dest="step", required=True)
     r = sub.add_parser("reference"); r.add_argument("--out", required=True)
     r.add_argument("--tasks", help="comma-separated (default: the target's)")
@@ -23,7 +23,7 @@ def main():
     a = ap.parse_args()
     if a.target:
         os.environ["LAB_TARGET"] = a.target        # the worker's jobs read the target from the environment
-    t = target.load()
+    t = target_spec.load()
     from lab.gate.correctness import gate_client, gate_run
     from lab.gate.correctness.gate import Thresholds
     th = Thresholds(max_kl=t.max_kl, min_length_ratio=t.min_length_ratio)

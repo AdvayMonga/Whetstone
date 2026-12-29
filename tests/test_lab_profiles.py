@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 
 from lab.infra.runner import profiles
-from evals.targets import target
+from evals.targets import target_spec
 
 SPEC = '''
 [model]
@@ -20,7 +20,7 @@ lint = "true"
 def _target(tmp_path, extra: str = 'profiles = "profiles.toml"\nprofile_env = "ENGINE_PROFILE"\n'):
     p = tmp_path / "t.toml"
     p.write_text(SPEC + extra)
-    return target.parse(p)
+    return target_spec.parse(p)
 
 
 def test_no_file_or_no_target_setting_means_one_general_launch(tmp_path):

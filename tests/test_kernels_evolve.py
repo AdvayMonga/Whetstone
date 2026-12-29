@@ -499,7 +499,7 @@ def test_the_jail_sees_a_fresh_tree_and_a_copied_harness_never_this_repo():
     with tempfile.TemporaryDirectory() as d:
         h = jailed.stage_harness(Path(d) / "h")
         names = {p.relative_to(h).as_posix() for p in h.rglob("*") if p.is_file()}
-        assert "lab/kernels/eval/core.py" in names and "evals/targets/target.py" in names and "lab/infra/context/peaks.py" in names
+        assert "lab/kernels/eval/core.py" in names and "evals/targets/target_spec.py" in names and "lab/infra/context/peaks.py" in names
         assert not any(n.startswith(("local", "evals/traces", "lab/records", "evals/public")) or n.endswith(".env") for n in names)
     seen, saved = {}, (jail.backend, container.available, container._docker, grader.subprocess.run)
 

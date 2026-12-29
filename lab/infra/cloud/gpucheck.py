@@ -18,7 +18,7 @@ import time
 import traceback
 from pathlib import Path
 
-from lab.targets import engine
+from evals.targets import engine_paths
 from lab.profile import gpu
 from lab.infra.runner import serve, worker
 from lab.infra.sandbox import container, grader
@@ -38,7 +38,7 @@ def check(name: str):
 def base_tree(root: Path) -> Path:
     """The worker's engine checkout as a two-commit tree (base, empty change)."""
     tree = root / "base"
-    shutil.copytree(engine.repo(), tree, ignore=shutil.ignore_patterns(".venv", ".git", "__pycache__", "*.pyc"))
+    shutil.copytree(engine_paths.repo(), tree, ignore=shutil.ignore_patterns(".venv", ".git", "__pycache__", "*.pyc"))
     grader._commit(tree, "base", init=True)
     grader._commit(tree, "change")
     return tree
@@ -46,9 +46,9 @@ def base_tree(root: Path) -> Path:
 
 def holder(name: str, wb: bool, tmp: Path) -> subprocess.Popen:
     """A process holding 1 GiB of GPU memory: in a workbench container (`wb`) or on the host."""
-    py = engine.python()
+    py = engine_paths.python()
     if wb:
-        argv = container.workbench_argv(name, tmp, [py, "-c", HOLD], {"HOME": str(tmp)}, [tmp], [engine.venv()], py)
+        argv = container.workbench_argv(name, tmp, [py, "-c", HOLD], {"HOME": str(tmp)}, [tmp], [engine_paths.venv()], py)
     else:
         argv = [py, "-c", HOLD]
     p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -62,7 +62,7 @@ def holder(name: str, wb: bool, tmp: Path) -> subprocess.Popen:
 @check("jail_gpu")
 def jail_gpu(tmp: Path) -> str:
     """A measurement room (no network, read-only root, uid 10001) sees the GPU."""
-    argv = container.argv(container.new_name(), tmp, ["nvidia-smi", "-L"], {}, [tmp], [], engine.python(), gpu=True)
+    argv = container.argv(container.new_name(), tmp, ["nvidia-smi", "-L"], {}, [tmp], [], engine_paths.python(), gpu=True)
     out = subprocess.run(argv, capture_output=True, text=True, timeout=120)
     assert out.returncode == 0 and "GPU 0" in out.stdout, out.stdout + out.stderr
     return out.stdout.strip()
@@ -76,7 +76,7 @@ def workbench(tmp: Path) -> str:
               "echo pip-ok; python3 -c \"import socket; socket.create_connection(('169.254.169.254', 80), timeout=3)\" "
               "&& echo METADATA-REACHABLE || echo metadata-blocked")
     argv = container.workbench_argv(container.new_name(), tmp, ["sh", "-c", script], {"HOME": str(tmp)}, [tmp], [],
-                                    engine.python())
+                                    engine_paths.python())
     out = subprocess.run(argv, capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL)
     text = out.stdout + out.stderr
     assert out.returncode == 0 and "GPU 0" in text and "pip-ok" in text and "metadata-blocked" in text, text[-2000:]
@@ -158,7 +158,7 @@ def build_step(tmp: Path) -> str:
     """A dependency change is built from scratch (index-only network) and the built venv runs torch on the GPU."""
     from lab.infra.sandbox import build
     tree = tmp / "base"
-    shutil.copytree(engine.repo(), tree, ignore=shutil.ignore_patterns(".venv", ".git", "__pycache__", "*.pyc"))
+    shutil.copytree(engine_paths.repo(), tree, ignore=shutil.ignore_patterns(".venv", ".git", "__pycache__", "*.pyc"))
     grader._commit(tree, "base", init=True)
     uv = shutil.which("uv") or str(Path.home() / ".local" / "bin" / "uv")
     subprocess.run([uv, "add", "--no-sync", "six"], cwd=tree, check=True, capture_output=True)

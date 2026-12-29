@@ -17,7 +17,7 @@ import traceback
 from dataclasses import replace
 
 from lab.loop import record
-from lab.targets import engine
+from evals.targets import engine_paths
 
 MARGIN_S = 600.0        # the deadline's stop starts this long before the deadline
 
@@ -34,7 +34,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--deadline", type=float, required=True, help="epoch seconds by which the VM is stopped")
     a = ap.parse_args(argv)
     os.environ.update(json.loads(sys.stdin.read() or "{}"))       # the secrets: in this process's memory only
-    from evals.targets import target
+    from evals.targets import target_spec
     from lab.budget import gpu_rate
     from lab.configs import config_search
     from lab.configs.propose import Proposer
@@ -48,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
     from lab.records import ledger, sync
     from lab.records.remote import open_remote
     remote, provider = open_remote(), providers.load(os.environ.get("LAB_VM_PROVIDER", "nebius"))
-    work = engine.ENV_ROOT / "local" / "runs" / "configs" / a.run
+    work = engine_paths.ENV_ROOT / "local" / "runs" / "configs" / a.run
     work.mkdir(parents=True, exist_ok=True)
     if detach(work / "job.log"):
         print(f"started {a.run}", flush=True)
@@ -66,22 +66,22 @@ def main(argv: list[str] | None = None) -> int:
     try:
         sync.pull_ledger(ledger.ROOT, remote)
         for key in remote.keys(inputs_prefix(a.run)):            # the task, target and traffic, by the store
-            remote.get(key, engine.ENV_ROOT / key.removeprefix(inputs_prefix(a.run)))
-        t, task = target.load(), Task.parse(engine.ENV_ROOT / a.task, engine.ENV_ROOT)
+            remote.get(key, engine_paths.ENV_ROOT / key.removeprefix(inputs_prefix(a.run)))
+        t, task = target_spec.load(), Task.parse(engine_paths.ENV_ROOT / a.task, engine_paths.ENV_ROOT)
         if task.space.flags:                      # every flag of the image served, as the engine's own help lists them
             out = subprocess.run(task.space.flags.format(image=task.image or task.space.image), shell=True,
                                  capture_output=True, text=True, check=True).stdout
             task = replace(task, space=task.space.with_flags(out))
         task, grid = config_search.autotune(task) if a.grid else (task, None)
         ref = f"references/{t.reference_dir.name}/"     # built once per model, then kept in the store
-        if not target.reference_complete(t.reference_dir):
+        if not target_spec.reference_complete(t.reference_dir):
             for key in sorted(remote.keys(ref), key=lambda k: k.endswith("meta.json")):     # meta.json last: complete
                 remote.get(key, t.reference_dir / key.removeprefix(ref))
-        if not target.reference_complete(t.reference_dir):
+        if not target_spec.reference_complete(t.reference_dir):
             from lab.gate.correctness import hf
             from lab.infra.runner import worker
-            env = {"LAB_TARGET": os.environ["LAB_TARGET"], "LAB_ENGINE_REPO": str(engine.repo())}
-            hf.build(t.reference_dir, t.tasks, worker.Remote([], str(engine.ENV_ROOT), engine.python(), env, sudo=True))
+            env = {"LAB_TARGET": os.environ["LAB_TARGET"], "LAB_ENGINE_REPO": str(engine_paths.repo())}
+            hf.build(t.reference_dir, t.tasks, worker.Remote([], str(engine_paths.ENV_ROOT), engine_paths.python(), env, sudo=True))
             for p in sorted(t.reference_dir.iterdir(), key=lambda p: p.name == "meta.json"):
                 remote.put(ref + p.name, p)
         from lab.kernels.kernel_search_llm import Claude

@@ -23,7 +23,7 @@ from lab.loop.pick import pick
 from lab.loop.push import push
 from lab.loop.turn import turn, way
 from lab.records import ledger, sync
-from lab.targets import engine
+from evals.targets import engine_paths
 
 MARGIN_S = 600.0        # the deadline's stop starts this long before the deadline
 WAYS: dict = {}         # the ways a candidate is made, by `turn.way` of a gap's layer
@@ -57,7 +57,7 @@ def parts(provider, instance: str) -> run_turns.Parts:
     """The loop's parts on this VM: the model's pick, WAYS, pull requests on the engine repo, this VM's stop."""
     from lab.kernels.kernel_search_llm import Claude
     return run_turns.Parts(functools.partial(pick, ask=Claude()), functools.partial(turn, ways=WAYS),
-                      lambda c, body, branch, onto: push(c, body, engine.repo(), branch, onto),
+                      lambda c, body, branch, onto: push(c, body, engine_paths.repo(), branch, onto),
                       lambda: provider.stop_id(instance), lambda g: way(g.layer) in WAYS)
 
 
@@ -76,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     os.environ.update(json.loads(sys.stdin.read() or "{}"))       # the secrets: in this process's memory only
     os.environ.update(git_env(os.environ.get("GH_TOKEN")))
-    from evals.targets import target
+    from evals.targets import target_spec
     from lab.budget import gpu_rate
     from lab.infra.cloud import providers
     from lab.infra.runner import worker
@@ -84,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
     from lab.goal import Goal
     from lab.records.remote import open_remote
     remote, provider = open_remote(), providers.load(os.environ.get("LAB_VM_PROVIDER", "nebius"))
-    work = engine.ENV_ROOT / "local" / "runs" / "loop" / a.run
+    work = engine_paths.ENV_ROOT / "local" / "runs" / "loop" / a.run
     work.mkdir(parents=True, exist_ok=True)
     if detach(work / "job.log"):
         print(f"started {a.run}", flush=True)
@@ -100,11 +100,11 @@ def main(argv: list[str] | None = None) -> int:
     timer.start()
     try:
         sync.pull_ledger(ledger.ROOT, remote)
-        prepare(engine.repo(), a.origin, a.onto, a.commit)
-        env = {"LAB_TARGET": os.environ["LAB_TARGET"], "LAB_ENGINE_REPO": str(engine.repo())}
-        wk = worker.Remote([], str(engine.ENV_ROOT), engine.python(), env, sudo=True)
-        goal = Goal.load(engine.ENV_ROOT / a.task, engine.ENV_ROOT)
-        args = (run_turns.plan(a.run, a.n, a.budget, gpu_rate()[0], a.vm), a.task, goal, target.load(), wk,
+        prepare(engine_paths.repo(), a.origin, a.onto, a.commit)
+        env = {"LAB_TARGET": os.environ["LAB_TARGET"], "LAB_ENGINE_REPO": str(engine_paths.repo())}
+        wk = worker.Remote([], str(engine_paths.ENV_ROOT), engine_paths.python(), env, sudo=True)
+        goal = Goal.load(engine_paths.ENV_ROOT / a.task, engine_paths.ENV_ROOT)
+        args = (run_turns.plan(a.run, a.n, a.budget, gpu_rate()[0], a.vm), a.task, goal, target_spec.load(), wk,
                 parts(provider, a.instance), remote, work, a.onto)
     except BaseException as e:                   # noqa: BLE001  the VM is stopped whatever happened
         traceback.print_exc()

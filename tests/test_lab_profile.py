@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from evals.targets import target
+from evals.targets import target_spec
 from lab.profile import bundle, served_engine_profile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,7 +37,7 @@ def model():                                    # the engine's model process: th
 @pytest.fixture
 def served(tmp_path, monkeypatch):
     """The fake engine as the target's engine; `launch(top, main)` adds code at its top and before it serves."""
-    t = target.load()
+    t = target_spec.load()
 
     def launch(top: str = "", main: str = "") -> None:
         script = tmp_path / "engine.py"
@@ -45,8 +45,8 @@ def served(tmp_path, monkeypatch):
                           f"    runpy.run_path({str(FAKE)!r}, run_name='__main__')\n")
         eng = dataclasses.replace(t.engine, launch=f"python {script} --port {{port}} --token-s 0", env={},
                                   stats="/scheduler/stats", telemetry_env={}, startup_timeout_s=30)
-        monkeypatch.setattr(target, "load", lambda *a: dataclasses.replace(t, engine=eng))
-    monkeypatch.setattr(served_engine_profile.engine, "python", lambda: sys.executable)
+        monkeypatch.setattr(target_spec, "load", lambda *a: dataclasses.replace(t, engine=eng))
+    monkeypatch.setattr(served_engine_profile.engine_paths, "python", lambda: sys.executable)
     launch()
     return launch
 

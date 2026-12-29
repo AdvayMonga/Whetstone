@@ -21,7 +21,7 @@ from pathlib import Path
 from lab.kernels import archive
 from lab.kernels import run as runs
 from lab.records import ledger, sync
-from lab.targets import engine
+from evals.targets import engine_paths
 
 SAVE_S = 60.0           # between checks for a newly saved generation
 MARGIN_S = 600.0        # the end (save, delete) starts this long before the deadline
@@ -85,9 +85,9 @@ def search(task_name: str, regime: str, out: Path, stage) -> dict:
     task = load(task_name)
     tree = out / "tree"
     if not tree.is_dir():
-        shutil.copytree(engine.repo(), tree, ignore=shutil.ignore_patterns(".venv", ".git", "__pycache__"))
-    env = {"LAB_TARGET": os.environ["LAB_TARGET"], "LAB_ENGINE_REPO": str(engine.repo())}
-    w = worker.Remote([], str(engine.ENV_ROOT), engine.python(), env, sudo=True)
+        shutil.copytree(engine_paths.repo(), tree, ignore=shutil.ignore_patterns(".venv", ".git", "__pycache__"))
+    env = {"LAB_TARGET": os.environ["LAB_TARGET"], "LAB_ENGINE_REPO": str(engine_paths.repo())}
+    w = worker.Remote([], str(engine_paths.ENV_ROOT), engine_paths.python(), env, sudo=True)
 
     def profile(t, a):
         dest = out / "captures" / f"{a['corpus_class']}_{a['concurrency']}"
@@ -99,7 +99,7 @@ def search(task_name: str, regime: str, out: Path, stage) -> dict:
     caps = pipeline.captures(task, tree, profile, (regime,), out / "captures.json")
     if not caps:
         raise RuntimeError("no capture traffic produced calls to the task's entry point")
-    jail = pipeline.remote_env(["sh", "-c"], str(engine.ENV_ROOT), engine.python(), env, sudo=True)
+    jail = pipeline.remote_env(["sh", "-c"], str(engine_paths.ENV_ROOT), engine_paths.python(), env, sudo=True)
     region = task.name.startswith("region:")
     stage("hold" if region else "search")
     with pipeline.hold(task, caps, out, jail) if region else contextlib.nullcontext() as held:

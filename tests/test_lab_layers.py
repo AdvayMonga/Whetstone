@@ -58,11 +58,11 @@ def test_shares_come_from_the_window_only_and_add_up(tmp_path):
 
 
 def test_the_decode_floor_needs_a_target_and_peaks_and_says_so(tmp_path, monkeypatch):
-    from evals.targets import target
+    from evals.targets import target_spec
     b = bundle(tmp_path)
     out = layers.from_bundle(b)
     assert out["model_execution"]["pct_of_ceiling"] is None and "no target" in out["model_execution"]["ceiling_missing"]
-    out = layers.from_bundle(b, target.load())
+    out = layers.from_bundle(b, target_spec.load())
     me = out["model_execution"]
     if me["pct_of_ceiling"] is None:                      # no peaks file or no HF config
         assert me["ceiling_missing"]

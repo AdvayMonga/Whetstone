@@ -16,7 +16,7 @@ import uuid
 from pathlib import Path
 
 from lab.goal import TRAFFIC_FILES
-from lab.targets import engine
+from evals.targets import engine_paths
 
 JOB = "lab.configs.config_search_on_vm"
 
@@ -34,7 +34,7 @@ def inputs(task) -> list[Path]:
     if missing := [str(p) for p in files if not p.is_file()]:
         raise OSError(f"missing {', '.join(missing)}" + (" (`lab traffic import` writes the traffic)"
                                                           if g.traffic else ""))
-    return [p.resolve().relative_to(engine.ENV_ROOT) for p in files]
+    return [p.resolve().relative_to(engine_paths.ENV_ROOT) for p in files]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -52,8 +52,8 @@ def main(argv: list[str] | None = None) -> int:
     run = f"configs-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
     try:
         run_turns.plan(run, a.n, a.budget)
-        task = Path(a.task).resolve().relative_to(engine.ENV_ROOT).as_posix()
-        parsed = Task.parse(engine.ENV_ROOT / task, engine.ENV_ROOT)
+        task = Path(a.task).resolve().relative_to(engine_paths.ENV_ROOT).as_posix()
+        parsed = Task.parse(engine_paths.ENV_ROOT / task, engine_paths.ENV_ROOT)
         if parsed.goal.target is not None:
             os.environ["LAB_TARGET"] = str(parsed.goal.target)
         files = inputs(parsed)
@@ -77,7 +77,7 @@ def main(argv: list[str] | None = None) -> int:
         print(loop_run_status.billing(v))
         return 2
     for rel in files:
-        remote.put(inputs_prefix(run) + rel.as_posix(), engine.ENV_ROOT / rel)
+        remote.put(inputs_prefix(run) + rel.as_posix(), engine_paths.ENV_ROOT / rel)
     launch_kernel_search.go(v, run, [JOB, "--task", task, *(["--n", a.n] if a.n else []),
                        *(["--budget", f"{a.budget:g}"] if a.budget is not None else []),
                        *(["--grid", a.grid] if a.grid else [])])
