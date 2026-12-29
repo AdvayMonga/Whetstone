@@ -6,7 +6,7 @@ import json
 import threading
 from pathlib import Path
 
-from lab.apiproxy import cost_usd, price
+from whetstone.agents.apiproxy import cost_usd, price
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 WEB_SEARCH_USD = 0.01

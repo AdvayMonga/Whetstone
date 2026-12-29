@@ -12,7 +12,7 @@ from pathlib import Path
 
 from lab.infra.runner import artifacts, profiles, serve, worker
 from lab.infra.context import ceiling_context
-from lab import live
+from whetstone.agents import live
 from whetstone.records import ledger
 from evals.targets import target_spec
 from lab.gate.correctness.gate import Thresholds

@@ -7,7 +7,7 @@ import json
 import time
 from pathlib import Path
 
-path: Path | None = None            # set by lab.session.run for its run
+path: Path | None = None            # set by the run that is going
 
 
 def emit(event: str, **fields) -> None:

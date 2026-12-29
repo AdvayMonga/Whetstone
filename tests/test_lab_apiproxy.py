@@ -1,4 +1,4 @@
-"""lab.apiproxy against a fake Anthropic API: credential injection, usage pricing (JSON and SSE), the cap, refusals."""
+"""whetstone.agents.apiproxy against a fake Anthropic API: credential injection, usage pricing (JSON and SSE), the cap, refusals."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from lab import apiproxy
+from whetstone.agents import apiproxy
 
 USAGE = {"input_tokens": 1000, "output_tokens": 200, "cache_read_input_tokens": 5000,
          "cache_creation_input_tokens": 300,

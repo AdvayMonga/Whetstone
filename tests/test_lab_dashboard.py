@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from lab import live
+from whetstone.agents import live
 from lab.dashboard import dashboard
 from lab import session
 from lab.agent_tools import evaltools
