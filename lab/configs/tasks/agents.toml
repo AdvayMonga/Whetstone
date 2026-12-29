@@ -1,4 +1,4 @@
-# A config search task (lab/configs/task.py): multi-turn agent traffic on the target's model ($LAB_TARGET), served by
+# A config search task (lab/configs/config_search_task.py): multi-turn agent traffic on the target's model ($LAB_TARGET), served by
 # vLLM, tuned for cost under the target's conversational latency limits.
 
 [goal]                                       # what any search improves (lab/goal.py)

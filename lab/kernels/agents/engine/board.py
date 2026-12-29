@@ -20,7 +20,7 @@ from pathlib import Path
 from lab.kernels.agents.engine.judge import Judge, Settings, wins
 from lab.kernels.agents.engine.program import pack, unpack
 from lab.kernels.agents.rows import BEST, add, best, kept, news, rows
-from lab.kernels.evaluate import CHECK, COUNTERS, TIMED
+from lab.kernels.kernel_eval_tiers import CHECK, COUNTERS, TIMED
 
 SETTINGS = "settings.json"
 

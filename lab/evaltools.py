@@ -407,7 +407,7 @@ class EvalTools:
                **({"profiles_failed": failed} if failed else {}), **_killed(r)}
         task = getattr(self.s, "task", None)
         if task is not None:                       # the task's win condition
-            from lab.task import score
+            from lab.loop_task import score
             out["score"] = score(metrics, task, better)
         return json.dumps(out, indent=1)
 

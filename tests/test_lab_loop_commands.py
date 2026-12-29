@@ -6,8 +6,8 @@ import json
 
 from lab.infra.cloud import vm as labvm
 from lab.infra.cloud.providers import ProviderError
-from lab.loop import job, loop, record, status
-from lab.loop.setup import setup
+from lab.loop import loop_run_on_vm, run_turns, record, status
+from lab.loop.run_prerequisites import setup
 from lab.records.remote import DirRemote
 
 ENV = {"LAB_TARGET": "evals/targets/inference-server.toml", "ANTHROPIC_API_KEY": "sk", "GH_TOKEN": "gh"}
@@ -98,16 +98,16 @@ def _job(tmp_path, monkeypatch, run, prepared=None):
     monkeypatch.setattr("lab.records.remote.open_remote", lambda: remote)
     monkeypatch.setattr("lab.infra.cloud.providers.load", lambda name: p)
     monkeypatch.setattr("lab.kernels.run.job.detach", lambda log: False)
-    monkeypatch.setattr(job.engine, "ENV_ROOT", tmp_path)
-    monkeypatch.setattr(job.engine, "repo", lambda: tmp_path)
-    monkeypatch.setattr(job.engine, "python", lambda: "python")
-    monkeypatch.setattr(job.sync, "pull_ledger", lambda root, r: 0)
-    monkeypatch.setattr(job, "prepare", lambda *a: prepared.append(a))
-    monkeypatch.setattr(job, "parts", lambda provider, instance: "parts")
+    monkeypatch.setattr(loop_run_on_vm.engine, "ENV_ROOT", tmp_path)
+    monkeypatch.setattr(loop_run_on_vm.engine, "repo", lambda: tmp_path)
+    monkeypatch.setattr(loop_run_on_vm.engine, "python", lambda: "python")
+    monkeypatch.setattr(loop_run_on_vm.sync, "pull_ledger", lambda root, r: 0)
+    monkeypatch.setattr(loop_run_on_vm, "prepare", lambda *a: prepared.append(a))
+    monkeypatch.setattr(loop_run_on_vm, "parts", lambda provider, instance: "parts")
     monkeypatch.setattr("lab.budget.gpu_rate", lambda: (3.0, True))
     monkeypatch.setattr("evals.targets.target.load", lambda: "target")
     monkeypatch.setattr("lab.goal.Goal.load", lambda path, root: f"goal {path.name}")
-    monkeypatch.setattr(loop, "run", run)
+    monkeypatch.setattr(run_turns, "run", run)
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"LAB_TARGET": "t.toml", "ANTHROPIC_API_KEY": "sk-test"})))
     monkeypatch.setenv("LAB_TARGET", "t.toml")
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
@@ -124,9 +124,9 @@ def test_the_job_hands_the_loop_its_plan_the_task_and_the_engines_branch(tmp_pat
         seen.update(plan=plan, task=task, goal=goal, onto=onto, work=work, key=os.environ.get("ANTHROPIC_API_KEY"))
     prepared = []
     remote, p, argv = _job(tmp_path, monkeypatch, run, prepared)
-    assert job.main([*argv, "--n", "loop", "--budget", "40"]) == 0
+    assert loop_run_on_vm.main([*argv, "--n", "loop", "--budget", "40"]) == 0
     assert prepared == [(tmp_path, "https://github.com/o/r.git", "main", "abc")]
-    assert seen["plan"] == loop.Plan("run-1", None, 40.0, 3.0, "lab-gpu") and seen["task"] == "lab/tasks/t.toml"
+    assert seen["plan"] == run_turns.Plan("run-1", None, 40.0, 3.0, "lab-gpu") and seen["task"] == "lab/tasks/t.toml"
     assert seen["goal"] == "goal t.toml"
     assert seen["onto"] == "main" and seen["work"] == tmp_path / "local" / "runs" / "loop" / "run-1"
     assert seen["key"] == "sk-test" and p.stopped == []          # the loop's own finish stops the VM
@@ -134,7 +134,7 @@ def test_the_job_hands_the_loop_its_plan_the_task_and_the_engines_branch(tmp_pat
 
 def test_a_job_that_cannot_start_its_loop_records_the_failure_and_stops_the_vm(tmp_path, monkeypatch):
     remote, p, argv = _job(tmp_path, monkeypatch, lambda *a: None)
-    assert job.main([*argv, "--n", "loop"]) == 0                 # --n loop without a budget
+    assert loop_run_on_vm.main([*argv, "--n", "loop"]) == 0                 # --n loop without a budget
     st = record.status(remote, "run-1")
     assert st["state"] == "failed" and "--n loop needs --budget" in st["reason"] and p.stopped == ["ci-1"]
     assert st["vm"] == "lab-gpu"
@@ -143,7 +143,7 @@ def test_a_job_that_cannot_start_its_loop_records_the_failure_and_stops_the_vm(t
 def test_no_way_is_wired_so_no_gap_is_open(monkeypatch):
     from lab.loop.types import Gap
     monkeypatch.setattr("lab.kernels.llm.Claude", lambda: None)
-    assert job.WAYS == {} and not job.parts(FakeProvider(), "ci-1").wired(Gap("kernels", 1, None, 1))
+    assert loop_run_on_vm.WAYS == {} and not loop_run_on_vm.parts(FakeProvider(), "ci-1").wired(Gap("kernels", 1, None, 1))
 
 
 def test_prepare_makes_the_pushed_tree_the_commit_on_its_branch(tmp_path):
@@ -161,14 +161,14 @@ def test_prepare_makes_the_pushed_tree_the_commit_on_its_branch(tmp_path):
     tree.mkdir()
     (tree / "a.py").write_text("x = 1\n")
     (tree / ".git").mkdir()                                  # a stale one from an earlier run
-    job.prepare(tree, str(src), "main", sha)
+    loop_run_on_vm.prepare(tree, str(src), "main", sha)
     assert run("git", "rev-parse", "HEAD", cwd=tree) == sha and run("git", "status", "--porcelain", cwd=tree) == ""
     assert run("git", "rev-parse", "--abbrev-ref", "HEAD", cwd=tree) == "main"
     assert run("git", "remote", "get-url", "origin", cwd=tree) == str(src)
 
 
 def test_git_env_sets_the_author_and_github_auth_without_argv():
-    env = job.git_env("tok")
+    env = loop_run_on_vm.git_env("tok")
     keys = {env[f"GIT_CONFIG_KEY_{i}"]: env[f"GIT_CONFIG_VALUE_{i}"] for i in range(int(env["GIT_CONFIG_COUNT"]))}
     assert keys["user.name"] == "perf" and keys["http.https://github.com/.extraheader"].startswith("AUTHORIZATION: basic ")
-    assert job.git_env(None)["GIT_CONFIG_COUNT"] == "2"
+    assert loop_run_on_vm.git_env(None)["GIT_CONFIG_COUNT"] == "2"

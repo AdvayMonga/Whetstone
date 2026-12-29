@@ -9,7 +9,7 @@ import uuid
 from pathlib import Path
 
 from lab.targets import engine
-from lab import experiments
+from lab import experiment_records
 from lab.records import ledger
 from lab.budget import Budget
 from lab.infra.sandbox.surfaces import may_write
@@ -25,7 +25,7 @@ def _git(repo: Path, *args: str) -> str:
 def start(repo: Path, base: str, change: str, budget_usd: float, root: Path = ledger.ROOT, runs: Path = RUNS) -> str:
     """A run whose workspace is `base` plus the files `change` touched inside the write surface."""
     base, change = _git(repo, "rev-parse", base).strip(), _git(repo, "rev-parse", change).strip()
-    run = f"{experiments.RESEARCHER}{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
+    run = f"{experiment_records.RESEARCHER}{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
     ws = Workspace(repo, base, runs / run / "workspace", root)
     ws.create()
     in_base = set(_git(repo, "ls-tree", "-r", "--name-only", base).splitlines())
@@ -59,7 +59,7 @@ def toolbox(run: str, root: Path = ledger.ROOT, runs: Path = RUNS):
     """The lab's Toolbox bound to a researcher run started by `start`."""
     from lab.session import Session
     from lab.tools import Toolbox
-    if not experiments.researcher(run):
+    if not experiment_records.researcher(run):
         raise ValueError(f"{run!r} is not a researcher run")
     s = next((r for r in ledger.records(root, run=run, kind="note") if r.get("tool") == "start"), None)
     if s is None:

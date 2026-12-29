@@ -267,7 +267,7 @@ def test_submit_reports_no_heldout_delta_without_a_seen_delta(lab, monkeypatch, 
 
 
 def test_submit_scores_the_task(lab, tmp_path):
-    from lab.task import Task
+    from lab.loop_task import Task
     tb, s = lab
     t = tmp_path / "task.toml"
     t.write_text('[task]\ngoal = "g"\n[objective]\nregimes = ["single_stream"]\n')
@@ -412,7 +412,7 @@ def test_a_base_that_will_not_serve_is_briefed_as_a_fact(lab, monkeypatch, tmp_p
 def test_bench_defaults_follow_the_task():
     from types import SimpleNamespace
     from lab.evaltools import EvalTools
-    from lab.task import Task
+    from lab.loop_task import Task
     tb = EvalTools()
     tb.s = SimpleNamespace(task=None)
     assert tb.bench_defaults() == ("saturated",)                          # the general regime alone

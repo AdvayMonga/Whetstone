@@ -1,6 +1,6 @@
 """The run on this VM: started detached by `lab run` with the secrets as JSON on stdin; it stops the VM at its end.
 
-  python -m lab.loop.job --run RUN --task TASK.toml [--n N|loop] [--budget USD] --commit SHA --onto BRANCH
+  python -m lab.loop.loop_run_on_vm --run RUN --task TASK.toml [--n N|loop] [--budget USD] --commit SHA --onto BRANCH
                          --origin URL --vm NAME --instance ID --deadline EPOCH  < env.json
 """
 from __future__ import annotations
@@ -18,7 +18,7 @@ import time
 import traceback
 from pathlib import Path
 
-from lab.loop import loop, record
+from lab.loop import run_turns, record
 from lab.loop.pick import pick
 from lab.loop.push import push
 from lab.loop.turn import turn, way
@@ -53,16 +53,16 @@ def prepare(repo: Path, origin: str, onto: str, commit: str) -> None:
     git("reset", "-q", commit)
 
 
-def parts(provider, instance: str) -> loop.Parts:
+def parts(provider, instance: str) -> run_turns.Parts:
     """The loop's parts on this VM: the model's pick, WAYS, pull requests on the engine repo, this VM's stop."""
     from lab.kernels.llm import Claude
-    return loop.Parts(functools.partial(pick, ask=Claude()), functools.partial(turn, ways=WAYS),
+    return run_turns.Parts(functools.partial(pick, ask=Claude()), functools.partial(turn, ways=WAYS),
                       lambda c, body, branch, onto: push(c, body, engine.repo(), branch, onto),
                       lambda: provider.stop_id(instance), lambda g: way(g.layer) in WAYS)
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m lab.loop.job", description=__doc__.split("\n")[0])
+    ap = argparse.ArgumentParser(prog="python -m lab.loop.loop_run_on_vm", description=__doc__.split("\n")[0])
     ap.add_argument("--run", required=True)
     ap.add_argument("--task", required=True, help="task spec TOML, relative to this repo")
     ap.add_argument("--n")
@@ -104,7 +104,7 @@ def main(argv: list[str] | None = None) -> int:
         env = {"LAB_TARGET": os.environ["LAB_TARGET"], "LAB_ENGINE_REPO": str(engine.repo())}
         wk = worker.Remote([], str(engine.ENV_ROOT), engine.python(), env, sudo=True)
         goal = Goal.load(engine.ENV_ROOT / a.task, engine.ENV_ROOT)
-        args = (loop.plan(a.run, a.n, a.budget, gpu_rate()[0], a.vm), a.task, goal, target.load(), wk,
+        args = (run_turns.plan(a.run, a.n, a.budget, gpu_rate()[0], a.vm), a.task, goal, target.load(), wk,
                 parts(provider, a.instance), remote, work, a.onto)
     except BaseException as e:                   # noqa: BLE001  the VM is stopped whatever happened
         traceback.print_exc()
@@ -112,7 +112,7 @@ def main(argv: list[str] | None = None) -> int:
                       [], lambda: provider.stop_id(a.instance))
         return 0
     try:
-        loop.run(*args)
+        run_turns.run(*args)
     except BaseException:                        # noqa: BLE001  the loop finished the run and stopped the VM
         traceback.print_exc()
     return 0

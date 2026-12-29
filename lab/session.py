@@ -13,7 +13,7 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lab import agent, experiments
+from lab import agent, experiment_records
 from lab import live
 from lab.infra.runner import worker
 from lab.records import ledger
@@ -23,7 +23,7 @@ from lab.budget import Budget, BudgetExceeded
 from lab.evaltools import BENCH_TIER
 from lab.gate.correctness.gate import Thresholds
 from lab.infra.sandbox import grader
-from lab.task import Task
+from lab.loop_task import Task
 from lab.tools import Toolbox, clean_pristine
 from lab.workspace import Workspace
 
@@ -145,20 +145,20 @@ def brief(cfg: RunConfig, s: Session, snapshot_id: str, n: int) -> str:
             f"{_baseline(s)}\n\n"
             f"Last session of this run:\n{json.dumps(last[0]) if last else 'none'}\n\n"
             f"Hypotheses of this run (your records: expected, measured, gap, reflection):\n"
-            f"{json.dumps(experiments.summary(s.ledger_root, s.run_id)) or '[]'}\n\n"
+            f"{json.dumps(experiment_records.summary(s.ledger_root, s.run_id)) or '[]'}\n\n"
             "Every record of this and earlier runs is readable with the `ledger` tool.")
 
 
 def closing_prompt(s: Session, recs: list[dict]) -> str:
     """The facts of each unreflected record: its hypotheses, the predictions, the measurements and the gaps."""
-    hs = experiments.hypotheses(s.ledger_root, s.run_id)
+    hs = experiment_records.hypotheses(s.ledger_root, s.run_id)
     parts = [f"Session {s.session_id} of run {s.run_id} ended with no reflection on measured records "
              f"{', '.join(r['id'] for r in recs)}. This call records those reflections with `reflect`; its tools are "
              f"{' and '.join(f'`{t}`' for t in CLOSING_TOOLS)}."]
     shown = set()
     for rec in recs:
         x = rec["experiment"]
-        for h in sorted(experiments.involved(rec) - shown):
+        for h in sorted(experiment_records.involved(rec) - shown):
             shown.add(h)
             parts.append(f"Hypothesis {h}:\n{json.dumps({k: hs.get(h, {})[k] for k in ('hypothesis', 'rationale', 'layer', 'abandon_if') if k in hs.get(h, {})})}")
         parts.append(f"Record {rec['id']} ({rec.get('tool')}):\n"
@@ -169,7 +169,7 @@ def closing_prompt(s: Session, recs: list[dict]) -> str:
 def closing(provider: agent.Provider, spec: agent.AgentSpec, tools: Toolbox, s: Session) -> dict | None:
     """One short call with only `reflect` and `ledger`, after a session that left measurements unreflected.
     Returns what the session record keeps under `closing`, or None when nothing was pending."""
-    recs = experiments.unreflected(s.ledger_root, s.run_id)
+    recs = experiment_records.unreflected(s.ledger_root, s.run_id)
     if not recs:
         return None
     ids = [r["id"] for r in recs]
@@ -183,7 +183,7 @@ def closing(provider: agent.Provider, spec: agent.AgentSpec, tools: Toolbox, s: 
         reply = provider.run(c)
     except Exception as e:                      # charged at its cap
         reply = agent.AgentReply(None, usd, 0, f"provider raised: {e}", True)
-    return {"records": ids, "reflected": not experiments.unreflected(s.ledger_root, s.run_id),
+    return {"records": ids, "reflected": not experiment_records.unreflected(s.ledger_root, s.run_id),
             "usd": reply.cost_usd, "estimated": reply.cost_estimated, "tokens": reply.usage, "turns": reply.turns,
             "error": reply.error}
 
@@ -312,7 +312,7 @@ def preflight(provider: str | None = None) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="lab session")
     ap.add_argument("--goal", help="plain goal text (or give --task)")
-    ap.add_argument("--task", help="task spec TOML: goal, objective regimes, constraints (lab/task.py)")
+    ap.add_argument("--task", help="task spec TOML: goal, objective regimes, constraints (lab/loop_task.py)")
     ap.add_argument("--budget", type=float, required=True, help="dollars for the whole run")
     ap.add_argument("--base", default="HEAD")
     ap.add_argument("--run", help="resume this run id")

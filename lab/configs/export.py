@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 from lab.configs import graph
-from lab.configs.task import Task
+from lab.configs.config_search_task import Task
 from lab.records import ledger, sync
 from lab.records.remote import open_remote
 from lab.targets import engine

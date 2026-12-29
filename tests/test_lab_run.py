@@ -6,11 +6,11 @@ import types
 
 import pytest
 
-from lab import run
+from lab import launch_loop_run
 from lab.infra.cloud import vm as labvm
 from lab.kernels.run import launch
 from lab.loop import record
-from lab.loop import setup as S
+from lab.loop import run_prerequisites as S
 from lab.records.remote import DirRemote
 
 
@@ -52,9 +52,9 @@ def host(tmp_path, monkeypatch):
 
 
 def test_no_flags_start_one_turn_of_the_default_task(host, capsys):
-    assert run.main([]) == 0
+    assert launch_loop_run.main([]) == 0
     (run_id, job), = host.went
-    assert run_id.startswith("run-") and job == ["lab.loop.job", "--task", "lab/tasks/single_stream.toml", "--commit",
+    assert run_id.startswith("run-") and job == ["lab.loop.loop_run_on_vm", "--task", "lab/tasks/single_stream.toml", "--commit",
                                                   "abc", "--onto", "main", "--origin", "https://github.com/o/r.git"]
     out = capsys.readouterr().out
     assert f"{run_id}: running on lab-gpu" in out
@@ -62,20 +62,20 @@ def test_no_flags_start_one_turn_of_the_default_task(host, capsys):
 
 
 def test_the_turns_and_the_budget_go_to_the_job(host):
-    assert run.main(["--n", "loop", "--budget", "40"]) == 0 and run.main(["--n", "3"]) == 2    # the VM now exists
+    assert launch_loop_run.main(["--n", "loop", "--budget", "40"]) == 0 and launch_loop_run.main(["--n", "3"]) == 2    # the VM now exists
     assert host.went[0][1][3:7] == ["--n", "loop", "--budget", "40"] and len(host.went) == 1
 
 
 def test_nothing_is_started_on_bad_flags_a_problem_or_an_existing_vm(host, capsys):
-    assert run.main(["--n", "loop"]) == 2 and "--n loop needs --budget" in capsys.readouterr().err
-    assert run.main(["--task", "/etc/hosts"]) == 2
+    assert launch_loop_run.main(["--n", "loop"]) == 2 and "--n loop needs --budget" in capsys.readouterr().err
+    assert launch_loop_run.main(["--task", "/etc/hosts"]) == 2
     host.problems = (S.Problem("no model key", "set ANTHROPIC_API_KEY in .env"),)
-    assert run.main([]) == 2
+    assert launch_loop_run.main([]) == 2
     assert "- no model key\n  fix: set ANTHROPIC_API_KEY in .env" in capsys.readouterr().err
     host.problems, host.unready = (), (S.Problem("the engine's main is not pushed", "git push the engine's main"),)
-    assert run.main([]) == 2 and "main is not pushed" in capsys.readouterr().err
+    assert launch_loop_run.main([]) == 2 and "main is not pushed" in capsys.readouterr().err
     host.unready, host.provider.state = (), "running"
-    assert run.main([]) == 2
+    assert launch_loop_run.main([]) == 2
     io = capsys.readouterr()
     assert "lab-gpu already exists" in io.err and io.out.startswith("billing: VM lab-gpu is running")
     assert host.went == [] and host.deleted == []
@@ -84,13 +84,13 @@ def test_nothing_is_started_on_bad_flags_a_problem_or_an_existing_vm(host, capsy
 def test_the_vm_of_an_ended_run_is_deleted_before_the_next_starts(host, capsys):
     record.record(host.remote, "run-0", {"state": "done", "vm": "lab-gpu"}, host.remote.root / "none")
     host.provider.state = "stopped"
-    assert run.main([]) == 0
+    assert launch_loop_run.main([]) == 0
     assert host.deleted == ["lab-gpu"] and len(host.went) == 1 and "the VM of run-0" in capsys.readouterr().out
 
 
 def test_the_default_task_is_found_from_any_folder(host, monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
-    assert run.main([]) == 0 and host.went[0][1][2] == "lab/tasks/single_stream.toml"
+    assert launch_loop_run.main([]) == 0 and host.went[0][1][2] == "lab/tasks/single_stream.toml"
 
 
 def test_engine_ref_names_what_is_uncommitted_or_unpushed(tmp_path):

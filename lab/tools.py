@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from lab import experiments
+from lab import experiment_records
 from lab.records import ledger
 from evals.targets import target
 from lab.targets import engine
@@ -79,7 +79,7 @@ class Toolbox(EvalTools, ProfTools):
 
     def _experiment(self, body: dict, tool: str, args: dict, result: dict | None = None, metrics: dict | None = None):
         """A measured call made with a hypothesis and a prediction carries both and the computed gap."""
-        if tool not in experiments.MEASURED or "expect" not in args or "hypothesis_id" not in args:
+        if tool not in experiment_records.MEASURED or "expect" not in args or "hypothesis_id" not in args:
             return
         if body["kind"] == "note" or (result or {}).get("verdict") == "refused":
             return                                   # nothing was measured, so there is nothing to reflect on
@@ -88,7 +88,7 @@ class Toolbox(EvalTools, ProfTools):
         name = args["expect"].get("metric")
         band = (noise_band_pct(name, target.load(), self.s.ledger_root)
                 if tool in ("bench", "submit") and isinstance(name, str) else None)
-        body["experiment"] = experiments.outcome(tool, args, result, metrics,
+        body["experiment"] = experiment_records.outcome(tool, args, result, metrics,
                                                  ((base or {}).get("result") or {}).get("metrics"), band,
                                                  (base or {}).get("result"))
 
@@ -182,7 +182,7 @@ class Toolbox(EvalTools, ProfTools):
                 raise RuntimeError(f"a capture was {r['verdict']}: {r['reason']}")
             return self.s.ledger_root / r["bundle"] if r["verdict"] == "ok" else None
         from lab.infra.runner import worker
-        from lab.kernels.eval.evaluator import WorkerLost
+        from lab.kernels.eval.kernel_evaluator import WorkerLost
         remote = isinstance(self.worker, worker.Remote)
         import torch
         device = "cuda" if remote or torch.cuda.is_available() else "cpu"     # judged where the GPU is
@@ -254,7 +254,7 @@ class Toolbox(EvalTools, ProfTools):
     def ledger_tool(self, args: dict) -> str:
         match = {k: v for k, v in args.items() if k in ("kind", "session", "snapshot", "tool") and v}
         rows = [r for r in ledger.records(self.s.ledger_root, **match)
-                if experiments.researcher(self.s.run_id) or not experiments.researcher(r.get("run"))]
+                if experiment_records.researcher(self.s.run_id) or not experiment_records.researcher(r.get("run"))]
         last = int(args.get("last") or 20)
         return "\n".join(json.dumps(r) for r in rows[-last:]) or "(no records)"
 
@@ -279,7 +279,7 @@ class Toolbox(EvalTools, ProfTools):
             except Exception as e:                  # noqa: BLE001
                 self._embedder, self._no_embedder = None, f"{type(e).__name__}: {e}"[:500]
         out = search.search(self.s.ledger_root, str(args.get("query") or ""), args.get("k") or 10, self._embedder,
-                            researcher=experiments.researcher(self.s.run_id))
+                            researcher=experiment_records.researcher(self.s.run_id))
         if self._no_embedder:
             out["embeddings_unavailable"] = self._no_embedder
         text = json.dumps(out, default=str)
@@ -309,25 +309,25 @@ class Toolbox(EvalTools, ProfTools):
         return "noted"
 
     def hypothesis(self, args: dict) -> str:
-        experiments.open_batch(self.s.ledger_root, self.s.run_id)
-        fields = experiments.new_hypothesis(args)
+        experiment_records.open_batch(self.s.ledger_root, self.s.run_id)
+        fields = experiment_records.new_hypothesis(args)
         rec = ledger.append({"kind": "hypothesis", "run": self.s.run_id, "session": self.s.session_id, **fields},
                             self.s.ledger_root)
         return f"hypothesis {rec['id']}"
 
     def reflect(self, args: dict) -> str:
-        fields = experiments.new_reflection(self.s.ledger_root, self.s.run_id, args)
+        fields = experiment_records.new_reflection(self.s.ledger_root, self.s.run_id, args)
         rec = ledger.append({"kind": "reflection", "run": self.s.run_id, "session": self.s.session_id, **fields},
                             self.s.ledger_root)
         return f"reflection {rec['id']} on {fields['record']}"
 
     def _measured(self, spec: ToolSpec) -> ToolSpec:
-        """A measured tool: `experiments.check` gates it; the reply ends with the prediction, measurement and gap."""
+        """A measured tool: `experiment_records.check` gates it; the reply ends with the prediction, measurement and gap."""
         def call(args: dict) -> str:
-            experiments.check(self.s.ledger_root, self.s.run_id, spec.name, args)
-            before = {r["id"] for r in experiments.measured(self.s.ledger_root, self.s.run_id)}
+            experiment_records.check(self.s.ledger_root, self.s.run_id, spec.name, args)
+            before = {r["id"] for r in experiment_records.measured(self.s.ledger_root, self.s.run_id)}
             text = spec.fn(args)
-            last = next((r for r in reversed(experiments.measured(self.s.ledger_root, self.s.run_id))
+            last = next((r for r in reversed(experiment_records.measured(self.s.ledger_root, self.s.run_id))
                          if r["id"] not in before), None)          # this call's record, if it measured anything
             if last is None or last["experiment"].get("hypothesis") != args.get("hypothesis_id"):
                 return text
@@ -339,9 +339,9 @@ class Toolbox(EvalTools, ProfTools):
             return (f"{text}\n\nExperiment record {last['id']}: expected {x['expect']['metric']} = "
                     f"{x['expect']['value']} ({x['expect']['unit']}), measured {measured}"
                     + (f", gap {x['gap']:+.4g}" if x.get("gap") is not None else "") + how
-                    + f". Further measurements of {', '.join(sorted(experiments.involved(last)))} and any new "
+                    + f". Further measurements of {', '.join(sorted(experiment_records.involved(last)))} and any new "
                     f"hypothesis are refused until `reflect` records a reflection on {last['id']}.")
-        schema = {**spec.schema, "properties": {**spec.schema.get("properties", {}), **experiments.MEASURED_PROPS},
+        schema = {**spec.schema, "properties": {**spec.schema.get("properties", {}), **experiment_records.MEASURED_PROPS},
                   "required": sorted(set(spec.schema.get("required", [])) | {"hypothesis_id", "expect"})}
         note = (" Requires `hypothesis_id` (a `hypothesis` record of this run) and `expect` (metric, value, unit, "
                 "why; optional `mechanism`: the same for other numbers in the result, each by its dotted path); the "
@@ -478,14 +478,14 @@ class Toolbox(EvalTools, ProfTools):
                      {"type": "object", "required": ["task"], "properties": {"task": {"type": "string"}}},
                      self.kernel_search),
             ToolSpec("hypothesis", "Record a hypothesis: `hypothesis` (the bottleneck and the proposed change), "
-                     f"`rationale` (why), `layer` (where the change is: {', '.join(experiments.LAYERS)}), optional "
+                     f"`rationale` (why), `layer` (where the change is: {', '.join(experiment_records.LAYERS)}), optional "
                      "`abandon_if` (the result that would end it) and `from_record` (the measured record whose "
                      "reflection proposed it). Returns its id, which measured tools take as `hypothesis_id`. Several "
                      "may be open at once; a new one is refused while any measurement of the run has no reflection."
                      + free,
                      {"type": "object", "required": ["hypothesis", "rationale", "layer"],
                       "properties": {"hypothesis": {"type": "string"}, "rationale": {"type": "string"},
-                                     "layer": {"type": "string", "enum": list(experiments.LAYERS)},
+                                     "layer": {"type": "string", "enum": list(experiment_records.LAYERS)},
                                      "abandon_if": {"type": "string"}, "from_record": {"type": "string"}}},
                      self.hypothesis),
             ToolSpec("reflect", "Record a reflection on a measured record: `record` (its id), `reflection` (why the "
@@ -496,7 +496,7 @@ class Toolbox(EvalTools, ProfTools):
                       "properties": {"record": {"type": "string"}, "reflection": {"type": "string"},
                                      "alternative": {"type": "string"}}}, self.reflect),
         ]
-        return [self._measured(s) if s.name in experiments.MEASURED else s for s in specs]
+        return [self._measured(s) if s.name in experiment_records.MEASURED else s for s in specs]
 
 
 def _names(names) -> str:

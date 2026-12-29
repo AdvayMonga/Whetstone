@@ -15,12 +15,12 @@ from pathlib import Path
 
 import torch
 
-from lab.kernels.eval import evaluator as jail
+from lab.kernels.eval import kernel_evaluator as jail
 from lab.kernels.evolve.run import _shapes, _target_tolerances, load_task, prepare, record, region_args, retime, setting, system_message, task_args, tolerances
 from lab.kernels.library import block as other_implementations
 from lab.kernels import detect
 from lab.kernels.evsearch.diversity import Novelty, Similar
-from lab.kernels.evaluate import Evaluator
+from lab.kernels.kernel_eval_tiers import Evaluator
 from lab.kernels.llm import Claude
 from lab.kernels.evsearch.calls import Calls
 from lab.kernels.evsearch.loop import search

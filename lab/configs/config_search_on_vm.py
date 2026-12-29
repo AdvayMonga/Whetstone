@@ -1,7 +1,7 @@
 """The config search on this VM: started detached by `lab configs run` with the secrets as JSON on stdin; it stops
 the VM at its end.
 
-  python -m lab.configs.job --run RUN --task TASK.toml [--n N|loop] [--budget USD] [--grid autotune] --vm NAME --instance ID
+  python -m lab.configs.config_search_on_vm --run RUN --task TASK.toml [--n N|loop] [--budget USD] [--grid autotune] --vm NAME --instance ID
                             --deadline EPOCH  < env.json
 """
 from __future__ import annotations
@@ -23,7 +23,7 @@ MARGIN_S = 600.0        # the deadline's stop starts this long before the deadli
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m lab.configs.job", description=__doc__.split("\n")[0])
+    ap = argparse.ArgumentParser(prog="python -m lab.configs.config_search_on_vm", description=__doc__.split("\n")[0])
     ap.add_argument("--run", required=True)
     ap.add_argument("--task", required=True, help="config task TOML, relative to this repo")
     ap.add_argument("--n")
@@ -38,13 +38,13 @@ def main(argv: list[str] | None = None) -> int:
     from lab.budget import gpu_rate
     from lab.configs import search
     from lab.configs.propose import Proposer
-    from lab.configs.run import inputs_prefix
+    from lab.configs.launch_config_search import inputs_prefix
     from lab.configs.server import Server
-    from lab.configs.task import Task
-    from lab.evaluate import Evaluator, Metrics
+    from lab.configs.config_search_task import Task
+    from lab.engine_evaluator import Evaluator, Metrics
     from lab.infra.cloud import providers
     from lab.kernels.run.job import detach
-    from lab.loop.loop import plan
+    from lab.loop.run_turns import plan
     from lab.records import ledger, sync
     from lab.records.remote import open_remote
     remote, provider = open_remote(), providers.load(os.environ.get("LAB_VM_PROVIDER", "nebius"))

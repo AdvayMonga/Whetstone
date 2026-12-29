@@ -11,7 +11,7 @@ import pytest
 from lab.budget import Budget
 from lab.goal import Goal
 from lab.loop import calibrate as C
-from lab.loop import loop, record
+from lab.loop import run_turns, record
 from lab.loop.pick import pick
 from lab.loop.push import push, slug
 from lab.loop.turn import CHANGE, KERNEL, turn
@@ -37,8 +37,8 @@ class Run:
         self.remote, self.root = DirRemote(tmp_path / "store"), tmp_path / "ledger"
         peaks_dir = make_peaks(tmp_path)
         real = C.calibrate
-        monkeypatch.setattr(loop, "calibrate", lambda *a: real(*a, peaks_dir))
-        self.plan = loop.plan("run-1", plan.get("n"), plan.get("budget"), plan.get("rate", 0.0))
+        monkeypatch.setattr(run_turns, "calibrate", lambda *a: real(*a, peaks_dir))
+        self.plan = run_turns.plan("run-1", plan.get("n"), plan.get("budget"), plan.get("rate", 0.0))
 
     def _pick(self, gaps, best, budget):
         self.gaps.append([g.layer for g in gaps])
@@ -62,8 +62,8 @@ class Run:
         self.stopped += 1
 
     def go(self):
-        parts = loop.Parts(self._pick, self._turn, self._push, self._stop, self.wired)
-        return loop.run(self.plan, TASK, GOAL, self.t, self.wk, parts, self.remote, self.tmp / "work", "main", self.root)
+        parts = run_turns.Parts(self._pick, self._turn, self._push, self._stop, self.wired)
+        return run_turns.run(self.plan, TASK, GOAL, self.t, self.wk, parts, self.remote, self.tmp / "work", "main", self.root)
 
 
 def test_a_win_is_pushed_and_the_next_turn_builds_on_it(tmp_path, monkeypatch):
@@ -100,11 +100,11 @@ def test_wrong_slower_missing_and_broken_candidates_are_recorded_and_not_pushed(
 
 
 def test_no_flags_is_one_turn_and_loop_runs_until_the_budget_is_spent(tmp_path, monkeypatch):
-    assert loop.plan("r", None, None).turns == 1 and loop.plan("r", None, 500.0).turns == 1
-    assert loop.plan("r", "4", None).turns == 4 and loop.plan("r", "loop", 5.0).turns is None
+    assert run_turns.plan("r", None, None).turns == 1 and run_turns.plan("r", None, 500.0).turns == 1
+    assert run_turns.plan("r", "4", None).turns == 4 and run_turns.plan("r", "loop", 5.0).turns is None
     for bad in (("loop", None), ("0", None), ("many", None)):
         with pytest.raises(ValueError):
-            loop.plan("r", *bad)
+            run_turns.plan("r", *bad)
     r = Run(tmp_path, monkeypatch, ["a"] * 10, n="loop", budget=5.0)
     recs = r.go()                                           # each turn's way spends $2
     assert len(recs) == 1 + 3 and record.status(r.remote, "run-1")["stopped"] == "budget spent"
@@ -124,7 +124,7 @@ def test_the_run_stops_once_the_goals_gain_is_reached(tmp_path, monkeypatch):
 
 def test_a_run_that_fails_is_finished_and_its_vm_stopped(tmp_path, monkeypatch):
     r = Run(tmp_path, monkeypatch, [])
-    monkeypatch.setattr(loop, "calibrate", lambda *a: (_ for _ in ()).throw(RuntimeError("no GPU")))
+    monkeypatch.setattr(run_turns, "calibrate", lambda *a: (_ for _ in ()).throw(RuntimeError("no GPU")))
     with pytest.raises(RuntimeError):
         r.go()
     st = record.status(r.remote, "run-1")
@@ -147,21 +147,21 @@ def test_the_run_stops_when_no_gap_has_a_way_or_turns_keep_failing(tmp_path, mon
     st = record.status(r.remote, "run-1")
     assert st["state"] == "done" and st["stopped"] == "no measured gap has a way to make a candidate"
     r = Run(tmp_path / "b", monkeypatch, ["boom"] * 10, n="loop", budget=50.0)
-    assert len(r.go()) == 1 + loop.MAX_FAILED_TURNS
-    assert record.status(r.remote, "run-1")["stopped"] == f"{loop.MAX_FAILED_TURNS} turns in a row failed"
+    assert len(r.go()) == 1 + run_turns.MAX_FAILED_TURNS
+    assert record.status(r.remote, "run-1")["stopped"] == f"{run_turns.MAX_FAILED_TURNS} turns in a row failed"
     r = Run(tmp_path / "c", monkeypatch, ["boom", "boom", "a", "boom", "boom", "a"], n="6")
     assert len(r.go()) == 1 + 6                             # a turn that makes a candidate resets the count
 
 
 def test_the_run_stops_when_the_profile_measured_no_gaps(tmp_path, monkeypatch):
     r = Run(tmp_path, monkeypatch, ["a"], n="2")
-    monkeypatch.setattr(loop, "gaps", lambda m: ())
+    monkeypatch.setattr(run_turns, "gaps", lambda m: ())
     assert len(r.go()) == 1 and record.status(r.remote, "run-1")["stopped"] == "the profile measured no gaps"
 
 
 def test_the_run_records_its_vm(tmp_path, monkeypatch):
     r = Run(tmp_path, monkeypatch, ["a"])
-    r.plan = loop.plan("run-1", None, None, 0.0, "lab-gpu")
+    r.plan = run_turns.plan("run-1", None, None, 0.0, "lab-gpu")
     r.go()
     assert record.status(r.remote, "run-1")["vm"] == "lab-gpu"
 

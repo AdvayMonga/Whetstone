@@ -215,7 +215,7 @@ def test_heldout_results_go_through_the_aggregate_only_writer(cfg):
 
 
 def test_brief_carries_the_task_and_the_referee_not_advice(cfg, tmp_path):
-    from lab.task import Task
+    from lab.loop_task import Task
     t = tmp_path / "task.toml"
     t.write_text('[task]\ngoal = "faster decode"\ncontext = "chat traffic, mostly single-turn"\n'
                  '[objective]\nregimes = ["single_stream"]\n[constraints]\nbursty = { max_regression_pct = 5.0 }\n')

@@ -1,4 +1,4 @@
-"""GPU runs from Python, on the path `lab gpu` takes (lab/infra/cloud/job.py).
+"""GPU runs from Python, on the path `lab gpu` takes (lab/infra/cloud/gpu_job.py).
 
     import whetstone
     r = whetstone.run("python bench.py --out out", fetch="out")    # r.exit, r.out, r.manifest
@@ -11,7 +11,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from lab.infra.cloud import job as _job
+from lab.infra.cloud import gpu_job as _job
 from lab.infra.cloud import vm as _vm
 from lab.infra.cloud.providers import ProviderError as Error  # noqa: F401  (the cloud or the VM refused)
 

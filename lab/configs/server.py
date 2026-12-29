@@ -1,4 +1,4 @@
-"""One config on this GPU host served by the space's launch command until the block ends (lab/evaluate.py judges it)."""
+"""One config on this GPU host served by the space's launch command until the block ends (lab/engine_evaluator.py judges it)."""
 from __future__ import annotations
 
 import os
@@ -11,7 +11,7 @@ from pathlib import Path
 
 from evals.targets import target
 from lab.configs.space import Config
-from lab.configs.task import Task
+from lab.configs.config_search_task import Task
 
 POLL_S = 2.0
 

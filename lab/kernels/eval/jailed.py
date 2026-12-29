@@ -17,7 +17,7 @@ from pathlib import Path
 
 from lab.kernels.tasks import shared_weights
 from lab.kernels.eval import ncu, sanitize
-from lab.kernels.eval.evaluator import tail
+from lab.kernels.eval.kernel_evaluator import tail
 from lab.kernels.eval.verify import verify
 from lab.kernels.tasks import load
 from lab.targets import engine

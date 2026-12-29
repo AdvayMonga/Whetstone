@@ -17,7 +17,7 @@ class Candidate:
 
 @dataclass(frozen=True)
 class Measurement:
-    correct: bool                                     # the checks passed (lab/evaluate.py)
+    correct: bool                                     # the checks passed (lab/engine_evaluator.py)
     gates: dict                                       # the checks' verdicts
     value: float | None = None                        # the goal's value; None when a check failed or no load held
     regime: dict = field(default_factory=dict)        # the regime's headline, validity and summary

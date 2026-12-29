@@ -7,7 +7,7 @@ Contaminated, NotReady and ValueError are re-raised on the controller. measure, 
   test     lint + the engine's suite on `tree`                      -> {lint, tests}
   measure  serve `tree`, run regimes; passive data into out          -> {results, ready_s}
   equiv    serve `tree`, the correctness gate against `reference`   -> the gate's result; outputs in out
-  evaluate serve `tree`, lab/evaluate.py on a task's goal          -> {passed, gates, value, regime, gpu}
+  evaluate serve `tree`, lab/engine_evaluator.py on a task's goal          -> {passed, gates, value, regime, gpu}
   reference  continue the correctness reference in `prior`           -> {complete}; the reference dir in out
   profile  lab.profile.profile under torch, nsys, ncu or py-spy on `tree`   -> {returncode, output, ...}; files in out
   ab       serve `base` and `change` in turn, A B B A, at one fixed load    -> {runs, ratios, delta_pct, ci95}
@@ -154,8 +154,8 @@ def job_equiv(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
 
 def job_evaluate(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     """`args`: task (a task TOML, relative to this repo), base_score, jailed, workbench. `tree` served, checked and
-    measured on the task's goal by lab/evaluate.py, the evaluator every search shares."""
-    from lab.evaluate import Evaluator
+    measured on the task's goal by lab/engine_evaluator.py, the evaluator every search shares."""
+    from lab.engine_evaluator import Evaluator
     from lab.goal import Goal
     from lab.infra.sandbox import build
     from lab.profile import gpu

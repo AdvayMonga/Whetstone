@@ -13,7 +13,7 @@ import subprocess
 import sys
 
 from evals.targets import target
-from lab.task import Task
+from lab.loop_task import Task
 
 
 def steps(t: target.Target, regimes: tuple[str, ...]) -> list[list[str]]:

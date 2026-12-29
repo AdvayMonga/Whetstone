@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lab.kernels.agents.engine import board, finish  # noqa: E402
 from lab.kernels.agents.engine.judge import LOADS, Judge, Settings, loads_for  # noqa: E402
 from lab.kernels.agents.engine.program import pack, unpack  # noqa: E402
-from lab.kernels.evaluate import CHECK, COUNTERS, PRECHECK, TIMED, Evaluator  # noqa: E402
+from lab.kernels.kernel_eval_tiers import CHECK, COUNTERS, PRECHECK, TIMED, Evaluator  # noqa: E402
 from evals.targets import target  # noqa: E402
 
 ENGINE = target.parse(Path(__file__).resolve().parents[1] / "evals/targets/insystem.toml").raw["agents"]

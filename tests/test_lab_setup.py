@@ -5,7 +5,7 @@ import os
 os.environ.setdefault("LAB_TARGET", "evals/targets/inference-server.toml")
 
 from evals.targets import target
-from lab import setup
+from lab import target_setup
 
 
 def test_steps_skip_what_exists(tmp_path, monkeypatch):
@@ -14,11 +14,11 @@ def test_steps_skip_what_exists(tmp_path, monkeypatch):
     monkeypatch.setattr(evaltools, "noise_band_pct", lambda n, t=None, root=None: bands.get(n))
     t = target.load()
     want = ("single_stream", "saturated")
-    fresh = setup.steps(dataclasses.replace(t, corpus_dir=tmp_path / "corpus", reference_dir=tmp_path / "ref"), want)
+    fresh = target_setup.steps(dataclasses.replace(t, corpus_dir=tmp_path / "corpus", reference_dir=tmp_path / "ref"), want)
     assert fresh == [["store", "pull", "--corpus"], ["correctness", "reference", "--out", str(tmp_path / "ref")],
                      ["validate", "--regimes", "single_stream"]]             # saturated has a band
     (tmp_path / "corpus" / "bursty").mkdir(parents=True); (tmp_path / "corpus" / "bursty" / "heldout.jsonl").write_text("")
     (tmp_path / "ref").mkdir(); (tmp_path / "ref" / "meta.json").write_text("{}")
     bands["single_stream"] = 1.0
-    assert setup.steps(dataclasses.replace(t, corpus_dir=tmp_path / "corpus", reference_dir=tmp_path / "ref"), want) == []
+    assert target_setup.steps(dataclasses.replace(t, corpus_dir=tmp_path / "corpus", reference_dir=tmp_path / "ref"), want) == []
 

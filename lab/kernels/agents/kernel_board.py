@@ -18,7 +18,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from lab.kernels.agents.rows import BEST, add, best, kept, news, rows
-from lab.kernels.evaluate import COUNTERS, TIMED, Evaluator, jailed
+from lab.kernels.kernel_eval_tiers import COUNTERS, TIMED, Evaluator, jailed
 
 PROGRAM = "program.py"
 QUICK = {"check": 1, "time": 4}                  # the jailed evaluator's stages for a try

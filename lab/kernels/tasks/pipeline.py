@@ -246,7 +246,7 @@ def _judged(task, caps: list[Path], program: Path, out: Path, env: dict, held: d
             device: str) -> dict:
     """`stage` of `program` under the gate's config (every seen and held-out shape) on `device`."""
     from lab.kernels.tasks import shapes as shapes_mod
-    from lab.kernels.eval import evaluator
+    from lab.kernels.eval import kernel_evaluator
     from lab.kernels.evolve.run import _ints, _target_tolerances, tolerances
     if held:
         sets = {**held["shapes"], "seen": [tuple(s) for s in held["shapes"]["seen"]],
@@ -266,7 +266,7 @@ def _judged(task, caps: list[Path], program: Path, out: Path, env: dict, held: d
     saved = {k: os.environ.get(k) for k in ("KERNEL_EVAL_CONFIG", *env)}
     os.environ.update({"KERNEL_EVAL_CONFIG": str(path), **env})
     try:
-        return evaluator.judge_stage(str(program), stage)
+        return kernel_evaluator.judge_stage(str(program), stage)
     finally:
         for k, v in saved.items():
             os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
