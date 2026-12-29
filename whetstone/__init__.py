@@ -23,38 +23,37 @@ class Result:
     manifest: dict | None
 
 
-def _run(root: Path, cfg: dict, label: str, spec: dict, keep: bool) -> Result:
-    _job.select(cfg)
+def _run(root: Path, cfg: dict, label: str, spec: dict, keep: bool, own_vm: bool) -> Result:
     _job.secrets(root, cfg.get("secrets", []))
     try:
-        code, out = _job.run(root, cfg, label, spec, keep)
+        code, out = _job.run(root, cfg, label, spec, keep, own_vm)
     except _job.Failed as e:
         return Result(e.args[0], None, None)
     return Result(code, out, json.loads((out / "manifest.json").read_text()))
 
 
 def run(command: str, *, repo: str | Path = ".", fetch: str | None = None, sandbox: bool = False, keep: bool = False,
-        label: str = "run", name: str | None = None, vm_type: str | None = None, hours: float | None = None,
+        own_vm: bool = False, label: str = "run", name: str | None = None, vm_type: str | None = None, hours: float | None = None,
         secrets: list[str] | None = None, setup: str | None = None, models: list[str] | None = None) -> Result:
-    """`command` in `repo`'s tree on a GPU VM, `fetch` brought back; the VM is deleted unless `keep`. The repo's
-    whetstone.toml, when it has one, supplies what the arguments leave out."""
+    """`command` in `repo`'s tree on a GPU VM, `fetch` brought back; the VM is deleted unless `keep`. `own_vm`: on a
+    VM of its own, so calls from several threads run at once. The repo's whetstone.toml, when it has one, supplies
+    what the arguments leave out."""
     root = Path(repo).resolve()
     cfg = _job.load(root)
     cfg.update({k: v for k, v in (("name", name), ("secrets", secrets)) if v is not None})
     cfg["vm"] = {**cfg.get("vm", {}), **{k: v for k, v in (("type", vm_type), ("max_hours", hours)) if v is not None}}
     cfg["setup"] = {**cfg.get("setup", {}), **{k: v for k, v in (("script", setup), ("models", models)) if v is not None}}
-    return _run(root, cfg, label, {"run": command, "fetch": fetch, "sandbox": sandbox}, keep)
+    return _run(root, cfg, label, {"run": command, "fetch": fetch, "sandbox": sandbox}, keep, own_vm)
 
 
-def job(name: str, *, repo: str | Path = ".", keep: bool = False) -> Result:
+def job(name: str, *, repo: str | Path = ".", keep: bool = False, own_vm: bool = False) -> Result:
     """The job `name` of `repo`'s whetstone.toml."""
     root = Path(repo).resolve()
     cfg = _job.load(root)
-    return _run(root, cfg, name, cfg["jobs"][name], keep)
+    return _run(root, cfg, name, cfg["jobs"][name], keep, own_vm)
 
 
 def stop(*, repo: str | Path = ".", name: str | None = None) -> None:
     """Delete the repo's VM: billing ends."""
     cfg = _job.load(Path(repo).resolve())
-    _job.select({**cfg, **({"name": name} if name else {})})
-    _vm.stop(_vm.VM())
+    _job.again("delete", _vm.stop, _job.machine({**cfg, **({"name": name} if name else {})}))

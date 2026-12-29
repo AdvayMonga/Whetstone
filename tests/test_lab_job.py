@@ -47,6 +47,7 @@ def repo(fake, monkeypatch):  # noqa: F811
         monkeypatch.setenv(k, "")            # recorded, so what job.main sets is undone after the test
         monkeypatch.delenv(k)
     monkeypatch.setenv("MY_TOKEN", "s3cret value")
+    monkeypatch.setattr(job, "WAIT_S", 0.0)
     monkeypatch.chdir(root)
     return root
 
@@ -54,7 +55,7 @@ def repo(fake, monkeypatch):  # noqa: F811
 def remote(fake_dir):
     """The commands run on the VM, in order, without the ssh probes."""
     return [c[-1] for c in calls(fake_dir) if c[0] == "ssh" and c[-1] != "true" and "shutdown" not in c[-1]
-            and "cat > ~/.whetstone/env" not in c[-1]]
+            and "cat > ~/.whetstone/env" not in c[-1] and "comm -23" not in c[-1]]
 
 
 def test_a_job_is_pushed_set_up_run_fetched_and_the_vm_deleted(repo, fake):  # noqa: F811
@@ -63,8 +64,8 @@ def test_a_job_is_pushed_set_up_run_fetched_and_the_vm_deleted(repo, fake):  # n
     create = next(c for c in log if c[:3] == ["compute", "instance", "create"])
     assert create[create.index("--resources-preset") + 1] == "1gpu-8vcpu-32gb"           # [vm] type
     rsyncs = [c for c in log if c[0] == "rsync"]
-    assert rsyncs[0][-1] == "lab@203.0.113.9:~/myrepo/" and "--filter=:- .gitignore" in rsyncs[0]
-    assert "--exclude=.env" in rsyncs[0] and rsyncs[0][-2] == f"{repo}/"
+    assert rsyncs[0][-1] == "lab@203.0.113.9:~/myrepo/" and rsyncs[0][-2] == f"{repo}/"
+    assert any(a.startswith("--files-from=") for a in rsyncs[0]) and "--delete" not in rsyncs[0]
     setup, run = remote(fake)
     assert "base-setup.sh org/model-a" in setup and "cd ~/myrepo && bash -lc '. ~/.whetstone/env; tools/setup.sh big'" in setup
     assert run == "cd ~/myrepo && timeout --signal=TERM --kill-after=60 120m bash -lc '. ~/.whetstone/env; python bench.py --out local/bench'"
@@ -177,9 +178,9 @@ def test_exec_and_stop_need_no_file_and_flags_stand_in_for_it(bare, fake):  # no
     assert create[create.index("--resources-preset") + 1] == "1gpu-8vcpu-32gb"
     assert remote(fake)[-1] == ("cd ~/bare-dir && timeout --signal=TERM --kill-after=60 30m "
                                 "bash -lc '. ~/.whetstone/env; nvidia-smi'")
-    assert labvm.VM().name == "lab-bare-dir"                                    # names the cloud and a shell take
+    assert labvm.VM().provider.get("lab-bare-dir").state == "running"         # names the cloud and a shell take
     assert job.main(["--name", "other", "exec", "true"]) == 0
-    assert labvm.VM().name == "lab-other" and labvm.VM().remote_dir == "~/other"
+    assert remote(fake)[-1].startswith("cd ~/other && ") and labvm.VM().provider.get("lab-other").state == "running"
     assert job.main(["--name", "other", "stop"]) == 0
     assert labvm.VM().provider.get("lab-other") is None
 
@@ -212,4 +213,63 @@ def test_the_python_api_runs_a_command_and_a_named_job(repo, bare, fake):  # noq
     r = whetstone.job("smoke", repo=repo, keep=True)
     assert r.exit == 0 and r.manifest["job"] == "smoke" and labvm.VM().provider.get("lab-myrepo").state == "running"
     whetstone.stop(repo=repo)
+    assert labvm.VM().provider.get("lab-myrepo") is None
+
+
+def test_a_push_carries_what_git_would_and_removes_only_what_an_earlier_push_carried(repo, fake):  # noqa: F811
+    (repo / ".gitignore").write_text("target/\nlocal/\n")
+    (repo / "target").mkdir()
+    (repo / "target" / "built").write_text("x")
+    (repo / "new.py").write_text("x")
+    (repo / ".env").write_text("MY_TOKEN=x\n")
+    assert job.files(repo) == [".gitignore", "new.py", "whetstone.toml"]          # not ignored files, never .env
+    assert job.main(["smoke", "--keep"]) == 0
+    prune = next(c[-1] for c in calls(fake) if c[0] == "ssh" and "comm -23" in c[-1])
+    assert "comm -23 ~/.whetstone/files ~/.whetstone/files.new" in prune and "(cd ~/myrepo && xargs -0 rm -f)" in prune
+
+
+def test_a_job_whose_vm_is_taken_away_is_run_again_once(repo, fake, monkeypatch):  # noqa: F811
+    codes, lost = iter([255, 0]), iter([True])
+    monkeypatch.setattr(job, "remote", lambda *a: next(codes))
+    monkeypatch.setattr(labvm, "_lost", lambda vm: next(lost, False))
+    assert job.main(["smoke"]) == 0
+    out = next((repo / "local" / "runs").iterdir())
+    assert json.loads((out / "manifest.json").read_text())["attempts"] == 2
+    assert labvm.VM().provider.get("lab-myrepo") is None
+    monkeypatch.setattr(job, "remote", lambda *a: 255)                          # taken away both times: the disk is kept
+    monkeypatch.setattr(labvm, "_lost", lambda vm: True)
+    assert job.main(["bench"]) == 255
+    assert labvm.VM().provider.get("lab-myrepo").state == "stopped"
+
+
+def test_the_manifest_carries_the_cost_when_the_price_is_known(repo, fake, monkeypatch):  # noqa: F811
+    assert job.main(["smoke"]) == 0
+    one = next((repo / "local" / "runs").iterdir())
+    assert json.loads((one / "manifest.json").read_text())["cost"] is None
+    monkeypatch.setenv("LAB_GPU_USD_PER_HOUR", "3.5")
+    monkeypatch.setattr(job.time, "time", iter(range(1000, 100000, 1800)).__next__)   # every reading half an hour on
+    assert job.main(["bench"]) == 0
+    m = json.loads(next(d for d in (repo / "local" / "runs").iterdir() if d != one).joinpath("manifest.json").read_text())
+    assert m["cost"] == {"usd": round(m["vm_seconds"] / 3600 * 3.5, 4), "usd_per_hour": 3.5} and m["vm_seconds"] >= 1800
+
+
+def test_a_run_on_its_own_vm_leaves_the_repos_vm_alone(repo, fake):  # noqa: F811
+    assert job.main(["smoke", "--keep"]) == 0                                   # the repo's VM, kept
+    assert job.main(["--own-vm", "smoke"]) == 0
+    creates = [c[c.index("--name") + 1] for c in calls(fake) if c[:3] == ["compute", "instance", "create"]]
+    assert creates[0] == "lab-myrepo" and creates[1].startswith("lab-myrepo-") and len(creates) == 2
+    assert labvm.VM().provider.get(creates[1]) is None                          # its own VM is always deleted
+    assert labvm.VM().provider.get("lab-myrepo").state == "running"
+    assert any(d.name.endswith(creates[1][-6:]) for d in (repo / "local" / "runs").iterdir())
+
+
+def test_a_delete_the_network_refused_is_asked_again(repo, fake, monkeypatch):  # noqa: F811
+    real, fails = labvm.stop, iter([True, True])
+
+    def flaky(vm, keep_disk=False):
+        if next(fails, False):
+            raise labvm.ProviderError("dial tcp: i/o timeout")
+        return real(vm, keep_disk)
+    monkeypatch.setattr(labvm, "stop", flaky)
+    assert job.main(["smoke"]) == 0
     assert labvm.VM().provider.get("lab-myrepo") is None
