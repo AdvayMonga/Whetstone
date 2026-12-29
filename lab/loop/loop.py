@@ -92,6 +92,9 @@ def run(p: Plan, task: str, goal: Goal, t: target.Target, wk, parts: Parts, remo
             if failed >= MAX_FAILED_TURNS:
                 state["stopped"] = f"{failed} turns in a row failed"
                 break
+            if goal.stop_at_pct is not None and goal.gain_pct(cal.baseline.value, best_m.value) >= goal.stop_at_pct:
+                state["stopped"] = f"the goal's {goal.stop_at_pct:g}% gain was reached"
+                break
             found = gaps(best_m)
             open_gaps = tuple(g for g in found if parts.wired(g))
             if not open_gaps:

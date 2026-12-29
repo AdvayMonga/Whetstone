@@ -17,6 +17,7 @@ from lab.configs.tree import Branch, Node, Tree
 from lab.evaluate import benchmark_score, engine_change, parse_metrics
 from evals.regimes import saturated
 from lab.goal import Benchmark, Goal
+from lab.loop import record
 from lab.loop.loop import plan
 from lab.records.remote import DirRemote
 
@@ -31,9 +32,9 @@ def space():
     return S.load(VLLM)
 
 
-def task_file(tmp_path, objective="goodput", extra=""):
+def task_file(tmp_path, objective="goodput", extra="", goal=""):
     p = tmp_path / "task.toml"
-    p.write_text(f'[goal]\nregime = "shared_prefix_multi_turn"\nmetric = "{objective}"\ngpu_usd_per_hour = 2.0\n'
+    p.write_text(f'[goal]\nregime = "shared_prefix_multi_turn"\nmetric = "{objective}"\ngpu_usd_per_hour = 2.0\n{goal}'
                  f'[configs]\nspace = "{VLLM.relative_to(ROOT)}"\ncost_weight = 0.0\n'
                  f'base = {{ "max-num-seqs" = 256 }}\n{extra}')
     return p
@@ -322,8 +323,8 @@ class FakeBench:
                 "regime": {"value": v, "valid": True, "invalid_reasons": [], "summary": {}}}
 
 
-def _search(tmp_path, space, replies, values, n="4", **bench):
-    task = Task.parse(task_file(tmp_path), ROOT)
+def _search(tmp_path, space, replies, values, n="4", goal="", **bench):
+    task = Task.parse(task_file(tmp_path, goal=goal), ROOT)
     asked = iter(replies)
     prop = Proposer(lambda s, u: (json.dumps(next(asked)), 0.0), task.space, {})
     stopped = []
@@ -331,6 +332,17 @@ def _search(tmp_path, space, replies, values, n="4", **bench):
     recs = search.run(plan("configs-1", n, None), task, search.Parts(fb, fb, prop, lambda: stopped.append(1)),
                       DirRemote(tmp_path / "store"), tmp_path / "work", tmp_path / "ledger")
     return recs, stopped
+
+
+def test_search_stops_once_the_goals_gain_is_reached(tmp_path, space):
+    k = FakeBench.key
+    base, spec = {"max-num-seqs": 256}, {"max-num-seqs": 256, "speculative-config": SPEC}
+    replies = [{"main": {"ceiling_pct": 10, "reason": ""},
+                "branches": [{"set": {"speculative-config": SPEC}, "ceiling_pct": 40, "reason": ""}]}]
+    recs, stopped = _search(tmp_path, space, replies, {k(base): 10.0, k(spec): 12.0}, n="5", goal="stop_at_pct = 15\n")
+    assert stopped == [1] and [r["config"]["turn"] for r in recs] == [0, 1]         # +20% on turn 1: no turn 2
+    assert record.status(DirRemote(tmp_path / "store"), "configs-1")["stopped"] == "the goal's 15% gain was reached"
+    assert Task.parse(task_file(tmp_path), ROOT).goal.stop_at_pct is None
 
 
 def test_search_seeds_branches_tunes_and_records(tmp_path, space):
