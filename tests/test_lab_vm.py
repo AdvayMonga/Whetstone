@@ -45,6 +45,7 @@ def fake_again(tmp_path, monkeypatch):
     monkeypatch.setattr(labvm, "KNOWN_HOSTS_DIR", tmp_path / "kh")
     monkeypatch.setattr(labvm, "POLL_S", 0.0)
     monkeypatch.setattr(labvm, "_spawn_watchdog", _fake_spawn)     # the watchdog: recorded, never spawned
+    monkeypatch.setattr(labvm.os, "kill", lambda pid, sig: None)   # its pid is made up: disarm must not signal a real one
     monkeypatch.setattr(labvm, "SSH_TIMEOUT_S", 0.05)
 
 
