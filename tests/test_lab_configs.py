@@ -284,10 +284,12 @@ def test_the_evaluator_measures_only_what_passes_its_checks(tmp_path, monkeypatc
     monkeypatch.setattr(ev, "check", lambda url, base, work: {"passed": url == "ok", "kl": {}, "benchmark": None})
     monkeypatch.setattr(ev, "measure", lambda url: measured.append(url) or (
         {"valid": True, "value": 6.0, "invalid_reasons": [], "summary": {}}, {"m": 1.0}))
-    assert ev.evaluate("bad", 1, None, tmp_path) == {"passed": False, "gates": ev.check("bad", None, tmp_path),
-                                                     "value": None} and measured == []
+    bad = ev.evaluate("bad", 1, None, tmp_path)
+    assert bad.pop("check_s") >= 0 and measured == []                       # timed, and never measured
+    assert bad == {"passed": False, "gates": ev.check("bad", None, tmp_path), "value": None}
     r = ev.evaluate("ok", 2, None, tmp_path)
     assert r["passed"] and r["value"] == 3.0 and r["regime"]["value"] == 6.0 and r["engine"] == {"m": 1.0}
+    assert r["check_s"] >= 0 and r["measure_s"] >= 0
 
 
 # the search
