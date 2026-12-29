@@ -5,6 +5,7 @@
 regime = "shared_prefix_multi_turn"          # conversations resending their history, real timing
 metric = "cost"                              # cost: $ per M output tokens | goodput: the regime's headline per GPU
 gpu_usd_per_hour = 3.50                      # the customer's price of one GPU-hour
+# stop_at_pct = 20                           # the run stops once its best gains this much against the baseline
 
 [configs]                                    # the config search's own
 space = "lab/configs/spaces/vllm.toml"

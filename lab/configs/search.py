@@ -148,6 +148,9 @@ def run(p: Plan, task: Task, parts: Parts, remote: Remote, work: Path, root: Pat
             if failed >= MAX_FAILED_TURNS:
                 state["stopped"] = f"{failed} turns in a row failed"
                 break
+            if grid is None and goal.stop_at_pct is not None and best_pct >= goal.stop_at_pct:
+                state["stopped"] = f"the goal's {goal.stop_at_pct:g}% gain was reached"
+                break
             if grid is None:
                 picked = S.pick(tree, task.cost_weight, cal.hours)
                 if picked is None:
