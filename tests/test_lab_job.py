@@ -288,3 +288,31 @@ def test_a_changed_setup_script_is_run_again(repo, fake):  # noqa: F811
     assert job.main(["smoke", "--keep"]) == 0 and marker() == first
     (repo / "tools" / "setup.sh").write_text("echo two\n")
     assert job.main(["smoke", "--keep"]) == 0 and marker() != first
+
+
+def test_list_shows_every_lab_vm_and_stop_all_deletes_only_this_repos(repo, fake, capsys):  # noqa: F811
+    provider = labvm.VM().provider
+    for name in ("lab-myrepo", "lab-myrepo-0a1b2c", "lab-myrepo2", "lab-other", "someone-elses"):
+        provider.create(name, labvm.VM().keyfile, True)
+    assert job.main(["list"]) == 0
+    out = capsys.readouterr().out
+    assert all(n in out for n in ("lab-myrepo ", "lab-myrepo-0a1b2c", "lab-other")) and "someone-elses" not in out
+    assert "gpu-h200-sxm/1gpu-16vcpu-200gb" in out and "min left" in out
+    assert job.main(["stop", "--all"]) == 0
+    assert sorted(r.name for r in provider.all()) == ["lab-myrepo2", "lab-other", "someone-elses"]
+
+
+def test_a_run_waits_in_line_when_the_cloud_has_no_vm_to_give(repo, fake, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(job, "QUEUE_POLL_S", 0.0)
+    real, refusals = labvm.start, iter(["quota exceeded for compute.instance.gpu.h200", "Not enough resources"])
+
+    def full(vm, spot=True, account=None):
+        if (why := next(refusals, None)):
+            raise labvm.ProviderError(f"nebius compute instance create: {why}")
+        return real(vm, spot=spot, account=account)
+    monkeypatch.setattr(labvm, "start", full)
+    assert job.main(["smoke"]) == 0 and next(refusals, None) is None
+    monkeypatch.setattr(labvm, "start", lambda vm, spot=True, account=None: (_ for _ in ()).throw(
+        labvm.ProviderError("permission denied")))                              # any other refusal is not waited on
+    with pytest.raises(SystemExit, match="permission denied"):
+        job.main(["smoke"])

@@ -4,10 +4,11 @@
   lab gpu --own-vm JOB            on a VM of its own, deleted after: several of these run at once
   lab gpu [--sandbox] exec CMD... an ad hoc command in the repo's tree; the VM stays running
   lab gpu ssh                     a shell in the repo's tree; the VM stays running
-  lab gpu stop                    delete the VM: billing ends
+  lab gpu stop [--all]            delete the VM (--all: and the repo's own-VM runs'): billing ends
+  lab gpu list                    every lab VM in the cloud project: state, type, minutes until its auto-delete
   lab gpu doctor                  what this machine and repo still need; starts nothing
 
-exec, ssh, stop and doctor need no whetstone.toml: --name, --type and --hours stand in for it. From Python: `whetstone`.
+exec, ssh, stop, list and doctor need no whetstone.toml: --name, --type and --hours stand in for it. From Python: `whetstone`.
 
 whetstone.toml:
   name = "myrepo"                       # the VM is lab-NAME, the tree ~/NAME (default: the repo's directory name)
@@ -22,7 +23,8 @@ whetstone.toml:
            fetch = "dir"                # brought back to local/runs/<time>-X-<commit>/, beside manifest.json
 
 A push carries the files git tracks or would add, and removes from the VM only files an earlier push carried: what a
-job builds or writes there stays. A job whose spot VM is taken away is run again from the start, once.
+job builds or writes there stays. A job whose spot VM is taken away is run again from the start, once. When the cloud
+has no VM to give (quota or capacity), a run waits in line for one, up to an hour.
            sandbox = true               # run in the jail: no network, no secrets, home read-only, the tree writable
 """
 from __future__ import annotations
@@ -50,7 +52,9 @@ FILE = "whetstone.toml"
 BASE = Path(__file__).with_name("base-setup.sh")
 JAIL = Path(__file__).parents[1] / "sandbox" / "jail.Dockerfile"
 STATE = labvm.STATE          # on the VM: the base script, the jail's Dockerfile, the secrets, the setup markers
-COMMANDS = ("exec", "ssh", "stop", "doctor")
+COMMANDS = ("exec", "ssh", "stop", "list", "doctor")
+FULL = re.compile(r"quota|exhausted|not enough|capacity|limit", re.I)   # the cloud has no VM to give right now
+QUEUE_S, QUEUE_POLL_S = 3600.0, 60.0                                    # how long a run waits in line for one
 ATTEMPTS = 2                 # a job whose VM is taken away is run again from the start, once
 TRIES, WAIT_S = 5, 20.0      # a delete or a fetch the network refused is asked again
 
@@ -136,12 +140,37 @@ def again(what: str, fn, *args, **kwargs):
             time.sleep(WAIT_S)
 
 
+def start(vm: labvm.VM, spot: bool) -> Record:
+    """The VM running; while the cloud has none to give, asked again every QUEUE_POLL_S for up to QUEUE_S."""
+    deadline = time.time() + QUEUE_S
+    while True:
+        try:
+            return labvm.start(vm, spot=spot)
+        except ProviderError as e:
+            if not FULL.search(str(e)) or time.time() >= deadline:
+                raise
+            print(f"[lab gpu] {vm.name} waits in line for a VM: {str(e).splitlines()[0][:160]}", file=sys.stderr)
+            time.sleep(QUEUE_POLL_S)
+
+
+def fleet(vm: labvm.VM) -> list[Record]:
+    """The repo's VMs: its own and its own-VM runs'."""
+    return [r for r in vm.provider.all() if re.fullmatch(re.escape(vm.name) + r"(-[0-9a-f]{6})?", r.name)]
+
+
+def listing(vm: labvm.VM) -> str:
+    """Every lab VM in the cloud project, one per line; the minutes are known for VMs armed from this machine."""
+    rows = [(r.name, r.detail, r.type, f"{labvm.left_s(dataclasses.replace(vm, name=r.name)) / 60:.0f} min left")
+            for r in vm.provider.all() if r.name.startswith("lab-")]
+    return "\n".join("  ".join(row) for row in rows) or "no lab VMs"
+
+
 def up(root: Path, cfg: dict, vm: labvm.VM, sandbox: bool = False) -> tuple[Record, int]:
     """The VM running, armed for [vm] max_hours from now, holding this tree and the secrets, and set up."""
     spec = cfg.get("vm", {})
     minutes = int(spec.get("max_hours", 4) * 60)
     values = secrets(root, cfg.get("secrets", []))
-    record = labvm.start(vm, spot=spec.get("spot", True))
+    record = start(vm, spec.get("spot", True))
     labvm.wait_ssh(vm, record)
     labvm.arm(vm, record, minutes)
     labvm.push_tree(vm, record, root, vm.remote_dir)
@@ -260,6 +289,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("job", nargs="?", help=f"a job of {FILE}, or one of: {', '.join(COMMANDS)}")
     ap.add_argument("--keep", action="store_true", help="leave the VM running after the job (it stays billed)")
     ap.add_argument("--own-vm", action="store_true", help="a job on a VM of its own, deleted after: several run at once")
+    ap.add_argument("--all", action="store_true", help="stop: the repo's own-VM runs' VMs too")
     ap.add_argument("--sandbox", action="store_true", help="exec: run the command in the jail")
     ap.add_argument("--name", help=f"in place of {FILE}'s name")
     ap.add_argument("--type", help=f"in place of {FILE}'s [vm] type")
@@ -283,9 +313,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.job == "doctor":
             return doctor(root, cfg, vm)
+        if args.job == "list":
+            print(listing(vm))
+            return 0
         if args.job == "stop":
-            again("delete", labvm.stop, vm)
-            print(f"{vm.name}: deleted, billing ended")
+            for name in ([r.name for r in fleet(vm)] if args.all else [vm.name]):
+                again("delete", labvm.stop, dataclasses.replace(vm, name=name))
+                print(f"{name}: deleted, billing ended")
             return 0
         secrets(root, cfg.get("secrets", []))            # a missing one is refused before anything starts
         if args.job in jobs:
