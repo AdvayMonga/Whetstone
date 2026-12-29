@@ -13,14 +13,14 @@ from pathlib import Path
 import pytest
 
 from lab.profile import gpu
-from lab import proftools
+from lab.agent_tools import proftools
 from lab.infra.runner import serve
 from lab.records import ledger
-from lab import tools as labtools
+from lab.agent_tools import tools as labtools
 from lab.budget import Budget, BudgetExceeded
 from lab.infra.sandbox import container, jail
 from lab.session import Session
-from lab.tools import GPU_TOOLS, Toolbox
+from lab.agent_tools.tools import GPU_TOOLS, Toolbox
 from lab.workspace import Workspace
 from tests.lab_fixtures import make_repo
 

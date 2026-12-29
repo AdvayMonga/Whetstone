@@ -13,10 +13,10 @@ import urllib.request
 from pathlib import Path
 
 from evals.targets import engine_paths
-from lab import rehearsal_server
+from lab.rehearsal import practice_engine_server
 
 MODEL = "Qwen/Qwen3-30B-A3B"       # its tokenizer only: nothing loads the weights
-SERVER = Path(__file__).with_name("rehearsal_server.py")
+SERVER = Path(__file__).with_name("practice_engine_server.py")
 SLOW_DECODE = '''def decode(n: int):
     """The next n words: each is chosen by the state folded over every word before it."""
     out = []
@@ -145,7 +145,7 @@ def setup(d: Path, python: str = sys.executable, n: int = 200, encoder=None) -> 
         raise SystemExit(f"{d / 'engine'} exists: set up a fresh directory")
     d.mkdir(parents=True, exist_ok=True)
     enc = encoder or crun.HFEncoder(MODEL, {"enable_thinking": False})
-    one = [len(enc.encode(w)) for w in rehearsal_server.WORDS]
+    one = [len(enc.encode(w)) for w in practice_engine_server.WORDS]
     if set(one) != {1}:
         raise SystemExit(f"the server's words are not one token each in {MODEL}: {one}")
     make_engine(d / "engine")

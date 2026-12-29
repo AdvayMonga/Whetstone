@@ -58,7 +58,7 @@ def start(repo: Path, base: str, change: str, budget_usd: float, root: Path = le
 def toolbox(run: str, root: Path = ledger.ROOT, runs: Path = RUNS):
     """The lab's Toolbox bound to a researcher run started by `start`."""
     from lab.session import Session
-    from lab.tools import Toolbox
+    from lab.agent_tools.tools import Toolbox
     if not experiment_records.researcher(run):
         raise ValueError(f"{run!r} is not a researcher run")
     s = next((r for r in ledger.records(root, run=run, kind="note") if r.get("tool") == "start"), None)

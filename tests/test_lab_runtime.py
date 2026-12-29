@@ -163,7 +163,7 @@ def test_restore_and_profile_tools(cfg, monkeypatch):
         out.mkdir(parents=True)
         (out / "meta.json").write_text("{}")
         return out
-    from lab import tools as labtools
+    from lab.agent_tools import tools as labtools
     monkeypatch.setattr(labtools, "default_profile_runner", fake_profile)
     first = {}
     def script(n, ws: Path):
@@ -202,7 +202,7 @@ def test_cli_parses(monkeypatch, cfg):
 
 
 def test_heldout_results_go_through_the_aggregate_only_writer(cfg):
-    from lab.tools import Toolbox
+    from lab.agent_tools.tools import Toolbox
     snap = type("Snap", (), {"id": "x", "blob": "blobs/a", "patch": "blobs/b"})()
     from lab.budget import Budget
     sess = type("S", (), {"run_id": "r", "session_id": "s", "ledger_root": cfg.ledger_root, "budget": Budget(1.0)})()

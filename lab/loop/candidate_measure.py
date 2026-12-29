@@ -22,7 +22,7 @@ def evaluate(wk, tree: Path, task: str, base_score: float | None, out: Path) -> 
 
 def profile(wk, tree: Path, out: Path, t: target_spec.Target, root: Path) -> dict:
     """The worker's `profile` job at its defaults: {bundle, layers, kernels}, or {error}."""
-    from lab.tools import _drop_links
+    from lab.agent_tools.tools import _drop_links
     out.mkdir(parents=True, exist_ok=True)
     try:
         r = wk.call("profile", {"tree": tree}, {"kind": "profile", "args": {}, "workbench": None,

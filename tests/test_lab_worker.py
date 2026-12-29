@@ -152,7 +152,7 @@ def test_remote_pause_thaws_only_what_it_froze(said, unpaused):
 
 
 def test_a_capture_profile_runs_with_the_targets_capture_env(tmp_path, monkeypatch):
-    from lab import tools as T
+    from lab.agent_tools import tools as T
     from lab.infra.runner import worker
     seen = {}
     monkeypatch.setattr(T, "stage_harness", lambda tree: tmp_path / "h")
@@ -170,7 +170,7 @@ def test_a_capture_profile_runs_with_the_targets_capture_env(tmp_path, monkeypat
 
 def test_a_capture_only_run_has_no_profiler_trace_and_leaves_its_samples_on_the_worker(tmp_path, monkeypatch):
     pytest.importorskip("torch")
-    from lab import tools as T
+    from lab.agent_tools import tools as T
     monkeypatch.setattr(T, "stage_harness", lambda tree: tmp_path / "h")
     monkeypatch.setattr(T, "workload", lambda a, w: ([], [], {}))
     monkeypatch.setenv("LAB_WORKER_CACHE", str(tmp_path / "cache"))
@@ -200,7 +200,7 @@ def test_a_capture_for_a_task_adds_the_tasks_own_env(tmp_path, monkeypatch):
     pytest.importorskip("torch")
     import types
     import lab.kernels.tasks
-    from lab import tools as T
+    from lab.agent_tools import tools as T
     seen = {}
     monkeypatch.setattr(T, "stage_harness", lambda tree: tmp_path / "h")
     monkeypatch.setattr(T, "workload", lambda a, w: ([], [], {}))

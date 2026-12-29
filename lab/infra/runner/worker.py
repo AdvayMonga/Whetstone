@@ -90,7 +90,7 @@ def job_measure(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     failed general launch, a busy GPU or a contaminated measurement raises."""
     from lab.infra.runner import artifacts, profiles
     from lab.infra.sandbox import build
-    from lab.evaltools import _why, run_regimes
+    from lab.agent_tools.evaltools import _why, run_regimes
     t = target_spec.load()
     rows = [] if args["passive"] else None
     results, ready, failed = [], {}, {}
@@ -267,7 +267,8 @@ def _profile(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     then the instrument's report step."""
     from lab.profile import gpu
     from lab.infra.runner import profiles
-    from lab import proftools, tools as T
+    from lab.agent_tools import proftools
+    from lab.agent_tools import tools as T
     tree, kind, a = inputs["tree"], args["kind"], args["args"]
     env = profiles.env(target_spec.load(), a["profile"]) if a.get("profile") else {}
     if a.get("capture"):                         # the target's capture env

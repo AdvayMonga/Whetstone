@@ -11,7 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Callable
 
-from lab.evaltools import BENCH_TIER
+from lab.agent_tools.evaltools import BENCH_TIER
 from lab.loop.types import Calibration, Measurement
 from lab.records import ledger, sync
 from lab.records.remote import Remote

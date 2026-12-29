@@ -67,7 +67,7 @@ def test_the_jails_copy_lists_name_real_files():
         assert (ROOT / pkg / "__init__.py").is_file(), pkg
         for f in files or ():
             assert (ROOT / pkg / f).is_file(), f"{pkg}/{f}"
-    for f in _assigned("lab/tools.py", "HARNESS"):
+    for f in _assigned("lab/agent_tools/tools.py", "HARNESS"):
         assert (ROOT / "lab" / "profile" / f).is_file(), f
 
 

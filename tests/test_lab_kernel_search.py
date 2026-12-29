@@ -1,4 +1,4 @@
-"""The `kernel_search` tool (lab/tools.py) and its pipeline: captures and their reuse, the worker's ssh env, the tool's refusals, and what a search that dies is charged."""
+"""The `kernel_search` tool (lab/agent_tools/tools.py) and its pipeline: captures and their reuse, the worker's ssh env, the tool's refusals, and what a search that dies is charged."""
 from __future__ import annotations
 
 import contextlib

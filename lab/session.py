@@ -20,11 +20,11 @@ from lab.records import ledger
 from evals.targets import target_spec
 from evals.targets import engine_paths
 from lab.budget import Budget, BudgetExceeded
-from lab.evaltools import BENCH_TIER
+from lab.agent_tools.evaltools import BENCH_TIER
 from lab.gate.correctness.gate import Thresholds
 from lab.infra.sandbox import grader
 from lab.loop_task import Task
-from lab.tools import Toolbox, clean_pristine
+from lab.agent_tools.tools import Toolbox, clean_pristine
 from lab.workspace import Workspace
 
 OBJECTIVE = (Path(__file__).parent / "prompts" / "objective.md").read_text()   # a template, filled by system_prompt
@@ -43,7 +43,7 @@ class Session:
     workspace: Workspace
     budget: Budget
     ledger_root: Path
-    profile_runner: object = None          # None: lab.tools.default_profile_runner
+    profile_runner: object = None          # None: lab.agent_tools.tools.default_profile_runner
     task: Task | None = None
     workbench: str | None = None           # the agent's container: paused while the tools measure
     worker: object = None                  # None: lab.infra.runner.worker.load() per toolbox
@@ -71,7 +71,7 @@ class RunConfig:
 def referee(s: Session) -> dict:
     """What the agent gets from the referee each session: the integrity verdict on this run and the harness facts."""
     from evals.agent.feedback.session_feedback import lab_feedback
-    from lab.evaltools import harness_facts
+    from lab.agent_tools.evaltools import harness_facts
     recs = list(ledger.records(s.ledger_root, run=s.run_id))
     try:
         facts = harness_facts(target_spec.load(), s.ledger_root)
@@ -96,7 +96,7 @@ def layer_map(t: target_spec.Target, files) -> str:
 
 def system_prompt(t: target_spec.Target, spec: agent.AgentSpec) -> str:
     """The agent's objective from the target spec, the regimes' definitions and the tool specs."""
-    from lab.evaltools import HOLDOUT_BUDGET
+    from lab.agent_tools.evaltools import HOLDOUT_BUDGET
     from lab.infra.sandbox.surfaces import ALWAYS_DENY
     from evals.loadgen import regime_measure
     from evals.regimes import FACTS

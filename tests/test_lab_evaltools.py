@@ -13,7 +13,7 @@ from lab.infra.runner import serve
 from evals.targets import target_spec
 from lab.budget import Budget
 from lab.session import Session
-from lab.tools import Toolbox
+from lab.agent_tools.tools import Toolbox
 from lab.workspace import Workspace
 from evals.loadgen import regime_measure
 
@@ -130,7 +130,7 @@ def test_bench_serves_and_measures(lab):
 
 
 def test_ab_serves_the_base_and_the_workspace_in_pairs_and_records_the_ratio(lab, monkeypatch):
-    from lab import evaltools
+    from lab.agent_tools import evaltools
     tb, s = lab
     monkeypatch.setattr(evaltools, "AB_REQUESTS", 12)
     out = json.loads(tb.ab({"pairs": 1, "concurrency": 2}))
@@ -221,7 +221,7 @@ def test_submit_needs_an_equiv_and_a_bench_then_records_one_aggregate_per_metric
                       "pct_of_ceiling_new", "ceiling_from"} and m["verdict"] == "unknown_band"
     rec = next(r for r in ledger.records(s.ledger_root, kind="submit") if r.get("config", {}).get("split") == "heldout")
     assert "result" not in rec and rec["metrics"] == out["metrics"]        # the ledger's held-out shape, nothing else
-    from lab import evaltools
+    from lab.agent_tools import evaltools
     assert evaltools.holdout_guard(target_spec.load()).state()["n_queries"] == 1
     assert (s.run_dir / "base-heldout-min.json").exists()
 
@@ -235,7 +235,7 @@ def test_submit_is_refused_where_there_is_no_shared_heldout_budget(lab, monkeypa
 
 
 def test_submit_reports_no_heldout_delta_without_a_seen_delta(lab, monkeypatch, tmp_path):
-    from lab import evaltools
+    from lab.agent_tools import evaltools
     tb, s = lab
     tb.equiv({}); tb.bench({"regimes": ["single_stream"]})
     monkeypatch.setattr(evaltools.EvalTools, "base_seen", lambda self, t, names: {})   # no seen baseline at all
@@ -366,7 +366,8 @@ class TwoSessions:
 
 
 def test_baseline_is_measured_once_per_run_and_briefed_with_one_ledger_record(lab, monkeypatch, tmp_path):
-    from lab import evaltools, session
+    from lab import session
+    from lab.agent_tools import evaltools
     tb, s = lab
     monkeypatch.setattr(evaltools.EvalTools, "bench_default_regimes", ("single_stream",))
     monkeypatch.setattr(evaltools.EvalTools, "serve_jailed", False)
@@ -411,7 +412,7 @@ def test_a_base_that_will_not_serve_is_briefed_as_a_fact(lab, monkeypatch, tmp_p
 
 def test_bench_defaults_follow_the_task():
     from types import SimpleNamespace
-    from lab.evaltools import EvalTools
+    from lab.agent_tools.evaltools import EvalTools
     from lab.loop_task import Task
     tb = EvalTools()
     tb.s = SimpleNamespace(task=None)
@@ -444,7 +445,7 @@ def test_with_the_agent_on_a_remote_worker_its_workspace_is_pulled_before_every_
 
 
 def test_bench_takes_the_agents_seed(lab, monkeypatch):
-    from lab import evaltools
+    from lab.agent_tools import evaltools
     tb, _ = lab
     seeds = []
     monkeypatch.setattr(evaltools, "run_regimes", lambda url, t, names, split, tier, seed, rows=None, *a: seeds.append(seed) or [])
@@ -456,7 +457,7 @@ def test_bench_takes_the_agents_seed(lab, monkeypatch):
 
 
 def test_bench_starts_its_searches_where_the_base_ended(lab, monkeypatch):
-    from lab import evaltools
+    from lab.agent_tools import evaltools
     tb, s = lab
     got = []
     monkeypatch.setattr(evaltools, "run_regimes", lambda url, t, names, split, tier, seed, rows=None, hints=None,
@@ -591,7 +592,7 @@ def test_bench_profiles_the_tree_only_when_asked_and_a_failed_profile_is_only_a_
 
 
 def test_the_bench_reply_shows_profiled_in_the_records_shape():
-    from lab.evaltools import _profiled_reply
+    from lab.agent_tools.evaltools import _profiled_reply
     prof = {"returncode": 0, "bundle": "b", "calibrated": {"layers": {"runtime": {"gpu_idle_share": 0.2}}, "kernels": [1]}}
     assert _profiled_reply(prof)["calibrated"] == {"layers": {"runtime": {"gpu_idle_share": 0.2}}}
     assert _profiled_reply({"calibrated": {"error": "bad"}})["calibrated"] == {"error": "bad"}
@@ -613,7 +614,7 @@ def test_an_after_profile_shares_no_gpu_and_spends_no_budget_that_is_gone(lab, m
 
 def test_the_latest_per_layer_breakdown_reaches_the_harness_facts(tmp_path):
     from lab.records import ledger as L
-    from lab.evaltools import _layer_facts
+    from lab.agent_tools.evaltools import _layer_facts
     root = tmp_path / "ledger"
     assert "missing" in _layer_facts(root)
     rec = L.append({"kind": "profile", "result": {"calibrated": {"layers": {"kernels": {"share": 0.5}}}}}, root)

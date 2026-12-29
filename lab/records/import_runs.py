@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 
 from lab.records import ledger
-from lab.evaltools import headline
+from lab.agent_tools.evaltools import headline
 
 SESSION = "manual"
 
