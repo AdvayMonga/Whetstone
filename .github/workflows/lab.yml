@@ -69,10 +69,10 @@ jobs:
           PART: ${{ matrix.part }}
         run: |
           set -e
-          for t in tests/test_*.py; do
+          for t in tests/*/test_*.py; do
             case "$t" in
-              tests/test_lab_*) continue ;;
-              tests/test_kernels_search.py|tests/test_kernels_evolve.py) [ "$PART" = search ] || continue ;;
+              tests/*/test_lab_*) continue ;;
+              tests/lab/test_kernels_search.py|tests/lab/test_kernels_evolve.py) [ "$PART" = search ] || continue ;;
               *) [ "$PART" = rest ] || continue ;;
             esac
             grep -qE '^[[:space:]]*(from|import) lab\b' "$t" || continue    # referee.yml runs the rest

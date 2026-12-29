@@ -1,7 +1,7 @@
 [project]
 name = "whetstone"
 version = "0.1.0"
-description = "The environment for autoresearch loops that optimize LLM inference: lab, workloads, load regimes, gates and referee"
+description = "The platform for AI research and autoresearch loops: GPU VMs, sandboxes, the ledger; with an inference-optimization lab and a benchmarking suite on it"
 requires-python = ">=3.11"
 dependencies = []          # the referee and the regimes are stdlib; heavier pieces are extras
 
@@ -31,7 +31,7 @@ whetstone = ["gpu/*.sh", "sandbox/*.Dockerfile"]
 asyncio_mode = "auto"
 testpaths = ["tests"]
 pythonpath = ["."]
-python_files = ["test_lab_*.py"]   # the lab's pytest suite; the other tests are scripts: python3 tests/<file>.py
+python_files = ["test_lab_*.py"]   # the lab's pytest suite; the other tests are scripts: python3 tests/<dir>/<file>.py
 
 [tool.ruff]
 line-length = 120

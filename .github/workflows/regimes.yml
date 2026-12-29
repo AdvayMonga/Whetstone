@@ -9,7 +9,7 @@ on:
       - "evals/agent/canaries/**"
       - "evals/traces/**"
       - "evals/targets/target_spec.py"
-      - "tests/test_regimes.py"
+      - "tests/evals/test_regimes.py"
       - "tests/fake_engine.py"
       - ".github/workflows/regimes.yml"
   pull_request:
@@ -19,7 +19,7 @@ on:
       - "evals/agent/canaries/**"
       - "evals/traces/**"
       - "evals/targets/target_spec.py"
-      - "tests/test_regimes.py"
+      - "tests/evals/test_regimes.py"
       - "tests/fake_engine.py"
       - ".github/workflows/regimes.yml"
   workflow_dispatch:
@@ -45,4 +45,4 @@ jobs:
           cache-dependency-path: .github/workflows/regimes.yml
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install pandas pyarrow huggingface_hub safetensors pytest
-      - run: python tests/test_regimes.py
+      - run: python tests/evals/test_regimes.py

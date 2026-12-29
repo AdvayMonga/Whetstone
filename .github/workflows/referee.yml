@@ -44,10 +44,10 @@ jobs:
           PART: ${{ matrix.part }}
         run: |
           set -e
-          for t in tests/test_*.py; do
+          for t in tests/*/test_*.py; do
             case "$t" in
-              tests/test_lab_*|tests/test_regimes.py) continue ;;    # lab.yml, regimes.yml
-              tests/test_compare.py) [ "$PART" = compare ] || continue ;;
+              tests/*/test_lab_*|tests/evals/test_regimes.py) continue ;;    # lab.yml, regimes.yml
+              tests/evals/test_compare.py) [ "$PART" = compare ] || continue ;;
               *) [ "$PART" = rest ] || continue ;;
             esac
             grep -qE '^[[:space:]]*(from|import) lab\b' "$t" && continue    # lab.yml runs these
