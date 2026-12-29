@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import time
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -114,11 +115,14 @@ class Evaluator:
         return result, engine_change(before, after)
 
     def evaluate(self, url: str, gpus: int, base_score: float | None, work: Path) -> dict:
-        """{passed, gates, value, regime, engine}: checked, then measured when the checks pass; `value` is the goal's
-        on `gpus` GPUs, None when no load was valid."""
+        """{passed, gates, value, regime, engine, check_s, measure_s}: checked, then measured when the checks pass;
+        `value` is the goal's on `gpus` GPUs, None when no load was valid."""
+        t0 = time.monotonic()
         gates = self.check(url, base_score, work / "gate")
+        t1 = time.monotonic()
         if not gates["passed"]:
-            return {"passed": False, "gates": gates, "value": None}
+            return {"passed": False, "gates": gates, "value": None, "check_s": t1 - t0}
         result, eng = self.measure(url)
         return {"passed": True, "gates": gates, "value": self.goal.value(result, gpus),
+                "check_s": t1 - t0, "measure_s": time.monotonic() - t1,
                 "regime": {k: result.get(k) for k in ("value", "valid", "invalid_reasons", "summary", "curve")}, "engine": eng}
