@@ -6,14 +6,12 @@ here=$(cd "$(dirname "$0")" && pwd)           # this environment's lab/infra/clo
 cd "${1:-$HOME/inference-server}"            # the engine tree: its venv is the one every GPU command runs with
 SUDO=$([ "$(id -u)" = 0 ] && echo "" || echo sudo)
 
-echo "== GPU"
-nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader
+bash "$here/base-setup.sh" --sandbox           # the GPU, uv, docker with the GPU runtime, the lab-jail image
 
-echo "== uv + venv"
+echo "== venv"
 # Triton builds its launcher against Python.h at first kernel launch.
 $SUDO apt-get update -qq >/dev/null   # a fresh image has no package lists
 $SUDO apt-get install -y -qq python3-dev >/dev/null
-command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
 export PATH="$HOME/.local/bin:$PATH"
 # The engine's venv is built by the target spec's `[engine] build` command (the one recipe lab/infra/sandbox/build.py also runs for a
 # changed dependency set), with the project installed on top; nothing engine-specific lives in this script. Skipped
@@ -75,21 +73,8 @@ fi
 $SUDO sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0 2>/dev/null || true
 srt -c true >/dev/null 2>&1 && echo "srt: ok" || echo "srt: cannot start"
 
-echo "== jail: docker + NVIDIA Container Toolkit + the lab-jail image (lab/infra/sandbox/container.py)"
-command -v docker >/dev/null || $SUDO apt-get install -y -qq docker.io socat >/dev/null
+echo "== jail (lab/infra/sandbox/container.py; base-setup.sh built it)"
 command -v socat >/dev/null || $SUDO apt-get install -y -qq socat >/dev/null
-if ! command -v nvidia-ctk >/dev/null; then
-  curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey \
-    | $SUDO gpg --dearmor --yes -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
-  curl -fsSL https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list \
-    | sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' \
-    | $SUDO tee /etc/apt/sources.list.d/nvidia-container-toolkit.list >/dev/null
-  $SUDO apt-get update -qq && $SUDO apt-get install -y -qq nvidia-container-toolkit >/dev/null
-  $SUDO nvidia-ctk runtime configure --runtime=docker >/dev/null && $SUDO systemctl restart docker
-fi
-[ "$(id -u)" = 0 ] || $SUDO usermod -aG docker "$USER"   # takes effect at the next login
-$SUDO docker build -q -t lab-jail -f "$here/../sandbox/jail.Dockerfile" "$here/../sandbox" >/dev/null
-$SUDO docker run --rm --gpus all --network none lab-jail nvidia-smi -L && echo "jail: gpu ok" || echo "jail: no GPU in the container"
 # The agent's workbench has the internet but not the cloud's metadata service (instance credentials, user-data).
 # Only that address: a cloud's DNS resolver can sit in 169.254.0.0/16 too, and the workbench needs names.
 $SUDO iptables -C DOCKER-USER -d 169.254.169.254 -j DROP 2>/dev/null || $SUDO iptables -I DOCKER-USER -d 169.254.169.254 -j DROP
