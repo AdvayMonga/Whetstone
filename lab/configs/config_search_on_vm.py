@@ -42,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
     from lab.configs.server import Server
     from lab.configs.config_search_task import Task
     from lab.engine_evaluator import Evaluator, Metrics
-    from lab.infra.cloud import providers
+    from whetstone.gpu import providers
     from lab.kernels.run.kernel_search_on_vm import detach
     from lab.loop.run_turns import plan
     from lab.records import ledger, sync

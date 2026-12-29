@@ -26,7 +26,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="lab kernels status", description=__doc__.split("\n")[0])
     ap.add_argument("--run")
     a = ap.parse_args(argv)
-    from lab.infra.cloud import vm
+    from whetstone.gpu import vm as gpu_vm
     from lab.records.remote import open_remote
     remote = open_remote()
     run = a.run or runs.last_run(remote)
@@ -34,7 +34,7 @@ def main(argv: list[str] | None = None) -> int:
     if st is None:
         print(f"lab kernels status: {run or 'no run'} is not in the store", file=sys.stderr)
         return 1
-    v = vm.VM(name=st["vm"])
+    v = gpu_vm.VM(name=st["vm"])
     record = v.provider.get(v.name)
     print(line(st, record.state if record else "deleted"))
     if launch_kernel_search.tidy(v, st):

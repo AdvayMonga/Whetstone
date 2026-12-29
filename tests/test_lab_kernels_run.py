@@ -11,6 +11,8 @@ import types
 import pytest
 
 from lab.infra.cloud import vm as labvm
+
+from whetstone.gpu import vm as gpu_vm
 from lab.kernels import run as runs
 from lab.kernels.run import kernel_search_on_vm, launch_kernel_search, kernel_search_status
 from lab.records.remote import DirRemote
@@ -99,7 +101,7 @@ def _main(tmp_path, monkeypatch, search):
     monkeypatch.setattr(kernel_search_on_vm.sync, "push_ledger", lambda root, r: 0)
     monkeypatch.setattr(kernel_search_on_vm.sync, "pull_ledger", lambda root, r: 0)
     monkeypatch.setattr("lab.records.remote.open_remote", lambda: remote)
-    monkeypatch.setattr("lab.infra.cloud.providers.load", lambda name: provider)
+    monkeypatch.setattr("whetstone.gpu.providers.load", lambda name: provider)
     monkeypatch.setattr(kernel_search_on_vm, "detach", lambda log: False)
     monkeypatch.setattr(kernel_search_on_vm, "search", search)
     monkeypatch.setattr(kernel_search_on_vm, "SAVE_S", 3600.0)
@@ -158,23 +160,23 @@ class FakeNebius:
         return "ci-9"
 
     def get(self, name):
-        return None if self.state == "absent" else labvm.Record(name, self.state, "203.0.113.9", "t")
+        return None if self.state == "absent" else gpu_vm.Record(name, self.state, "203.0.113.9", "t")
 
 
 def _launch(monkeypatch, setup_code=0, reply="started kgen-1\n"):
     p, did = FakeNebius(), []
-    v = labvm.VM(name="lab-gpu", provider=p)
+    v = gpu_vm.VM(name="lab-gpu", provider=p)
 
     def start(v_, spot=True, account=None):
         did.append(("start", account))
         p.state = "running"
         return p.get(v_.name)
-    monkeypatch.setattr(labvm, "start", start)
-    monkeypatch.setattr(labvm, "wait_ssh", lambda v_, r: None)
-    monkeypatch.setattr(labvm, "left_s", lambda v_: 0.0 if not any(d == "arm" for d in did) else 43000.0)
-    monkeypatch.setattr(labvm, "arm", lambda v_, r, m: did.append("arm"))
+    monkeypatch.setattr(gpu_vm, "start", start)
+    monkeypatch.setattr(gpu_vm, "wait_ssh", lambda v_, r: None)
+    monkeypatch.setattr(gpu_vm, "left_s", lambda v_: 0.0 if not any(d == "arm" for d in did) else 43000.0)
+    monkeypatch.setattr(gpu_vm, "arm", lambda v_, r, m: did.append("arm"))
     monkeypatch.setattr(labvm, "setup", lambda v_, script: did.append("setup") or setup_code)
-    monkeypatch.setattr(labvm, "stop", lambda v_, keep_disk=False: did.append("stop"))
+    monkeypatch.setattr(gpu_vm, "stop", lambda v_, keep_disk=False: did.append("stop"))
 
     def ssh(argv, input, text, capture_output, timeout):
         did.append(("ssh", argv[-1], json.loads(input)))
@@ -225,10 +227,10 @@ def _status(tmp_path, monkeypatch, state, vm_state):
     monkeypatch.setattr("lab.records.remote.open_remote", lambda: remote)
     p = FakeNebius()
     p.state = vm_state
-    monkeypatch.setattr(labvm, "VM", lambda name: types.SimpleNamespace(name=name, provider=p))
+    monkeypatch.setattr(gpu_vm, "VM", lambda name: types.SimpleNamespace(name=name, provider=p))
     went = []
     monkeypatch.setattr(launch_kernel_search, "go", lambda v, run, job: went.append((v.name, run, *job[2::2])))
-    monkeypatch.setattr(labvm, "stop", lambda v, keep_disk=False: went.append(("deleted", v.name)))
+    monkeypatch.setattr(gpu_vm, "stop", lambda v, keep_disk=False: went.append(("deleted", v.name)))
     monkeypatch.setattr(launch_kernel_search, "missing", lambda: [])
     return went
 
@@ -247,7 +249,7 @@ def test_status_starts_a_preempted_run_again_deletes_an_ended_runs_vm_and_leaves
 
 
 def _nebius(monkeypatch, groups=(), accounts=(), permits=(), instances=()):
-    from lab.infra.cloud.providers import nebius
+    from whetstone.gpu.providers import nebius
     seen = []
 
     def cli(self, *args):

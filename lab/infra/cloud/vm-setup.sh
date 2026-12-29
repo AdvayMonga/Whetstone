@@ -6,7 +6,7 @@ here=$(cd "$(dirname "$0")" && pwd)           # this environment's lab/infra/clo
 cd "${1:-$HOME/inference-server}"            # the engine tree: its venv is the one every GPU command runs with
 SUDO=$([ "$(id -u)" = 0 ] && echo "" || echo sudo)
 
-bash "$here/base-setup.sh" --sandbox           # the GPU, uv, docker with the GPU runtime, the lab-jail image
+bash "$here/../../../whetstone/gpu/base-setup.sh" --sandbox           # the GPU, uv, docker with the GPU runtime, the lab-jail image
 
 echo "== venv"
 # Triton builds its launcher against Python.h at first kernel launch.

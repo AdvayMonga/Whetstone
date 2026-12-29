@@ -78,7 +78,7 @@ def main(argv: list[str] | None = None) -> int:
     os.environ.update(git_env(os.environ.get("GH_TOKEN")))
     from evals.targets import target_spec
     from lab.budget import gpu_rate
-    from lab.infra.cloud import providers
+    from whetstone.gpu import providers
     from lab.infra.runner import worker
     from lab.kernels.run.kernel_search_on_vm import detach
     from lab.goal import Goal

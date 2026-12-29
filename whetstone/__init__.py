@@ -1,4 +1,4 @@
-"""GPU runs from Python, on the path `lab gpu` takes (lab/infra/cloud/gpu_job.py).
+"""GPU runs from Python, on the path `lab gpu` takes (whetstone/gpu/gpu_job.py).
 
     import whetstone
     r = whetstone.run("python bench.py --out out", fetch="out")    # r.exit, r.out, r.manifest
@@ -11,9 +11,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from lab.infra.cloud import gpu_job as _job
-from lab.infra.cloud import vm as _vm
-from lab.infra.cloud.providers import ProviderError as Error  # noqa: F401  (the cloud or the VM refused)
+from whetstone.gpu.providers import ProviderError as Error  # noqa: F401  (the cloud or the VM refused)
 
 
 @dataclass(frozen=True)
@@ -24,6 +22,7 @@ class Result:
 
 
 def _run(root: Path, cfg: dict, label: str, spec: dict, keep: bool, own_vm: bool) -> Result:
+    from whetstone.gpu import gpu_job as _job        # here: `lab gpu` runs that module as __main__
     _job.secrets(root, cfg.get("secrets", []))
     try:
         code, out = _job.run(root, cfg, label, spec, keep, own_vm)
@@ -38,6 +37,7 @@ def run(command: str, *, repo: str | Path = ".", fetch: str | None = None, sandb
     """`command` in `repo`'s tree on a GPU VM, `fetch` brought back; the VM is deleted unless `keep`. `own_vm`: on a
     VM of its own, so calls from several threads run at once. The repo's whetstone.toml, when it has one, supplies
     what the arguments leave out."""
+    from whetstone.gpu import gpu_job as _job
     root = Path(repo).resolve()
     cfg = _job.load(root)
     cfg.update({k: v for k, v in (("name", name), ("secrets", secrets)) if v is not None})
@@ -48,6 +48,7 @@ def run(command: str, *, repo: str | Path = ".", fetch: str | None = None, sandb
 
 def job(name: str, *, repo: str | Path = ".", keep: bool = False, own_vm: bool = False) -> Result:
     """The job `name` of `repo`'s whetstone.toml."""
+    from whetstone.gpu import gpu_job as _job
     root = Path(repo).resolve()
     cfg = _job.load(root)
     return _run(root, cfg, name, cfg["jobs"][name], keep, own_vm)
@@ -55,5 +56,6 @@ def job(name: str, *, repo: str | Path = ".", keep: bool = False, own_vm: bool =
 
 def stop(*, repo: str | Path = ".", name: str | None = None) -> None:
     """Delete the repo's VM: billing ends."""
+    from whetstone.gpu import gpu_job as _job, vm as _vm
     cfg = _job.load(Path(repo).resolve())
     _job.again("delete", _vm.stop, _job.machine({**cfg, **({"name": name} if name else {})}))

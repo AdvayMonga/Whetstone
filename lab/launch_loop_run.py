@@ -24,7 +24,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--n", help="turns: a number, or `loop` (until the budget is spent)")
     ap.add_argument("--budget", type=float, help="dollars; the run stops before the turn after they are spent")
     a = ap.parse_args(argv)
-    from lab.infra.cloud import vm
+    from whetstone.gpu import vm as gpu_vm
     from lab.kernels.run import launch_kernel_search
     from lab.loop import run_turns, record, loop_run_status
     from lab.loop.run_prerequisites import engine_ref, setup
@@ -37,7 +37,7 @@ def main(argv: list[str] | None = None) -> int:
     except (ValueError, OSError, KeyError) as e:
         print(f"lab run: nothing was started. {e}", file=sys.stderr)
         return 2
-    v = vm.VM()
+    v = gpu_vm.VM()
     ref, unready = engine_ref(engine_paths.repo())
     problems = (*setup(v), *unready)
     if problems:

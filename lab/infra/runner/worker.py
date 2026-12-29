@@ -496,8 +496,8 @@ def load(**hooks):
         return Local(**hooks)
     if kind != "ssh":
         raise ValueError(f"LAB_WORKER is local or ssh, not {kind!r}")
-    from lab.infra.cloud import vm
-    v = vm.VM()
+    from whetstone.gpu import vm as gpu_vm
+    v = gpu_vm.VM()
     record = v.provider.get(v.name)
     if record is None or record.state != "running":
         raise WorkerError(f"{v.name} is not running: start it with `lab vm start` and set it up first")
@@ -505,7 +505,7 @@ def load(**hooks):
     if not spec.is_relative_to(engine_paths.ENV_ROOT):
         raise WorkerError(f"LAB_TARGET must be inside this repo to be found on the worker: {spec}")
     home = lambda p: p.replace("~", "$HOME", 1)       # noqa: E731 - expanded by the worker's shell
-    return Remote(["ssh", *v.ssh_opts, vm.ssh_target(v, record)], v.env_dir, home(v.remote_dir) + "/.venv/bin/python",
+    return Remote(["ssh", *v.ssh_opts, gpu_vm.ssh_target(v, record)], v.env_dir, home(v.remote_dir) + "/.venv/bin/python",
                   {"LAB_TARGET": spec.relative_to(engine_paths.ENV_ROOT).as_posix(), "LAB_ENGINE_REPO": home(v.remote_dir)},
                   rsh=f"ssh {shlex.join(v.ssh_opts)}", sudo=v.login != "root")
 
@@ -516,9 +516,10 @@ def recovered():
     if os.environ.get("LAB_WORKER") != "ssh":
         return None
     from lab.infra.cloud import vm
-    from lab.infra.cloud.providers import ProviderError
+    from whetstone.gpu import vm as gpu_vm
+    from whetstone.gpu.providers import ProviderError
     try:
-        return load() if vm.restart(vm.VM()) else None
+        return load() if vm.restart(gpu_vm.VM()) else None
     except ProviderError as e:
         print(f"[lab.infra.runner.worker] the VM was not brought back: {e}", file=sys.stderr)
         return None

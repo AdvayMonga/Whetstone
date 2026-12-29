@@ -4,8 +4,8 @@ from __future__ import annotations
 import io
 import json
 
-from lab.infra.cloud import vm as labvm
-from lab.infra.cloud.providers import ProviderError
+from whetstone.gpu import vm as gpu_vm
+from whetstone.gpu.providers import ProviderError
 from lab.loop import loop_run_on_vm, run_turns, record, loop_run_status
 from lab.loop.run_prerequisites import setup
 from lab.records.remote import DirRemote
@@ -22,7 +22,7 @@ class FakeProvider:
     def get(self, name):
         if not self.login:
             raise ProviderError("not logged in")
-        return None if self.state is None else labvm.Record(name, self.state, "203.0.113.9", "t")
+        return None if self.state is None else gpu_vm.Record(name, self.state, "203.0.113.9", "t")
 
     def account(self):
         self.asked.append("account")
@@ -35,7 +35,7 @@ class FakeProvider:
 
 
 def _vm(p):
-    return labvm.VM(name="lab-gpu", provider=p)
+    return gpu_vm.VM(name="lab-gpu", provider=p)
 
 
 def test_setup_finds_nothing_on_a_ready_machine_and_names_each_missing_thing_with_its_fix(tmp_path):
@@ -60,8 +60,8 @@ def _status(tmp_path, monkeypatch, state, vm_state):
     remote, p, deleted = DirRemote(tmp_path / "store"), FakeProvider(vm_state), []
     record.record(remote, "run-1", {"state": state, "stage": "turn", "turn": 2, "wins": 1, "spent_usd": 12.5,
                                     "vm": "lab-gpu"}, tmp_path / "ledger")
-    monkeypatch.setattr(labvm, "stop", lambda v, keep_disk=False: deleted.append(v.name) or setattr(p, "state", None))
-    monkeypatch.setattr(labvm, "left_s", lambda v: 0.0)
+    monkeypatch.setattr(gpu_vm, "stop", lambda v, keep_disk=False: deleted.append(v.name) or setattr(p, "state", None))
+    monkeypatch.setattr(gpu_vm, "left_s", lambda v: 0.0)
     return remote, _vm(p), deleted
 
 
@@ -88,7 +88,7 @@ def test_status_deletes_the_vm_of_a_run_that_ended_or_lost_it_and_prints_the_rep
 
 def test_status_leaves_a_vm_the_run_was_not_on(tmp_path, monkeypatch):
     remote, v, deleted = _status(tmp_path, monkeypatch, "done", "running")
-    other = labvm.VM(name="kgen-vm", provider=v.provider)
+    other = gpu_vm.VM(name="kgen-vm", provider=v.provider)
     assert not loop_run_status.tidy(other, record.status(remote, "run-1")) and deleted == []
     assert not loop_run_status.tidy(v, {"state": "done"}) and deleted == []        # a status without its VM
 
@@ -96,7 +96,7 @@ def test_status_leaves_a_vm_the_run_was_not_on(tmp_path, monkeypatch):
 def _job(tmp_path, monkeypatch, run, prepared=None):
     remote, p, prepared = DirRemote(tmp_path / "store"), FakeProvider(), [] if prepared is None else prepared
     monkeypatch.setattr("lab.records.remote.open_remote", lambda: remote)
-    monkeypatch.setattr("lab.infra.cloud.providers.load", lambda name: p)
+    monkeypatch.setattr("whetstone.gpu.providers.load", lambda name: p)
     monkeypatch.setattr("lab.kernels.run.kernel_search_on_vm.detach", lambda log: False)
     monkeypatch.setattr(loop_run_on_vm.engine_paths, "ENV_ROOT", tmp_path)
     monkeypatch.setattr(loop_run_on_vm.engine_paths, "repo", lambda: tmp_path)

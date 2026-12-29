@@ -1,4 +1,4 @@
-"""lab.infra.cloud.providers.nebius against a fake `nebius` CLI on PATH: lifecycle, ip parsing, cloud-init key."""
+"""whetstone.gpu.providers.nebius against a fake `nebius` CLI on PATH: lifecycle, ip parsing, cloud-init key."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ import stat
 
 import pytest
 
-from lab.infra.cloud import vm as labvm
-from lab.infra.cloud.providers import ProviderError, nebius
+from whetstone.gpu import vm as gpu_vm
+from whetstone.gpu.providers import ProviderError, nebius
 
 FAKE = r'''#!/usr/bin/env python3
 import json, os, sys
@@ -55,8 +55,8 @@ def fake(tmp_path, monkeypatch):
     key = tmp_path / "key.pub"
     key.write_text("ssh-ed25519 AAAAneb lab@mac\n")
     monkeypatch.setenv("LAB_VM_KEYFILE", str(key))
-    monkeypatch.setattr(labvm, "KNOWN_HOSTS_DIR", tmp_path / "kh")
-    monkeypatch.setattr(labvm, "POLL_S", 0.0)
+    monkeypatch.setattr(gpu_vm, "KNOWN_HOSTS_DIR", tmp_path / "kh")
+    monkeypatch.setattr(gpu_vm, "POLL_S", 0.0)
     return tmp_path
 
 
@@ -65,7 +65,7 @@ def calls(tmp):
 
 
 def test_create_runs_with_h200_preset_cloud_init_key_and_subnet(fake):
-    rec = labvm.start(labvm.VM(name="g"))
+    rec = gpu_vm.start(gpu_vm.VM(name="g"))
     assert rec.state == "running" and rec.ip == "203.0.113.9" and rec.type == "gpu-h200-sxm/1gpu-16vcpu-200gb"
     create = next(c for c in calls(fake) if c[:3] == ["compute", "instance", "create"])
     assert create[create.index("--resources-platform") + 1] == "gpu-h200-sxm"
@@ -77,18 +77,18 @@ def test_create_runs_with_h200_preset_cloud_init_key_and_subnet(fake):
 
 
 def test_stop_keeps_the_vm_and_start_resumes_it(fake):
-    vm = labvm.VM(name="g")
-    labvm.start(vm)
-    labvm.stop(vm, keep_disk=True)
+    vm = gpu_vm.VM(name="g")
+    gpu_vm.start(vm)
+    gpu_vm.stop(vm, keep_disk=True)
     assert vm.provider.get("g").state == "stopped"
-    labvm.start(vm)
+    gpu_vm.start(vm)
     kinds = [c[2] for c in calls(fake) if c[:2] == ["compute", "instance"]]
     assert kinds.count("create") == 1 and kinds.count("stop") == 1 and kinds.count("start") == 1
 
 
 def test_login_is_the_cloud_init_user(fake):
-    vm = labvm.VM(name="g")
-    assert labvm.ssh_target(vm, labvm.start(vm)) == "lab@203.0.113.9"
+    vm = gpu_vm.VM(name="g")
+    assert gpu_vm.ssh_target(vm, gpu_vm.start(vm)) == "lab@203.0.113.9"
 
 
 def test_types_lists_platform_presets(fake):
@@ -96,7 +96,7 @@ def test_types_lists_platform_presets(fake):
 
 
 def test_delete_removes_instance(fake):
-    labvm.start(labvm.VM(name="g"))
+    gpu_vm.start(gpu_vm.VM(name="g"))
     nebius.Nebius().delete("g")
     assert nebius.Nebius().get("g") is None
 

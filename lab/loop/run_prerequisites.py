@@ -6,8 +6,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from lab.infra.cloud import vm
-from lab.infra.cloud.providers import ProviderError
+from whetstone.gpu import vm as gpu_vm
+from whetstone.gpu.providers import ProviderError
 from evals.targets import engine_paths
 
 
@@ -36,7 +36,7 @@ def engine_ref(repo: Path) -> tuple[dict, tuple[Problem, ...]]:
     return {"commit": sha, "onto": branch, "origin": origin}, tuple(out)
 
 
-def setup(v: vm.VM, env=os.environ, push: bool = True) -> tuple[Problem, ...]:
+def setup(v: gpu_vm.VM, env=os.environ, push: bool = True) -> tuple[Problem, ...]:
     """The problems with the target, model key, GitHub token (when wins are `push`ed), store, cloud login and the
     VM's account."""
     from lab.records.remote import NoRemote, open_remote
