@@ -27,6 +27,7 @@ STOP_TIMEOUT_S = 600.0
 SSH_TIMEOUT_S = 300.0
 MAX_MINUTES = 12 * 60    # a started VM is deleted this long after `lab vm start`
 SETUP = "lab/infra/cloud/vm-setup.sh"
+STATE = "~/.whetstone"    # on the VM: what each push carried, and `lab gpu`'s own files
 
 
 @dataclass(frozen=True)
@@ -210,15 +211,37 @@ def _rsync(vm: VM, *args: str) -> None:
         raise ProviderError(f"rsync {args[-2]} -> {args[-1]}: {out.stderr.strip()}")
 
 
+def files(root: Path, also: tuple[str, ...] = ()) -> list[str]:
+    """What a push of `root` carries: the files git tracks or would add (without git: every file outside .venv and
+    local/runs), and the globs `also`; never .env, .git or .claude (agent worktrees)."""
+    out = subprocess.run(["git", "-C", str(root), "ls-files", "-co", "--exclude-standard"], capture_output=True, text=True)
+    names = out.stdout.splitlines() if out.returncode == 0 else [
+        n for n in (f.relative_to(root).as_posix() for f in root.rglob("*"))
+        if not n.startswith((".venv/", "local/runs/")) and "__pycache__/" not in n]
+    names += [f.relative_to(root).as_posix() for glob in also for f in root.glob(glob)]
+    return sorted({n for n in names if n != ".env" and not n.startswith((".git/", ".claude/")) and (root / n).is_file()})
+
+
+def push_tree(vm: VM, record: Record, root: Path, remote: str, also: tuple[str, ...] = ()) -> None:
+    """`root`'s files to `remote` on the VM. What is already there stays (what a job built or wrote), except files an
+    earlier push carried and this one lacks. No `rsync --delete`: with a .gitignore filter, openrsync deletes the
+    ignored dirs on the receiver."""
+    target = ssh_target(vm, record)
+    old = f"{STATE}/files-{remote.strip('~/').replace('/', '-')}"
+    with tempfile.TemporaryDirectory() as d:
+        listing = Path(d) / f"{Path(old).name}.new"
+        listing.write_text("".join(f"{n}\n" for n in files(root, also)))
+        _rsync(vm, f"--files-from={listing}", f"{root}/", f"{target}:{remote}/")
+        _rsync(vm, str(listing), f"{target}:{STATE}/")
+    ssh(vm, record, f"test -f {old} && LC_ALL=C comm -23 {old} {old}.new | tr '\\n' '\\0' "
+                    f"| (cd {remote} && xargs -0 rm -f); mv {old}.new {old}")
+
+
 def push(vm: VM, record: Record) -> None:
-    """Rsync both working trees, minus .git, .claude (agent worktrees) and everything .gitignore excludes, plus the held-out traces and the
-    target's correctness reference when it is complete here (so the VM need not rebuild it)."""
-    for local, remote, keep in ((engine.repo(), vm.remote_dir, []),
-                                (engine.ENV_ROOT, vm.env_dir, ["--include=evals/traces/*/heldout.jsonl"])):
-        # .venv and local/runs are excluded by name, so --delete leaves them on the VM
-        _rsync(vm, "--delete", "--exclude=.git", "--exclude=.claude", "--exclude=.venv", "--exclude=__pycache__", "--exclude=/local/runs",
-               *keep, "--filter=:- .gitignore",
-               f"{local}/", f"{ssh_target(vm, record)}:{remote}/")
+    """Both working trees (push_tree), plus the held-out traces and the target's correctness reference when it is
+    complete here (so the VM need not rebuild it)."""
+    push_tree(vm, record, engine.repo(), vm.remote_dir)
+    push_tree(vm, record, engine.ENV_ROOT, vm.env_dir, also=("evals/traces/*/heldout.jsonl",))
     if (rel := target_rel()) and rel.startswith("local/"):     # a customer's target: gitignored, so pushed by name
         ssh(vm, record, f"mkdir -p {vm.env_dir}/{Path(rel).parent.as_posix()}")
         _rsync(vm, str(engine.ENV_ROOT / rel), f"{ssh_target(vm, record)}:{vm.env_dir}/{rel}")

@@ -121,11 +121,13 @@ def test_run_pushes_runs_in_repo_dir_and_fetches(fake, monkeypatch):
     assert labvm.run(vm, "python -m lab.profile.profile", fetch_dir="lab/runs", local=local) == 0
     log = calls(fake)
     rsyncs = [c for c in log if c[0] == "rsync"]
-    assert rsyncs[0][-1] == "lab@203.0.113.9:~/repo/" and "--filter=:- .gitignore" in rsyncs[0]          # the engine
-    assert rsyncs[1][-1] == "lab@203.0.113.9:~/Whetstone/" and "--filter=:- .gitignore" in rsyncs[1]    # this environment
-    assert all("--exclude=.claude" in r for r in rsyncs[:2])                                             # no agent worktrees
-    assert rsyncs[2][-2] == "lab@203.0.113.9:~/repo/lab/runs/"
+    assert rsyncs[0][-1] == "lab@203.0.113.9:~/repo/" and rsyncs[2][-1] == "lab@203.0.113.9:~/Whetstone/"   # the engine, this environment
+    assert all(any(a.startswith("--files-from=") for a in r) and "--delete" not in r for r in (rsyncs[0], rsyncs[2]))
+    assert rsyncs[1][-1] == rsyncs[3][-1] == "lab@203.0.113.9:~/.whetstone/"                             # what each push carried
+    assert rsyncs[4][-2] == "lab@203.0.113.9:~/repo/lab/runs/"
     sshs = [c for c in log if c[0] == "ssh"]
+    prunes = [c[-1] for c in sshs if "comm -23" in c[-1]]
+    assert "(cd ~/repo && xargs -0 rm -f)" in prunes[0] and "~/.whetstone/files-Whetstone.new" in prunes[1]
     cmd = [c for c in sshs if c[-1].startswith("cd ")][-1][-1]
     assert cmd.startswith("cd ~/repo && ENGINE_GIT_SHA=")
     assert cmd.endswith('PATH="$HOME/Whetstone/bin:$HOME/repo/.venv/bin:$PATH" timeout --signal=TERM --kill-after=60 180m python -m lab.profile.profile')
@@ -139,7 +141,7 @@ def test_run_pushes_a_customers_target_and_hands_it_to_the_command(fake, monkeyp
     monkeypatch.setattr(labvm, "target_rel", lambda: rel)
     assert labvm.run(labvm.VM(name="t4t", remote_dir="~/repo"), "bash setup.sh") == 0
     log = calls(fake)
-    assert [c for c in log if c[0] == "rsync"][2][-2:] == [str(labvm.engine.ENV_ROOT / rel),
+    assert [c for c in log if c[0] == "rsync"][4][-2:] == [str(labvm.engine.ENV_ROOT / rel),
                                                          f"lab@203.0.113.9:~/Whetstone/{rel}"]
     cmd = [c for c in log if c[0] == "ssh" and c[-1].startswith("cd ")][-1][-1]
     assert " LAB_TARGET=local/customers/c/target.toml " in cmd
@@ -155,7 +157,6 @@ def test_run_in_the_environment_dir(fake, monkeypatch):
     cmd = [c for c in log if c[0] == "ssh" and c[-1].startswith("cd ")][-1][-1]
     assert cmd.startswith("cd ~/env && ") and 'PATH="$HOME/env/bin:$HOME/repo/.venv/bin:$PATH" timeout --signal=TERM --kill-after=60 180m lab regimes' in cmd
     rsyncs = [c for c in log if c[0] == "rsync"]
-    assert "--include=evals/traces/*/heldout.jsonl" in rsyncs[1]                     # held-out traces travel
     assert [r[-2] for r in rsyncs[-3:]] == ["lab@203.0.113.9:~/env/out/", "lab@203.0.113.9:~/env/local/ledger/",
                                             "lab@203.0.113.9:~/env/local/runs/"]      # a lab run is always brought home
     assert "--exclude=workspace/" in rsyncs[-1]
@@ -411,8 +412,19 @@ def test_push_carries_a_complete_reference_so_the_vm_need_not_rebuild_it(fake, m
     vm = labvm.VM(name="t4", remote_dir="~/repo")
     record = vm.provider.create("t4", vm.keyfile, True, None) or vm.provider.get("t4")
     labvm.push(vm, record)
-    assert len([c for c in calls(fake) if c[0] == "rsync"]) == 2                  # incomplete: left for the VM
+    assert len([c for c in calls(fake) if c[0] == "rsync"]) == 4                  # incomplete: left for the VM
     (ref / "meta.json").write_text("{}")
     labvm.push(vm, record)
     last = [c for c in calls(fake) if c[0] == "rsync"][-1]
     assert last[-2:] == [f"{ref}/", "lab@203.0.113.9:~/Whetstone/local/equiv/ref/"]
+
+
+def test_a_push_carries_git_files_and_named_ignored_ones_but_no_agent_worktrees(tmp_path):
+    import subprocess
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    for name in ("a.py", ".gitignore", ".env", ".claude/x.json", "evals/traces/t/heldout.jsonl", "evals/traces/t/seen.jsonl",
+                 "target/built"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("heldout.jsonl\ntarget/\n" if name == ".gitignore" else "x")
+    assert labvm.files(tmp_path) == [".gitignore", "a.py", "evals/traces/t/seen.jsonl"]
+    assert "evals/traces/t/heldout.jsonl" in labvm.files(tmp_path, also=("evals/traces/*/heldout.jsonl",))

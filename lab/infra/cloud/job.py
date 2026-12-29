@@ -38,7 +38,6 @@ import shutil
 import secrets as token
 import subprocess
 import sys
-import tempfile
 import time
 import tomllib
 from pathlib import Path
@@ -50,7 +49,7 @@ from lab.infra.cloud.providers import ProviderError, Record
 FILE = "whetstone.toml"
 BASE = Path(__file__).with_name("base-setup.sh")
 JAIL = Path(__file__).parents[1] / "sandbox" / "jail.Dockerfile"
-STATE = "~/.whetstone"       # on the VM: the base script, the jail's Dockerfile, the secrets, the setup markers
+STATE = labvm.STATE          # on the VM: the base script, the jail's Dockerfile, the secrets, the setup markers
 COMMANDS = ("exec", "ssh", "stop", "doctor")
 ATTEMPTS = 2                 # a job whose VM is taken away is run again from the start, once
 TRIES, WAIT_S = 5, 20.0      # a delete or a fetch the network refused is asked again
@@ -125,25 +124,6 @@ def machine(cfg: dict, own: bool = False) -> labvm.VM:
                     provider=provider)
 
 
-def files(root: Path) -> list[str]:
-    """What a push carries: the files git tracks or would add (without git: every file), never .env."""
-    out = git(root, "ls-files", "-co", "--exclude-standard")
-    names = out.splitlines() if out is not None else [f.relative_to(root).as_posix() for f in root.rglob("*")]
-    return sorted(n for n in names if n != ".env" and (root / n).is_file())
-
-
-def push(vm: labvm.VM, record: Record, root: Path) -> None:
-    """The tree's files to the VM; of what is there, only files an earlier push carried and this one lacks are removed."""
-    target = labvm.ssh_target(vm, record)
-    with tempfile.TemporaryDirectory() as d:
-        listing = Path(d) / "files.new"
-        listing.write_text("".join(f"{n}\n" for n in files(root)))
-        labvm._rsync(vm, f"--files-from={listing}", f"{root}/", f"{target}:{vm.remote_dir}/")
-        labvm._rsync(vm, str(listing), f"{target}:{STATE}/")
-    labvm.ssh(vm, record, f"test -f {STATE}/files && LC_ALL=C comm -23 {STATE}/files {STATE}/files.new | tr '\\n' '\\0' "
-                          f"| (cd {vm.remote_dir} && xargs -0 rm -f); mv {STATE}/files.new {STATE}/files")
-
-
 def again(what: str, fn, *args, **kwargs):
     """`fn` asked up to TRIES times, WAIT_S apart, while the cloud or the network refuses."""
     for left in range(TRIES - 1, -1, -1):
@@ -164,7 +144,7 @@ def up(root: Path, cfg: dict, vm: labvm.VM, sandbox: bool = False) -> tuple[Reco
     record = labvm.start(vm, spot=spec.get("spot", True))
     labvm.wait_ssh(vm, record)
     labvm.arm(vm, record, minutes)
-    push(vm, record, root)
+    labvm.push_tree(vm, record, root, vm.remote_dir)
     put_secrets(vm, record, values)
     if (code := setup(vm, record, root, cfg.get("setup", {}), minutes, sandbox)) != 0:
         print(f"[lab gpu] setup failed (exit {code})", file=sys.stderr)
