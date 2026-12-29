@@ -115,6 +115,13 @@ def test_a_budget_stops_a_counted_run_early(tmp_path, monkeypatch):
     assert len(r.go()) == 1 + 2 and r.stopped == 1
 
 
+def test_the_run_stops_once_the_goals_gain_is_reached(tmp_path, monkeypatch):
+    monkeypatch.setitem(globals(), "GOAL", Goal("saturated", "goodput", stop_at_pct=40.0))
+    r = Run(tmp_path, monkeypatch, ["fast", "faster"], {"fast": 150.0, "faster": 200.0}, n="5")
+    assert len(r.go()) == 1 + 1                              # +50% on turn 1: no turn 2
+    assert record.status(r.remote, "run-1")["stopped"] == "the goal's 40% gain was reached"
+
+
 def test_a_run_that_fails_is_finished_and_its_vm_stopped(tmp_path, monkeypatch):
     r = Run(tmp_path, monkeypatch, [])
     monkeypatch.setattr(loop, "calibrate", lambda *a: (_ for _ in ()).throw(RuntimeError("no GPU")))

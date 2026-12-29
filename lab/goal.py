@@ -3,7 +3,8 @@
 A task TOML's [goal] has regime, metric (goodput | cost | curve, the last saturated only), gpu_usd_per_hour (cost only) and an optional target (its
 target spec, else LAB_TARGET); an optional [benchmark] cmd, score, max_drop and timeout_s is a gate beyond the KL
 check, and an optional [traffic] dir is a customer's own workload from `lab traffic import`, replayed in place of the
-corpus. Each search reads its own section beside these.
+corpus. An optional [goal] stop_at_pct ends a run once its best gains that much against the baseline. Each search
+reads its own section beside these.
 """
 from __future__ import annotations
 
@@ -34,6 +35,7 @@ class Goal:
     target: Path | None = None      # the target spec; None: LAB_TARGET
     benchmark: Benchmark | None = None
     traffic: Path | None = None     # a `lab traffic import` dir: requests.jsonl and arrivals.json
+    stop_at_pct: float | None = None    # a run stops once its best gains this much against the baseline
 
     @property
     def better(self) -> str:
@@ -92,4 +94,5 @@ class Goal:
         return cls(g["regime"], g["metric"], float(g.get("gpu_usd_per_hour") or 0.0),
                    root / g["target"] if g.get("target") else None,
                    Benchmark(b["cmd"], b["score"], float(b["max_drop"]), float(b.get("timeout_s", 3600))) if b else None,
-                   root / raw["traffic"]["dir"] if raw.get("traffic") else None)
+                   root / raw["traffic"]["dir"] if raw.get("traffic") else None,
+                   float(g["stop_at_pct"]) if "stop_at_pct" in g else None)
