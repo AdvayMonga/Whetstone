@@ -84,6 +84,21 @@ def test_stop_deletes_the_vm_and_its_known_hosts(fake):
     assert kinds(fake) == ["create", "delete"]
 
 
+def test_stop_retries_a_failed_provider_call(fake, monkeypatch):
+    vm = labvm.VM(name="t2r")
+    labvm.start(vm)
+    real, failed = type(vm.provider).delete, []
+
+    def flaky(self, name):
+        if not failed:
+            failed.append(name)
+            raise ProviderError("nebius compute instance delete: TLS handshake timeout")
+        real(self, name)
+    monkeypatch.setattr(type(vm.provider), "delete", flaky)
+    labvm.stop(vm)
+    assert failed == ["t2r"] and vm.provider.get("t2r") is None
+
+
 def test_stop_keeping_the_disk_stops_and_start_resumes(fake):
     vm = labvm.VM(name="t2k")
     labvm.start(vm)

@@ -24,6 +24,7 @@ POLL_S = 5.0             # between state and ssh probes
 LOST_WAIT_S = 60.0       # after ssh drops: seconds to wait for the provider to report the VM stopped
 START_TIMEOUT_S = 900.0
 STOP_TIMEOUT_S = 600.0
+STOP_TRIES = 3           # provider calls of a stop, before its error is raised
 SSH_TIMEOUT_S = 300.0
 MAX_MINUTES = 12 * 60    # a started VM is deleted this long after `lab vm start`
 SETUP = "lab/infra/cloud/vm-setup.sh"
@@ -149,7 +150,18 @@ def watchdog(deadline: float) -> int:
 
 
 def stop(vm: VM, keep_disk: bool = False) -> None:
-    """End billing: delete the VM and its disk; `keep_disk` stops it instead (the disk stays billed)."""
+    """End billing: delete the VM and its disk; `keep_disk` stops it instead (the disk stays billed). A failed provider
+    call is retried, so a passing API error does not leave the VM billing."""
+    for i in range(STOP_TRIES):
+        try:
+            return _stop(vm, keep_disk)
+        except ProviderError:
+            if i == STOP_TRIES - 1:
+                raise
+            time.sleep(POLL_S * (i + 1))
+
+
+def _stop(vm: VM, keep_disk: bool) -> None:
     disarm(vm)
     record = vm.provider.get(vm.name)
     if record is None:
