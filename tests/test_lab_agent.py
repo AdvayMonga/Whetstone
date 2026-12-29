@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from lab import agent
-from lab.infra.sandbox import container
+from whetstone.sandbox import container
 
 
 def spec(tmp_path: Path) -> agent.AgentSpec:

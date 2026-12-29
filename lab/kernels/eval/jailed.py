@@ -21,7 +21,8 @@ from lab.kernels.eval.kernel_evaluator import tail
 from lab.kernels.eval.verify import verify
 from lab.kernels.tasks import load
 from evals.targets import engine_paths
-from lab.infra.sandbox import container, grader
+from lab.infra.sandbox import grader
+from whetstone.sandbox import container
 
 ROOT = Path(__file__).resolve().parents[3]
 HARNESS = {"lab": ("__init__.py",), "lab/kernels": None, "lab/infra": ("__init__.py",),

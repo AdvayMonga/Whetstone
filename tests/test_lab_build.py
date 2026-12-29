@@ -12,7 +12,8 @@ import pytest
 from lab.infra.sandbox import build
 from evals.targets import target_spec
 from evals.targets import engine_paths
-from lab.infra.sandbox import container, jail
+from whetstone.sandbox import container
+from whetstone.sandbox import jail
 
 
 @pytest.fixture

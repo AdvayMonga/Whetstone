@@ -50,7 +50,7 @@ from whetstone.gpu.providers import ProviderError, Record
 
 FILE = "whetstone.toml"
 BASE = Path(__file__).with_name("base-setup.sh")
-JAIL = Path(__file__).parents[2] / "lab" / "infra" / "sandbox" / "jail.Dockerfile"
+JAIL = Path(__file__).parents[1] / "sandbox" / "jail.Dockerfile"
 STATE = gpu_vm.STATE          # on the VM: the base script, the jail's Dockerfile, the secrets, the setup markers
 COMMANDS = ("exec", "ssh", "stop", "list", "doctor")
 FULL = re.compile(r"quota|exhausted|not enough|capacity|limit", re.I)   # the cloud has no VM to give right now

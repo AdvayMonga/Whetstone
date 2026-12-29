@@ -26,7 +26,8 @@ from evals.loadgen import runner
 from evals.loadgen.timed_chat_request import Request
 from evals.targets import target_spec
 from lab.infra.runner import serve
-from lab.profile import bundle, gpu
+from lab.profile import bundle
+from whetstone.gpu import nvidia_smi
 from evals.targets import engine_paths
 
 WINDOW_S = 300           # the longest the engine may take to open or close the window
@@ -143,7 +144,7 @@ def run(tree: Path, window: list[Request], warmup: list[Request], out: Path, *, 
             runner.run_closed(srv.url, t.model, warmup, len(warmup), **load)
         w1 = time.time()
         stats0 = _get(srv.url + t.engine.stats) if t.engine.stats else None
-        gpu0 = gpu.query()
+        gpu0 = nvidia_smi.query()
         procs = _open(srv, out)
         t0 = time.time()
         lanes = concurrency or len(window)
@@ -153,7 +154,7 @@ def run(tree: Path, window: list[Request], warmup: list[Request], out: Path, *, 
             rows, _ = runner.run_closed(srv.url, t.model, window, lanes, **load)
         t1 = time.time()
         stats1 = _get(srv.url + t.engine.stats) if t.engine.stats else None
-        gpu1 = gpu.query()
+        gpu1 = nvidia_smi.query()
         _close(srv, out, procs)
         (out / "end").write_text(str(time.time()))
         with contextlib.suppress(subprocess.TimeoutExpired):

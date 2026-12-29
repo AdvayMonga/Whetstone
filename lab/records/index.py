@@ -29,7 +29,7 @@ import duckdb
 
 from lab.infra.runner import artifacts
 from lab import experiment_records
-from lab.profile import gpu
+from whetstone.gpu import nvidia_smi
 from whetstone.records import ledger
 
 QUERY_TIMEOUT_S = 60
@@ -131,7 +131,7 @@ def _passive(root: Path, recs: list[dict], missing: list) -> tuple[Iterator, Ite
     def device():
         for r in with_art:
             d = _blob(root, r["result"]["artifacts"].get("device"), missing)
-            for row in gpu.read_samples(d) if d else ():
+            for row in nvidia_smi.read_samples(d) if d else ():
                 yield {**_key(r), **row}
     return client(), engine(), device()
 

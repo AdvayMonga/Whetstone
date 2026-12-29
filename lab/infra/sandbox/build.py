@@ -18,7 +18,7 @@ from pathlib import Path
 
 from evals.targets import target_spec
 from evals.targets import engine_paths
-from lab.infra.sandbox import container
+from whetstone.sandbox import container
 
 # Index hosts every build may reach; https hosts the dependency files and build command name are added per build.
 INDEX_HOSTS = ("pypi.org", "files.pythonhosted.org", "download.pytorch.org", "download-r2.pytorch.org",

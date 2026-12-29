@@ -19,9 +19,10 @@ import traceback
 from pathlib import Path
 
 from evals.targets import engine_paths
-from lab.profile import gpu
+from whetstone.gpu import nvidia_smi
 from lab.infra.runner import serve, worker
-from lab.infra.sandbox import container, grader
+from lab.infra.sandbox import grader
+from whetstone.sandbox import container
 
 HOLD = "import torch, time; x = torch.empty(2**30, dtype=torch.uint8, device='cuda'); print('holding', flush=True); time.sleep(600)"
 MEASURE = {"names": ["single_stream"], "split": "seen", "tier": "min", "seed": 0, "jailed": True, "passive": False}
@@ -91,11 +92,11 @@ def quiet(tmp: Path) -> str:
     p = holder(name, True, tmp)
     try:
         mine = container.pids(name)
-        assert any(a["pid"] in mine for a in gpu.compute_apps() or []), "the holder is not on the GPU"
+        assert any(a["pid"] in mine for a in nvidia_smi.compute_apps() or []), "the holder is not on the GPU"
         with container.quiet(name) as killed:
             state = subprocess.run(["docker", "inspect", "-f", "{{.State.Paused}}", name], capture_output=True,
                                    text=True).stdout.strip()
-            left = [a for a in gpu.compute_apps() or [] if a["pid"] in mine]
+            left = [a for a in nvidia_smi.compute_apps() or [] if a["pid"] in mine]
         after = subprocess.run(["docker", "inspect", "-f", "{{.State.Paused}}", name], capture_output=True,
                                text=True).stdout.strip()
         assert killed and not left and state == "true" and after == "false", (killed, left, state, after)
@@ -181,7 +182,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--skip-build", action="store_true")
     a = ap.parse_args(argv)
     want = set(a.only.split(",")) if a.only else {c.check for c in CHECKS} - ({"build"} if a.skip_build else set())
-    print(f"as uid {os.getuid()}; GPU: {gpu.query()}", flush=True)
+    print(f"as uid {os.getuid()}; GPU: {nvidia_smi.query()}", flush=True)
     for c in CHECKS:
         if c.check not in want:
             continue

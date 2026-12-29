@@ -7,7 +7,9 @@ import subprocess
 
 import pytest
 
-from lab.infra.sandbox import container, grader, jail
+from lab.infra.sandbox import grader
+from whetstone.sandbox import container
+from whetstone.sandbox import jail
 from lab.infra.sandbox.surfaces import may_write
 from tests.lab_fixtures import make_repo
 
@@ -99,13 +101,13 @@ def test_jailed_timeout_is_a_failed_run(tmp_path, monkeypatch):
 
 def test_jailed_names_its_processes_to_a_watcher(tmp_path, monkeypatch):
     import sys
-    from lab.profile import gpu
+    from whetstone.gpu import nvidia_smi
     monkeypatch.setenv("LAB_NO_JAIL", "1")
     repo = make_repo(tmp_path)
     tree = tmp_path / "t"
     grader.export(repo, "HEAD", tree)
     seen = []
-    monkeypatch.setattr(gpu, "descendants", lambda pid: {pid})
+    monkeypatch.setattr(nvidia_smi, "descendants", lambda pid: {pid})
     proc = grader.jailed(tree, [sys.executable, "-c", "print('hi')"], timeout_s=30, on_start=lambda pids: seen.append(pids()))
     assert proc.returncode == 0 and proc.stdout == "hi\n" and len(seen) == 1 and seen[0]
     import time
@@ -204,7 +206,7 @@ def test_a_venv_in_scratch_is_left_out_but_a_link_in_the_surface_is_a_violation(
 
 
 def test_srt_never_reads_the_jailed_command_as_its_own_options(tmp_path, monkeypatch):
-    from lab.infra.sandbox import jail
+    from whetstone.sandbox import jail
     monkeypatch.setattr(jail.shutil, "which", lambda name: "/bin/srt" if name == "srt" else None)
     argv = jail.wrap({"network": {}, "filesystem": {}}, tmp_path / "srt.json", ["python", "-c", "print(1)"])
     assert argv == ["/bin/srt", "--settings", str(tmp_path / "srt.json"), "--", "python", "-c", "print(1)"]

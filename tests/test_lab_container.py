@@ -13,7 +13,9 @@ from pathlib import Path
 
 import pytest
 
-from lab.infra.sandbox import container, grader, jail
+from lab.infra.sandbox import grader
+from whetstone.sandbox import container
+from whetstone.sandbox import jail
 from tests.lab_fixtures import make_repo
 
 
@@ -162,13 +164,13 @@ def test_the_workbench_has_network_gpu_and_root_inside(docker_named, tmp_path, m
 
 
 def test_quiet_kills_the_workbenchs_gpu_holders_then_pauses_and_thaws(monkeypatch):
-    from lab.profile import gpu
+    from whetstone.gpu import nvidia_smi
     calls, killed = [], []
     monkeypatch.setattr(container, "_docker", lambda: "docker")
     monkeypatch.setattr(container, "running", lambda n: True)
     monkeypatch.setattr(container, "pids", lambda n: {101, 102})
     apps = [[{"pid": 101, "used_mib": 9000, "name": "python"}, {"pid": 999, "used_mib": 1, "name": "other"}]]
-    monkeypatch.setattr(gpu, "compute_apps", lambda: apps[0])
+    monkeypatch.setattr(nvidia_smi, "compute_apps", lambda: apps[0])
     monkeypatch.setattr(container.os, "kill", lambda pid, sig: killed.append(pid) or apps.__setitem__(0, [apps[0][1]]))
     monkeypatch.setattr(container.subprocess, "run", lambda argv, **k: calls.append(argv[1:]) or
                         subprocess.CompletedProcess(argv, 0, "false", ""))

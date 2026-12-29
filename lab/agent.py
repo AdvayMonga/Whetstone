@@ -18,7 +18,8 @@ from lab import apiproxy
 from lab import live
 from evals.targets import engine_paths
 from lab.infra.runner.worker import WorkerLost
-from lab.infra.sandbox import container, jail
+from whetstone.sandbox import container
+from whetstone.sandbox import jail
 from lab.infra.sandbox.grader import HF_HUB
 from lab.hooks import WRITE_TOOLS, write_guard
 

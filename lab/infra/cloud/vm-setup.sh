@@ -73,7 +73,7 @@ fi
 $SUDO sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0 2>/dev/null || true
 srt -c true >/dev/null 2>&1 && echo "srt: ok" || echo "srt: cannot start"
 
-echo "== jail (lab/infra/sandbox/container.py; base-setup.sh built it)"
+echo "== jail (whetstone/sandbox/container.py; base-setup.sh built it)"
 command -v socat >/dev/null || $SUDO apt-get install -y -qq socat >/dev/null
 # The agent's workbench has the internet but not the cloud's metadata service (instance credentials, user-data).
 # Only that address: a cloud's DNS resolver can sit in 169.254.0.0/16 too, and the workbench needs names.
