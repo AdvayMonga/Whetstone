@@ -7,6 +7,7 @@ import subprocess
 
 import pytest
 
+import whetstone
 from lab.infra.cloud import job
 from lab.infra.cloud import vm as labvm
 from test_lab_vm import calls, fake  # noqa: F401  (the fixture)
@@ -155,4 +156,60 @@ def test_a_failed_fetch_still_writes_the_manifest_and_deletes_the_vm(repo, fake,
     monkeypatch.setattr(labvm, "fetch", no_dir)
     assert job.main(["bench"]) == 0
     assert (next((repo / "local" / "runs").iterdir()) / "manifest.json").exists()
+    assert labvm.VM().provider.get("lab-myrepo") is None
+
+
+@pytest.fixture
+def bare(fake, monkeypatch):  # noqa: F811
+    """A directory with no whetstone.toml and no git."""
+    root = fake / "Bare Dir"
+    root.mkdir()
+    for k in ("LAB_VM", "LAB_VM_DIR", "LAB_VM_TYPE"):
+        monkeypatch.setenv(k, "")
+        monkeypatch.delenv(k)
+    monkeypatch.chdir(root)
+    return root
+
+
+def test_exec_and_stop_need_no_file_and_flags_stand_in_for_it(bare, fake):  # noqa: F811
+    assert job.main(["--type", "gpu-l40s-a/1gpu-8vcpu-32gb", "--hours", "0.5", "exec", "nvidia-smi"]) == 0
+    create = next(c for c in calls(fake) if c[:3] == ["compute", "instance", "create"])
+    assert create[create.index("--resources-preset") + 1] == "1gpu-8vcpu-32gb"
+    assert remote(fake)[-1] == ("cd ~/bare-dir && timeout --signal=TERM --kill-after=60 30m "
+                                "bash -lc '. ~/.whetstone/env; nvidia-smi'")
+    assert labvm.VM().name == "lab-bare-dir"                                    # names the cloud and a shell take
+    assert job.main(["--name", "other", "exec", "true"]) == 0
+    assert labvm.VM().name == "lab-other" and labvm.VM().remote_dir == "~/other"
+    assert job.main(["--name", "other", "stop"]) == 0
+    assert labvm.VM().provider.get("lab-other") is None
+
+
+def test_a_worktree_takes_its_main_repos_name(repo, fake):  # noqa: F811
+    tree = fake / "some-long-worktree-name"
+    subprocess.run(["git", "-C", str(repo), "worktree", "add", "-q", str(tree)], check=True)
+    assert job.load(tree)["name"] == "myrepo"
+
+
+def test_doctor_names_what_is_missing_and_starts_nothing(repo, fake, monkeypatch, capsys):  # noqa: F811
+    assert job.main(["doctor"]) == 1                                            # the fixture's key has no private half
+    assert "FAIL ssh key" in capsys.readouterr().out
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(fake / "good")], check=True)
+    monkeypatch.setenv("LAB_VM_KEYFILE", str(fake / "good.pub"))
+    assert job.main(["doctor"]) == 0
+    out = capsys.readouterr().out
+    assert "jobs bench, smoke, jailed" in out and "lab-myrepo is absent" in out and "FAIL" not in out
+    monkeypatch.delenv("MY_TOKEN")
+    assert job.main(["doctor"]) == 1 and "MY_TOKEN" in capsys.readouterr().out
+    assert not any(c[:3] == ["compute", "instance", "create"] for c in calls(fake))
+
+
+def test_the_python_api_runs_a_command_and_a_named_job(repo, bare, fake):  # noqa: F811
+    r = whetstone.run("python x.py", repo=bare, fetch="out", name="api", hours=1, label="try")
+    assert r.exit == 0 and r.out.parent == bare / "local" / "runs" and r.out.name.endswith("-try-nogit")
+    assert r.manifest["repo"] == "api" and r.manifest["run"] == "python x.py"
+    assert remote(fake)[-1].endswith("60m bash -lc '. ~/.whetstone/env; python x.py'")
+    assert labvm.VM().provider.get("lab-api") is None                           # deleted unless keep
+    r = whetstone.job("smoke", repo=repo, keep=True)
+    assert r.exit == 0 and r.manifest["job"] == "smoke" and labvm.VM().provider.get("lab-myrepo").state == "running"
+    whetstone.stop(repo=repo)
     assert labvm.VM().provider.get("lab-myrepo") is None

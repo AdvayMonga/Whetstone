@@ -21,7 +21,10 @@ dev = ["pytest>=9.2.0", "pytest-asyncio>=1.5.0", "pytest-xdist>=3.9.0", "ruff>=0
 lab = "lab.cli:main"         # `pip install -e .` puts `lab` on PATH (bin/lab works without installing)
 
 [tool.setuptools.packages.find]
-include = ["lab*", "evals*"]
+include = ["lab*", "evals*", "whetstone*"]
+
+[tool.setuptools.package-data]
+lab = ["infra/cloud/*.sh", "infra/sandbox/*.Dockerfile"]   # what `lab gpu` copies to a VM
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

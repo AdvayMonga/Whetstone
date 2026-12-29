@@ -4,9 +4,12 @@
   lab gpu [--sandbox] exec CMD... an ad hoc command in the repo's tree; the VM stays running
   lab gpu ssh                     a shell in the repo's tree; the VM stays running
   lab gpu stop                    delete the VM: billing ends
+  lab gpu doctor                  what this machine and repo still need; starts nothing
+
+exec, ssh, stop and doctor need no whetstone.toml: --name, --type and --hours stand in for it. From Python: `whetstone`.
 
 whetstone.toml:
-  name = "myrepo"                       # the VM is lab-NAME, the tree ~/NAME (default: the directory's name)
+  name = "myrepo"                       # the VM is lab-NAME, the tree ~/NAME (default: the repo's directory name)
   secrets = ["HF_TOKEN"]                # names; values from the environment or the repo's .env, exported on the VM
   [vm]     type = "platform/preset"     # default: the provider's; `lab vm types` lists them
            spot = true                  # default
@@ -24,7 +27,9 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -38,7 +43,7 @@ FILE = "whetstone.toml"
 BASE = Path(__file__).with_name("base-setup.sh")
 JAIL = Path(__file__).parents[1] / "sandbox" / "jail.Dockerfile"
 STATE = "~/.whetstone"       # on the VM: the base script, the jail's Dockerfile, the secrets, the setup markers
-COMMANDS = ("exec", "ssh", "stop")
+COMMANDS = ("exec", "ssh", "stop", "doctor")
 
 
 class Failed(Exception):
@@ -126,8 +131,25 @@ def remote(vm: labvm.VM, record: Record, command: str, minutes: int, sandbox: bo
         return 124
 
 
-def run(root: Path, cfg: dict, name: str, keep: bool) -> int:
-    job = cfg["jobs"][name]
+def load(root: Path) -> dict:
+    """The repo's whetstone.toml, {} without one; `name` defaults to the repo's directory (a worktree's main one)."""
+    cfg = tomllib.loads((root / FILE).read_text()) if (root / FILE).exists() else {}
+    common = git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    cfg.setdefault("name", Path(common).parent.name if common else root.name)
+    return cfg
+
+
+def select(cfg: dict) -> None:
+    """The environment names the VM for this process and for the watchdog it spawns."""
+    slug = re.sub(r"[^a-z0-9]+", "-", cfg["name"].lower()).strip("-")      # a name the cloud and a shell both take
+    os.environ.update({"LAB_VM": f"lab-{slug}", "LAB_VM_DIR": f"~/{slug}"})
+    if "type" in cfg.get("vm", {}):
+        os.environ["LAB_VM_TYPE"] = cfg["vm"]["type"]
+
+
+def run(root: Path, cfg: dict, name: str, job: dict, keep: bool) -> tuple[int, Path]:
+    """`job` ({run, fetch, sandbox}) under the label `name`; its exit code and its local/runs dir. Failed when the
+    setup fails."""
     sandbox = bool(job.get("sandbox"))
     kept_disk = False
     try:
@@ -138,8 +160,8 @@ def run(root: Path, cfg: dict, name: str, keep: bool) -> int:
         code = remote(vm, record, job["run"], minutes, sandbox)
         kept_disk = code == 255 and labvm._lost(vm)
         if kept_disk:
-            print(f"[lab gpu] {vm.name} stopped under the job (preempted?); its disk is kept: `lab gpu {name}` runs it "
-                  "again, `lab gpu stop` deletes it", file=sys.stderr)
+            print(f"[lab gpu] {vm.name} stopped under the job (preempted?); its disk is kept: running it again "
+                  "restarts the VM, `lab gpu stop` deletes it", file=sys.stderr)
         elif job.get("fetch"):
             try:
                 labvm.fetch(vm, record, job["fetch"], out)
@@ -153,7 +175,7 @@ def run(root: Path, cfg: dict, name: str, keep: bool) -> int:
             "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
             "seconds": round(time.time() - started), "exit": code}, indent=2) + "\n")
         print(f"[lab gpu] exit {code}; {out}", file=sys.stderr)
-        return code
+        return code, out
     finally:
         vm = labvm.VM()
         if kept_disk:
@@ -161,6 +183,34 @@ def run(root: Path, cfg: dict, name: str, keep: bool) -> int:
         elif not keep:
             labvm.stop(vm)
             print(f"[lab gpu] {vm.name} deleted (billing ended)", file=sys.stderr)
+
+
+def doctor(root: Path, cfg: dict) -> int:
+    """What this machine and repo still need before a run, each with its fix; starts nothing. 1 when something is
+    missing."""
+    vm = labvm.VM()
+    key = Path(os.path.expanduser(vm.keyfile))
+    private = key.with_suffix("") if key.suffix == ".pub" else key
+    rows = [(f"{tool} on PATH", shutil.which(tool) is not None, f"install {tool}") for tool in ("ssh", "rsync")]
+    plain = key.exists() and private.exists() and subprocess.run(
+        ["ssh-keygen", "-y", "-P", "", "-f", str(private)], capture_output=True).returncode == 0
+    rows.append((f"ssh key {key} without a passphrase", plain,
+                 f"ssh-keygen -t ed25519 -N '' -f {private}   (or set LAB_VM_KEYFILE to a public key)"))
+    try:
+        record = vm.provider.get(vm.name)
+        rows.append((f"cloud login; {vm.name} is {record.state if record else 'absent'}, type {vm.provider.type}", True, ""))
+    except ProviderError as e:
+        rows.append(("cloud login", False, str(e)))
+    try:
+        secrets(root, cfg.get("secrets", []))
+        rows.append((f"secrets: {', '.join(cfg.get('secrets', [])) or 'none asked for'}", True, ""))
+    except SystemExit as e:
+        rows.append(("secrets", False, str(e)))
+    print(f"{FILE}: " + (f"jobs {', '.join(cfg.get('jobs', {})) or 'none'}" if (root / FILE).exists()
+                         else "none here; exec and ssh work without one"))
+    for what, ok, fix in rows:
+        print(f"{'ok  ' if ok else 'FAIL'} {what}" + ("" if ok else f"\n     fix: {fix}"))
+    return 0 if all(ok for _, ok, _ in rows) else 1
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -173,32 +223,35 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("job", nargs="?", help=f"a job of {FILE}, or one of: {', '.join(COMMANDS)}")
     ap.add_argument("--keep", action="store_true", help="leave the VM running after the job (it stays billed)")
     ap.add_argument("--sandbox", action="store_true", help="exec: run the command in the jail")
+    ap.add_argument("--name", help=f"in place of {FILE}'s name")
+    ap.add_argument("--type", help=f"in place of {FILE}'s [vm] type")
+    ap.add_argument("--hours", type=float, help=f"in place of {FILE}'s [vm] max_hours")
     args = ap.parse_args(argv)
     root = Path.cwd()
-    if not (root / FILE).exists():
-        raise SystemExit(f"lab gpu: no {FILE} in {root}")
-    cfg = tomllib.loads((root / FILE).read_text())
-    cfg.setdefault("name", root.name)
+    cfg = load(root)
+    cfg.update({"name": args.name} if args.name else {})
+    cfg["vm"] = {**cfg.get("vm", {}), **({"type": args.type} if args.type else {}),
+                 **({"max_hours": args.hours} if args.hours else {})}
     jobs = cfg.get("jobs", {})
     if args.job is None:
         print("\n".join(jobs))
         return 0
     if args.job not in (*jobs, *COMMANDS):
-        raise SystemExit(f"lab gpu: no job {args.job!r} in {FILE}; jobs: {', '.join(jobs)}")
+        raise SystemExit(f"lab gpu: no job {args.job!r} in {root / FILE}; jobs: {', '.join(jobs) or 'none'}. "
+                         "`lab gpu exec CMD` needs no file")
     if args.job == "exec" and not command:
         raise SystemExit("lab gpu: exec needs a command")
-    # the environment names the VM for this process and for the watchdog it spawns
-    os.environ.update({"LAB_VM": f"lab-{cfg['name']}", "LAB_VM_DIR": f"~/{cfg['name']}"})
-    if "type" in cfg.get("vm", {}):
-        os.environ["LAB_VM_TYPE"] = cfg["vm"]["type"]
+    select(cfg)
     try:
+        if args.job == "doctor":
+            return doctor(root, cfg)
         if args.job == "stop":
             labvm.stop(labvm.VM())
             print(f"{labvm.VM().name}: deleted, billing ended")
             return 0
         secrets(root, cfg.get("secrets", []))            # a missing one is refused before anything starts
         if args.job in jobs:
-            return run(root, cfg, args.job, args.keep)
+            return run(root, cfg, args.job, jobs[args.job], args.keep)[0]
         vm, record, minutes = up(root, cfg, args.sandbox)
         stays = f"[lab gpu] {vm.name} stays running for up to {minutes} min: `lab gpu stop` deletes it"
         if args.job == "ssh":
