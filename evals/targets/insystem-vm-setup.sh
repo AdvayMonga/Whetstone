@@ -9,14 +9,12 @@ cd "$1"
 export PATH="/usr/local/cuda/bin:$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 MODEL=$HOME/models/gpt-oss-20b
 
-echo "== GPU"
-nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader
+bash "$env_dir/lab/infra/cloud/base-setup.sh"            # the GPU, uv
 
 echo "== toolchain"
 sudo apt-get update -qq >/dev/null
 sudo apt-get install -y -qq build-essential pkg-config git curl python3-dev >/dev/null
 command -v cargo >/dev/null || curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal >/dev/null
-command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh >/dev/null
 command -v nebius >/dev/null || [ -x "$HOME/.nebius/bin/nebius" ] \
   || curl -sSL https://storage.eu-north1.nebius.cloud/cli/install.sh | bash >/dev/null   # the VM stopping itself
 nvcc --version | tail -1
