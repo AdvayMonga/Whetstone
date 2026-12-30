@@ -8,7 +8,7 @@
   whetstone gpu [--sandbox] exec CMD... an ad hoc command in the repo's tree; the VM stays running
   whetstone gpu ssh                     a shell in the repo's tree; the VM stays running
   whetstone gpu stop [--all]            delete the VM (--all: and the repo's own-VM runs'): billing ends
-  whetstone gpu list                    every lab VM in the cloud project: state, type, minutes until its auto-delete
+  whetstone gpu list                    every whetstone VM in the cloud project: state, type, minutes until its auto-delete
   whetstone gpu doctor                  what this machine and repo still need; starts nothing
 
 exec, ssh, stop, list and doctor need no whetstone.toml: --name, --type and --hours stand in for it. From Python: `whetstone`.
@@ -124,12 +124,12 @@ def setup(vm: gpu_vm.VM, record: Record, root: Path, spec: dict, minutes: int, s
 
 
 def machine(cfg: dict, own: bool = False) -> gpu_vm.VM:
-    """The repo's VM: lab-<name>, its tree ~/<name>, of [vm] type; `own`: one of its own for a single run."""
+    """The repo's VM: whetstone-<name>, its tree ~/<name>, of [vm] type; `own`: one of its own for a single run."""
     slug = re.sub(r"[^a-z0-9]+", "-", cfg["name"].lower()).strip("-")      # a name the cloud and a shell both take
     provider = providers.load(os.environ.get("WHETSTONE_VM_PROVIDER", "nebius"))
     if "type" in cfg.get("vm", {}):
         provider = dataclasses.replace(provider, type=cfg["vm"]["type"])
-    return gpu_vm.VM(name=f"lab-{slug}" + (f"-{token.token_hex(3)}" if own else ""), remote_dir=f"~/{slug}",
+    return gpu_vm.VM(name=f"whetstone-{slug}" + (f"-{token.token_hex(3)}" if own else ""), remote_dir=f"~/{slug}",
                     provider=provider)
 
 
@@ -164,10 +164,10 @@ def fleet(vm: gpu_vm.VM) -> list[Record]:
 
 
 def listing(vm: gpu_vm.VM) -> str:
-    """Every lab VM in the cloud project, one per line; the minutes are known for VMs armed from this machine."""
+    """Every whetstone VM in the cloud project, one per line; the minutes are known for VMs armed from this machine."""
     rows = [(r.name, r.detail, r.type, f"{gpu_vm.left_s(dataclasses.replace(vm, name=r.name)) / 60:.0f} min left")
-            for r in vm.provider.all() if r.name.startswith("lab-")]
-    return "\n".join("  ".join(row) for row in rows) or "no lab VMs"
+            for r in vm.provider.all() if r.name.startswith("whetstone-")]
+    return "\n".join("  ".join(row) for row in rows) or "no whetstone VMs"
 
 
 def up(root: Path, cfg: dict, vm: gpu_vm.VM, sandbox: bool = False) -> tuple[Record, int]:
