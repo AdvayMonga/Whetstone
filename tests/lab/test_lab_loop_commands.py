@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import json
 
+from lab.infra.cloud import vm as lab_vm
 from whetstone.gpu import vm as gpu_vm
 from whetstone.gpu.providers import ProviderError
 from lab.loop import loop_run_on_vm, run_turns, record, loop_run_status
@@ -35,7 +36,7 @@ class FakeProvider:
 
 
 def _vm(p):
-    return gpu_vm.VM(name="lab-gpu", provider=p)
+    return lab_vm.VM(name="lab-gpu", provider=p)
 
 
 def test_setup_finds_nothing_on_a_ready_machine_and_names_each_missing_thing_with_its_fix(tmp_path):
@@ -88,7 +89,7 @@ def test_status_deletes_the_vm_of_a_run_that_ended_or_lost_it_and_prints_the_rep
 
 def test_status_leaves_a_vm_the_run_was_not_on(tmp_path, monkeypatch):
     remote, v, deleted = _status(tmp_path, monkeypatch, "done", "running")
-    other = gpu_vm.VM(name="kgen-vm", provider=v.provider)
+    other = lab_vm.VM(name="kgen-vm", provider=v.provider)
     assert not loop_run_status.tidy(other, record.status(remote, "run-1")) and deleted == []
     assert not loop_run_status.tidy(v, {"state": "done"}) and deleted == []        # a status without its VM
 

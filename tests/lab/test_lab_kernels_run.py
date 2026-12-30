@@ -165,7 +165,7 @@ class FakeNebius:
 
 def _launch(monkeypatch, setup_code=0, reply="started kgen-1\n"):
     p, did = FakeNebius(), []
-    v = gpu_vm.VM(name="lab-gpu", provider=p)
+    v = labvm.VM(name="lab-gpu", provider=p)
 
     def start(v_, spot=True, account=None):
         did.append(("start", account))
@@ -227,7 +227,7 @@ def _status(tmp_path, monkeypatch, state, vm_state):
     monkeypatch.setattr("whetstone.records.remote.open_remote", lambda: remote)
     p = FakeNebius()
     p.state = vm_state
-    monkeypatch.setattr(gpu_vm, "VM", lambda name: types.SimpleNamespace(name=name, provider=p))
+    monkeypatch.setattr(labvm, "VM", lambda name: types.SimpleNamespace(name=name, provider=p))
     went = []
     monkeypatch.setattr(launch_kernel_search, "go", lambda v, run, job: went.append((v.name, run, *job[2::2])))
     monkeypatch.setattr(gpu_vm, "stop", lambda v, keep_disk=False: went.append(("deleted", v.name)))

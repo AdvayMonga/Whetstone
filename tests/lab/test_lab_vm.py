@@ -64,7 +64,7 @@ def calls(tmp_path):
 
 
 def test_start_creates_an_absent_vm(fake):
-    vm = gpu_vm.VM(name="t1")
+    vm = labvm.VM(name="t1")
     record = gpu_vm.start(vm)
     assert record.state == "running" and record.ip == "203.0.113.9"
     create = next(c for c in calls(fake) if c[:3] == ["compute", "instance", "create"])
@@ -76,7 +76,7 @@ def kinds(tmp_path):
 
 
 def test_stop_deletes_the_vm_and_its_known_hosts(fake):
-    vm = gpu_vm.VM(name="t2")
+    vm = labvm.VM(name="t2")
     gpu_vm.start(vm)
     vm.known_hosts.parent.mkdir(parents=True, exist_ok=True)
     vm.known_hosts.write_text("x")
@@ -86,7 +86,7 @@ def test_stop_deletes_the_vm_and_its_known_hosts(fake):
 
 
 def test_stop_retries_a_failed_provider_call(fake, monkeypatch):
-    vm = gpu_vm.VM(name="t2r")
+    vm = labvm.VM(name="t2r")
     gpu_vm.start(vm)
     real, failed = type(vm.provider).delete, []
 
@@ -101,7 +101,7 @@ def test_stop_retries_a_failed_provider_call(fake, monkeypatch):
 
 
 def test_stop_keeping_the_disk_stops_and_start_resumes(fake):
-    vm = gpu_vm.VM(name="t2k")
+    vm = labvm.VM(name="t2k")
     gpu_vm.start(vm)
     gpu_vm.stop(vm, keep_disk=True)
     gpu_vm.stop(vm, keep_disk=True)                     # already stopped: nothing more is asked
@@ -111,8 +111,8 @@ def test_stop_keeping_the_disk_stops_and_start_resumes(fake):
 
 
 def test_stop_deletes_a_stopped_vm_and_is_a_no_op_when_absent(fake):
-    gpu_vm.stop(gpu_vm.VM(name="t3"))
-    vm = gpu_vm.VM(name="t3b")
+    gpu_vm.stop(labvm.VM(name="t3"))
+    vm = labvm.VM(name="t3b")
     gpu_vm.start(vm)
     gpu_vm.stop(vm, keep_disk=True)
     gpu_vm.stop(vm)
@@ -122,17 +122,17 @@ def test_stop_deletes_a_stopped_vm_and_is_a_no_op_when_absent(fake):
 
 def test_cli_stop_deletes_unless_keep_disk(fake, monkeypatch, capsys):
     monkeypatch.setenv("LAB_VM", "t3c")
-    gpu_vm.start(gpu_vm.VM())
+    gpu_vm.start(labvm.VM())
     assert labvm.main(["stop", "--keep-disk"]) == 0 and "disk is kept" in capsys.readouterr().out
-    assert gpu_vm.VM().provider.get("t3c").state == "stopped"
+    assert labvm.VM().provider.get("t3c").state == "stopped"
     assert labvm.main(["stop"]) == 0 and "deleted" in capsys.readouterr().out
-    assert gpu_vm.VM().provider.get("t3c") is None
+    assert labvm.VM().provider.get("t3c") is None
 
 
 def test_run_pushes_runs_in_repo_dir_and_fetches(fake, monkeypatch):
     monkeypatch.setenv("LAB_ENGINE_REPO", str(labvm.engine_paths.ENV_ROOT))     # its sha ships as ENGINE_GIT_SHA
     monkeypatch.setattr(target_spec, "_cache", {})                                # a target loaded earlier ignores it
-    vm = gpu_vm.VM(name="t4", remote_dir="~/repo")
+    vm = labvm.VM(name="t4", remote_dir="~/repo")
     local = fake / "out"
     assert labvm.run(vm, "python -m lab.profile.served_engine_profile", fetch_dir="lab/runs", local=local) == 0
     log = calls(fake)
@@ -155,7 +155,7 @@ def test_run_pushes_runs_in_repo_dir_and_fetches(fake, monkeypatch):
 def test_run_pushes_a_customers_target_and_hands_it_to_the_command(fake, monkeypatch):
     rel = "local/customers/c/target.toml"
     monkeypatch.setattr(labvm, "target_rel", lambda: rel)
-    assert labvm.run(gpu_vm.VM(name="t4t", remote_dir="~/repo"), "bash setup.sh") == 0
+    assert labvm.run(labvm.VM(name="t4t", remote_dir="~/repo"), "bash setup.sh") == 0
     log = calls(fake)
     assert [c for c in log if c[0] == "rsync"][4][-2:] == [str(labvm.engine_paths.ENV_ROOT / rel),
                                                          f"lab@203.0.113.9:~/Whetstone/{rel}"]
@@ -166,7 +166,7 @@ def test_run_in_the_environment_dir(fake, monkeypatch):
     from whetstone.records import ledger
     monkeypatch.setattr(ledger, "ROOT", fake / "ledger")
     monkeypatch.delenv("LAB_STORE", raising=False)
-    vm = gpu_vm.VM(name="t4e", remote_dir="~/repo", env_dir="~/env")
+    vm = labvm.VM(name="t4e", remote_dir="~/repo", env_dir="~/env")
     assert labvm.run(vm, "lab regimes run all --url http://localhost:8000", fetch_dir="out", local=fake / "o",
                      where="env") == 0
     log = calls(fake)
@@ -188,14 +188,14 @@ def test_collect_merges_the_vms_ledger(fake, monkeypatch):
         if path == "local/ledger":
             shutil.copytree(remote, local, dirs_exist_ok=True)
     monkeypatch.setattr(gpu_vm, "fetch", fetch)
-    labvm.collect(gpu_vm.VM(name="t4c"), None)
+    labvm.collect(labvm.VM(name="t4c"), None)
     assert [r["id"] for r in ledger.records(fake / "ledger")] == [rec["id"]]
 
 
 def test_start_arms_the_vm_for_twelve_hours(fake, monkeypatch):
     monkeypatch.undo(); fake_again(fake, monkeypatch)               # the real left_s
     monkeypatch.setenv("LAB_VM", "t4k")
-    vm = gpu_vm.VM()
+    vm = labvm.VM()
     with pytest.raises(ProviderError, match="not armed"):           # not armed: nothing runs
         labvm.run(vm, "true")
     assert labvm.main(["start"]) == 0
@@ -209,7 +209,7 @@ def test_start_arms_the_vm_for_twelve_hours(fake, monkeypatch):
 
 
 def test_watchdog_deletes_a_running_vm_at_its_deadline(fake, monkeypatch):
-    vm = gpu_vm.VM(name="t4w")
+    vm = labvm.VM(name="t4w")
     gpu_vm.start(vm)
     assert vm.provider.get("t4w").state == "running"
     gpu_vm.KNOWN_HOSTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -220,29 +220,29 @@ def test_watchdog_deletes_a_running_vm_at_its_deadline(fake, monkeypatch):
 
 
 def test_run_deletes_the_vm_when_asked(fake):
-    vm = gpu_vm.VM(name="t4d", remote_dir="~/repo")
+    vm = labvm.VM(name="t4d", remote_dir="~/repo")
     assert labvm.run(vm, "true", keep=False) == 0
     assert vm.provider.get("t4d") is None and not gpu_vm._watchdog_file(vm).exists()     # stop disarms it
 
 
 def test_run_returns_the_remote_exit_code_and_still_fetches(fake, monkeypatch):
     monkeypatch.setenv("FAKE_EXIT", "3")
-    assert labvm.run(gpu_vm.VM(name="t5"), "false", fetch_dir="lab/runs", local=fake / "out") == 3
+    assert labvm.run(labvm.VM(name="t5"), "false", fetch_dir="lab/runs", local=fake / "out") == 3
     assert any(c[0] == "rsync" and c[-2].endswith("lab/runs/") for c in calls(fake))
 
 
 def test_login_defaults_to_the_provider(fake, monkeypatch):
-    assert gpu_vm.VM().login == "lab"
+    assert labvm.VM().login == "lab"
 
 
 def test_provider_reads_env_at_construction(fake, monkeypatch):
     monkeypatch.setenv("LAB_VM_TYPE", "gpu-h200-sxm/2gpu-32vcpu-400gb")
-    gpu_vm.start(gpu_vm.VM(name="t20"))
+    gpu_vm.start(labvm.VM(name="t20"))
     create = next(c for c in calls(fake) if c[:3] == ["compute", "instance", "create"])
     assert create[create.index("--resources-preset") + 1] == "2gpu-32vcpu-400gb"
     monkeypatch.setenv("LAB_VM_TYPE", "2gpu-32vcpu-400gb")
     with pytest.raises(ProviderError, match="PLATFORM/PRESET"):
-        gpu_vm.start(gpu_vm.VM(name="t21"))
+        gpu_vm.start(labvm.VM(name="t21"))
 
 
 def test_cli_status_types_and_separator(fake, capsys, monkeypatch):
@@ -265,12 +265,12 @@ def test_missing_cli_is_a_clear_error(tmp_path, monkeypatch):
 def test_unknown_provider(monkeypatch):
     monkeypatch.setenv("LAB_VM_PROVIDER", "nimbus")
     with pytest.raises(ProviderError, match="unknown provider"):
-        gpu_vm.VM()
+        labvm.VM()
 
 
 def test_ssh_uses_the_private_half_of_the_keyfile(fake, monkeypatch):
     monkeypatch.setenv("LAB_VM_KEYFILE", "~/.ssh/lab_ed25519.pub")
-    opts = gpu_vm.VM().ssh_opts
+    opts = labvm.VM().ssh_opts
     assert opts[:2] == ["-i", os.path.expanduser("~/.ssh/lab_ed25519")]
 
 
@@ -280,13 +280,13 @@ def test_rsync_quotes_a_keyfile_path_with_spaces(fake, monkeypatch):
     key.parent.mkdir()
     key.write_text("ssh-ed25519 AAAA lab\n")
     monkeypatch.setenv("LAB_VM_KEYFILE", str(key))
-    labvm.run(gpu_vm.VM(name="t5"), "true")
+    labvm.run(labvm.VM(name="t5"), "true")
     e = next(c for c in calls(fake) if c[0] == "rsync")[3]
     assert shlex.split(e)[1:3] == ["-i", str(fake / "A B" / "lab key")]
 
 
 def test_run_reports_a_vm_stopped_under_the_command(fake, monkeypatch, capsys):
-    vm = gpu_vm.VM(name="t9")
+    vm = labvm.VM(name="t9")
     real_ssh = gpu_vm.ssh
 
     def preempting_ssh(vm_, record, command, **kw):
@@ -309,7 +309,7 @@ def test_setup_runs_the_script_the_target_names_for_its_engine(fake, monkeypatch
     assert labvm.setup_script() == labvm.SETUP
     monkeypatch.setenv("LAB_TARGET", "evals/targets/insystem.toml")
     assert labvm.setup_script() == "evals/targets/insystem-vm-setup.sh"
-    vm = gpu_vm.VM(name="t12")
+    vm = labvm.VM(name="t12")
     gpu_vm.arm(vm, gpu_vm.start(vm), 60)
     assert labvm.setup(vm) == 0
     assert any(c[0] == "ssh" and "insystem-vm-setup.sh" in c[-1] for c in calls(fake))
@@ -317,7 +317,7 @@ def test_setup_runs_the_script_the_target_names_for_its_engine(fake, monkeypatch
 
 def test_a_vm_that_stopped_under_a_session_is_started_and_set_up_again_under_the_deadline_it_had(fake, monkeypatch):
     monkeypatch.setattr(gpu_vm, "LOST_WAIT_S", 0.0)
-    vm = gpu_vm.VM(name="t10")
+    vm = labvm.VM(name="t10")
     gpu_vm.arm(vm, gpu_vm.start(vm), 60)
     armed = gpu_vm._watchdog_file(vm).read_text()
     assert labvm.restart(vm) is False                                # it is running: the session failed otherwise
@@ -332,7 +332,7 @@ def test_a_vm_that_stopped_under_a_session_is_started_and_set_up_again_under_the
 
 def test_a_vm_that_stops_again_in_its_setup_is_deleted(fake, monkeypatch):
     monkeypatch.setattr(gpu_vm, "LOST_WAIT_S", 0.0)
-    vm = gpu_vm.VM(name="t11")
+    vm = labvm.VM(name="t11")
     gpu_vm.arm(vm, gpu_vm.start(vm), 60)
     vm.provider.stop(vm.name)
     real_ssh = gpu_vm.ssh
@@ -382,28 +382,28 @@ def test_cli_start_refuses_a_vm_created_at_the_other_price_and_start_takes_it_as
         with pytest.raises(ProviderError, match="created spot"):
             labvm.main(["start", "--on-demand"])
         assert not any(a[:3] == ("compute", "instance", "start") for a in seen)
-    assert gpu_vm.start(gpu_vm.VM(name="n2", provider=p), spot=False).spot is True      # running: returned as it is
+    assert gpu_vm.start(labvm.VM(name="n2", provider=p), spot=False).spot is True      # running: returned as it is
 
 
 def test_start_creates_at_the_spot_price_unless_told_otherwise(fake):
     for name, spot in (("s1", True), ("s2", False)):
-        gpu_vm.start(gpu_vm.VM(name=name), spot=spot)
+        gpu_vm.start(labvm.VM(name=name), spot=spot)
         create = [c for c in calls(fake) if c[:3] == ["compute", "instance", "create"]][-1]
         assert ("--follows-spot-price" in create) is spot
-    gpu_vm.start(gpu_vm.VM(name="s3"))
+    gpu_vm.start(labvm.VM(name="s3"))
     assert "--follows-spot-price" in [c for c in calls(fake) if c[:3] == ["compute", "instance", "create"]][-1]
 
 
 def test_a_dropped_session_on_a_running_vm_still_fetches_and_deletes(fake, monkeypatch):
     monkeypatch.setenv("FAKE_EXIT", "255")              # ssh dropped, but the VM never stopped
     monkeypatch.setattr(gpu_vm, "LOST_WAIT_S", 0.0)
-    assert labvm.run(gpu_vm.VM(name="t10"), "true", fetch_dir="lab/runs", local=fake / "out", keep=False) == 255
+    assert labvm.run(labvm.VM(name="t10"), "true", fetch_dir="lab/runs", local=fake / "out", keep=False) == 255
     assert any(c[0] == "rsync" and c[-2].endswith("lab/runs/") for c in calls(fake))
     assert kinds(fake) == ["create", "delete"]
 
 
 def test_a_provider_error_after_a_dropped_session_still_deletes(fake, monkeypatch):
-    vm = gpu_vm.VM(name="t11")
+    vm = labvm.VM(name="t11")
     real_get, n = type(vm.provider).get, {"calls": 0}
 
     def flaky_get(self, name):
@@ -425,7 +425,7 @@ def test_push_carries_a_complete_reference_so_the_vm_need_not_rebuild_it(fake, m
     monkeypatch.setattr(target_spec, "load", lambda: SimpleNamespace(reference_dir=ref, engine_repo=tmp_path))
     monkeypatch.setattr(labvm.engine_paths, "ENV_ROOT", tmp_path)
     monkeypatch.setenv("LAB_ENGINE_REPO", str(tmp_path))
-    vm = gpu_vm.VM(name="t4", remote_dir="~/repo")
+    vm = labvm.VM(name="t4", remote_dir="~/repo")
     record = vm.provider.create("t4", vm.keyfile, True, None) or vm.provider.get("t4")
     labvm.push(vm, record)
     assert len([c for c in calls(fake) if c[0] == "rsync"]) == 4                  # incomplete: left for the VM

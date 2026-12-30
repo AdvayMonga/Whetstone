@@ -496,8 +496,9 @@ def load(**hooks):
         return Local(**hooks)
     if kind != "ssh":
         raise ValueError(f"LAB_WORKER is local or ssh, not {kind!r}")
+    from lab.infra.cloud import vm as lab_vm
     from whetstone.gpu import vm as gpu_vm
-    v = gpu_vm.VM()
+    v = lab_vm.VM()
     record = v.provider.get(v.name)
     if record is None or record.state != "running":
         raise WorkerError(f"{v.name} is not running: start it with `lab vm start` and set it up first")
@@ -516,10 +517,9 @@ def recovered():
     if os.environ.get("LAB_WORKER") != "ssh":
         return None
     from lab.infra.cloud import vm
-    from whetstone.gpu import vm as gpu_vm
     from whetstone.gpu.providers import ProviderError
     try:
-        return load() if vm.restart(gpu_vm.VM()) else None
+        return load() if vm.restart(vm.VM()) else None
     except ProviderError as e:
         print(f"[lab.infra.runner.worker] the VM was not brought back: {e}", file=sys.stderr)
         return None

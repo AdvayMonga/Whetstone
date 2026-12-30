@@ -9,6 +9,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from lab.infra.cloud import vm as lab_vm
 from whetstone.gpu import vm as gpu_vm
 from lab.loop import record
 from whetstone.records.remote import Remote
@@ -63,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--run")
     a = ap.parse_args(argv)
     from whetstone.records.remote import open_remote
-    v = gpu_vm.VM()
+    v = lab_vm.VM()
     print("\n".join(status(open_remote(), v, a.run)))
     print(billing(v))
     return 0

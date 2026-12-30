@@ -31,8 +31,7 @@ class VM:
     """Read from env at construction. The provider supplies the GPU type, the image and the login user."""
     name: str = env_field("LAB_VM", "lab-gpu")
     keyfile: str = env_field("LAB_VM_KEYFILE", "~/.ssh/lab_ed25519.pub")   # must be passphrase-free
-    remote_dir: str = env_field("LAB_VM_DIR", "~/inference-server")       # the engine, with its venv
-    env_dir: str = env_field("LAB_VM_ENV_DIR", "~/Whetstone")             # this environment
+    remote_dir: str = "~"                                                  # the tree pushed to it
     provider: Provider = field(default_factory=lambda: providers.load(os.environ.get("LAB_VM_PROVIDER", "nebius")))
 
     @property
@@ -245,7 +244,7 @@ def push_tree(vm: VM, record: Record, root: Path, remote: str, also: tuple[str, 
 
 
 def fetch(vm: VM, record: Record, remote: str, local: Path, base: str | None = None, *extra: str) -> None:
-    """`remote` is relative to `base` on the VM (default the engine dir)."""
+    """`remote` is relative to `base` on the VM (default `vm.remote_dir`)."""
     local.mkdir(parents=True, exist_ok=True)
     _rsync(vm, *extra, f"{ssh_target(vm, record)}:{base or vm.remote_dir}/{remote}/", f"{local}/")
 
