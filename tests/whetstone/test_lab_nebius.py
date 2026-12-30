@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import stat
+import types
 
 import pytest
 
@@ -114,3 +115,12 @@ def test_the_cli_is_found_where_its_installer_puts_it_when_not_on_path(fake, mon
     monkeypatch.setattr(nebius, "CLI_DIR", fake / "bin")
     monkeypatch.setenv("PATH", "/usr/bin:/bin")
     assert nebius.Nebius().get("g") is None
+
+
+def test_watchdog_loads_its_provider_before_it_waits(monkeypatch):
+    monkeypatch.setenv("LAB_VM", "t4p")
+    loaded = []
+    monkeypatch.setattr(gpu_vm.providers, "load", lambda name: loaded.append(name) or types.SimpleNamespace(get=lambda n: None))
+    monkeypatch.setattr(gpu_vm.time, "sleep", lambda s: loaded.append("sleep"))
+    assert gpu_vm.watchdog(gpu_vm.time.time() + 60) == 0
+    assert loaded == ["nebius", "sleep"]

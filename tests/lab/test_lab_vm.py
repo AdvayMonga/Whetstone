@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import types
 import shutil
 import stat
 
@@ -207,15 +206,6 @@ def test_start_arms_the_vm_for_twelve_hours(fake, monkeypatch):
     assert labvm.run(vm, "true") == 0                               # a command gets the time that is left
     assert [c for c in calls(fake) if c[0] == "ssh" and c[-1].startswith("cd ")][-1][-1].endswith(("719m true", "720m true"))
     assert float(gpu_vm._watchdog_file(vm).read_text().split()[1]) == float(deadline)      # run does not re-arm
-
-
-def test_watchdog_loads_its_provider_before_it_waits(fake, monkeypatch):
-    monkeypatch.setenv("LAB_VM", "t4p")
-    loaded = []
-    monkeypatch.setattr(gpu_vm.providers, "load", lambda name: loaded.append(name) or types.SimpleNamespace(get=lambda n: None))
-    monkeypatch.setattr(gpu_vm.time, "sleep", lambda s: loaded.append("sleep"))
-    assert gpu_vm.watchdog(gpu_vm.time.time() + 60) == 0
-    assert loaded == ["nebius", "sleep"]
 
 
 def test_watchdog_deletes_a_running_vm_at_its_deadline(fake, monkeypatch):
