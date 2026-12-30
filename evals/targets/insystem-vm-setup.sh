@@ -9,7 +9,7 @@ cd "$1"
 export PATH="/usr/local/cuda/bin:$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 MODEL=$HOME/models/gpt-oss-20b
 
-bash "$env_dir/lab/infra/cloud/base-setup.sh"            # the GPU, uv
+bash "$env_dir/whetstone/gpu/base-setup.sh"            # the GPU, uv
 
 echo "== toolchain"
 sudo apt-get update -qq >/dev/null

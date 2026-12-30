@@ -44,14 +44,14 @@ import time
 import tomllib
 from pathlib import Path
 
-from lab.infra.cloud import providers
-from lab.infra.cloud import vm as labvm
-from lab.infra.cloud.providers import ProviderError, Record
+from whetstone.gpu import providers
+from whetstone.gpu import vm as gpu_vm
+from whetstone.gpu.providers import ProviderError, Record
 
 FILE = "whetstone.toml"
 BASE = Path(__file__).with_name("base-setup.sh")
-JAIL = Path(__file__).parents[1] / "sandbox" / "jail.Dockerfile"
-STATE = labvm.STATE          # on the VM: the base script, the jail's Dockerfile, the secrets, the setup markers
+JAIL = Path(__file__).parents[2] / "lab" / "infra" / "sandbox" / "jail.Dockerfile"
+STATE = gpu_vm.STATE          # on the VM: the base script, the jail's Dockerfile, the secrets, the setup markers
 COMMANDS = ("exec", "ssh", "stop", "list", "doctor")
 FULL = re.compile(r"quota|exhausted|not enough|capacity|limit", re.I)   # the cloud has no VM to give right now
 QUEUE_S, QUEUE_POLL_S = 3600.0, 60.0                                    # how long a run waits in line for one
@@ -82,16 +82,16 @@ def secrets(root: Path, names: list[str]) -> dict[str, str]:
     return values
 
 
-def put_secrets(vm: labvm.VM, record: Record, values: dict[str, str]) -> None:
+def put_secrets(vm: gpu_vm.VM, record: Record, values: dict[str, str]) -> None:
     """Written over ssh's stdin to a file only the login reads; never on a command line."""
     body = "".join(f"export {k}={shlex.quote(v)}\n" for k, v in values.items())
-    out = subprocess.run(["ssh", *vm.ssh_opts, labvm.ssh_target(vm, record),
+    out = subprocess.run(["ssh", *vm.ssh_opts, gpu_vm.ssh_target(vm, record),
                           f"mkdir -p {STATE} && umask 077 && cat > {STATE}/env"], input=body, text=True, capture_output=True)
     if out.returncode != 0:
         raise ProviderError(f"secrets not written: {out.stderr.strip()}")
 
 
-def shell(vm: labvm.VM, command: str, sandbox: bool = False) -> str:
+def shell(vm: gpu_vm.VM, command: str, sandbox: bool = False) -> str:
     """`command` in the repo's tree under a login shell with the secrets; `sandbox`: inside the jail instead."""
     if not sandbox:
         return f"cd {vm.remote_dir} && bash -lc {shlex.quote(f'. {STATE}/env; {command}')}"
@@ -102,10 +102,10 @@ def shell(vm: labvm.VM, command: str, sandbox: bool = False) -> str:
             f'-v "$(readlink -f /usr/local/cuda):/usr/local/cuda:ro" -w "{tree}" lab-jail bash -lc {shlex.quote(command)}')
 
 
-def setup(vm: labvm.VM, record: Record, root: Path, spec: dict, minutes: int, sandbox: bool = False) -> int:
+def setup(vm: gpu_vm.VM, record: Record, root: Path, spec: dict, minutes: int, sandbox: bool = False) -> int:
     """The base setup then the repo's script, once per VM and per version of either (the script file's own text
     included)."""
-    labvm._rsync(vm, str(BASE), str(JAIL), f"{labvm.ssh_target(vm, record)}:{STATE}/")
+    gpu_vm._rsync(vm, str(BASE), str(JAIL), f"{gpu_vm.ssh_target(vm, record)}:{STATE}/")
     script = root / (shlex.split(spec.get("script") or "-")[0])
     digest = hashlib.sha256(BASE.read_bytes() + JAIL.read_bytes() + json.dumps([spec, sandbox], sort_keys=True).encode()
                             + (script.read_bytes() if script.is_file() else b""))
@@ -114,17 +114,17 @@ def setup(vm: labvm.VM, record: Record, root: Path, spec: dict, minutes: int, sa
     steps = [f". {STATE}/env; bash {STATE}/{BASE.name} {' '.join(args)}".rstrip()]
     if spec.get("script"):
         steps.append(shell(vm, spec["script"]))
-    return labvm.ssh(vm, record, f"test -f {marker} || {{ {' && '.join(steps)} && touch {marker}; }}", check=False,
+    return gpu_vm.ssh(vm, record, f"test -f {marker} || {{ {' && '.join(steps)} && touch {marker}; }}", check=False,
                      timeout_s=minutes * 60).returncode
 
 
-def machine(cfg: dict, own: bool = False) -> labvm.VM:
+def machine(cfg: dict, own: bool = False) -> gpu_vm.VM:
     """The repo's VM: lab-<name>, its tree ~/<name>, of [vm] type; `own`: one of its own for a single run."""
     slug = re.sub(r"[^a-z0-9]+", "-", cfg["name"].lower()).strip("-")      # a name the cloud and a shell both take
     provider = providers.load(os.environ.get("LAB_VM_PROVIDER", "nebius"))
     if "type" in cfg.get("vm", {}):
         provider = dataclasses.replace(provider, type=cfg["vm"]["type"])
-    return labvm.VM(name=f"lab-{slug}" + (f"-{token.token_hex(3)}" if own else ""), remote_dir=f"~/{slug}",
+    return gpu_vm.VM(name=f"lab-{slug}" + (f"-{token.token_hex(3)}" if own else ""), remote_dir=f"~/{slug}",
                     provider=provider)
 
 
@@ -140,12 +140,12 @@ def again(what: str, fn, *args, **kwargs):
             time.sleep(WAIT_S)
 
 
-def start(vm: labvm.VM, spot: bool) -> Record:
+def start(vm: gpu_vm.VM, spot: bool) -> Record:
     """The VM running; while the cloud has none to give, asked again every QUEUE_POLL_S for up to QUEUE_S."""
     deadline = time.time() + QUEUE_S
     while True:
         try:
-            return labvm.start(vm, spot=spot)
+            return gpu_vm.start(vm, spot=spot)
         except ProviderError as e:
             if not FULL.search(str(e)) or time.time() >= deadline:
                 raise
@@ -153,27 +153,27 @@ def start(vm: labvm.VM, spot: bool) -> Record:
             time.sleep(QUEUE_POLL_S)
 
 
-def fleet(vm: labvm.VM) -> list[Record]:
+def fleet(vm: gpu_vm.VM) -> list[Record]:
     """The repo's VMs: its own and its own-VM runs'."""
     return [r for r in vm.provider.all() if re.fullmatch(re.escape(vm.name) + r"(-[0-9a-f]{6})?", r.name)]
 
 
-def listing(vm: labvm.VM) -> str:
+def listing(vm: gpu_vm.VM) -> str:
     """Every lab VM in the cloud project, one per line; the minutes are known for VMs armed from this machine."""
-    rows = [(r.name, r.detail, r.type, f"{labvm.left_s(dataclasses.replace(vm, name=r.name)) / 60:.0f} min left")
+    rows = [(r.name, r.detail, r.type, f"{gpu_vm.left_s(dataclasses.replace(vm, name=r.name)) / 60:.0f} min left")
             for r in vm.provider.all() if r.name.startswith("lab-")]
     return "\n".join("  ".join(row) for row in rows) or "no lab VMs"
 
 
-def up(root: Path, cfg: dict, vm: labvm.VM, sandbox: bool = False) -> tuple[Record, int]:
+def up(root: Path, cfg: dict, vm: gpu_vm.VM, sandbox: bool = False) -> tuple[Record, int]:
     """The VM running, armed for [vm] max_hours from now, holding this tree and the secrets, and set up."""
     spec = cfg.get("vm", {})
     minutes = int(spec.get("max_hours", 4) * 60)
     values = secrets(root, cfg.get("secrets", []))
     record = start(vm, spec.get("spot", True))
-    labvm.wait_ssh(vm, record)
-    labvm.arm(vm, record, minutes)
-    labvm.push_tree(vm, record, root, vm.remote_dir)
+    gpu_vm.wait_ssh(vm, record)
+    gpu_vm.arm(vm, record, minutes)
+    gpu_vm.push_tree(vm, record, root, vm.remote_dir)
     put_secrets(vm, record, values)
     if (code := setup(vm, record, root, cfg.get("setup", {}), minutes, sandbox)) != 0:
         print(f"[lab gpu] setup failed (exit {code})", file=sys.stderr)
@@ -181,12 +181,12 @@ def up(root: Path, cfg: dict, vm: labvm.VM, sandbox: bool = False) -> tuple[Reco
     return record, minutes
 
 
-def remote(vm: labvm.VM, record: Record, command: str, minutes: int, sandbox: bool) -> int:
+def remote(vm: gpu_vm.VM, record: Record, command: str, minutes: int, sandbox: bool) -> int:
     """`command` on the VM for at most `minutes` (the limit wraps the shell, so it also ends a jail); its exit code,
     124 at the limit."""
     cd, _, rest = shell(vm, command, sandbox).partition(" && ")
     try:
-        return labvm.ssh(vm, record, f"{cd} && timeout --signal=TERM --kill-after=60 {minutes}m {rest}", check=False,
+        return gpu_vm.ssh(vm, record, f"{cd} && timeout --signal=TERM --kill-after=60 {minutes}m {rest}", check=False,
                          timeout_s=minutes * 60 + 300).returncode
     except subprocess.TimeoutExpired:
         return 124
@@ -219,7 +219,7 @@ def run(root: Path, cfg: dict, name: str, job: dict, keep: bool, own: bool = Fal
             record, minutes = up(root, cfg, vm, sandbox)
             started = time.time()
             code = remote(vm, record, job["run"], minutes, sandbox)
-            kept_disk = code == 255 and labvm._lost(vm)
+            kept_disk = code == 255 and gpu_vm._lost(vm)
             if not kept_disk:
                 break
             print(f"[lab gpu] {vm.name} stopped under the job (preempted?)"
@@ -229,7 +229,7 @@ def run(root: Path, cfg: dict, name: str, job: dict, keep: bool, own: bool = Fal
                                          f"{(commit or 'nogit')[:7]}" + (f"-{vm.name[-6:]}" if own else ""))
         if job.get("fetch") and not kept_disk:
             try:
-                again("fetch", labvm.fetch, vm, record, job["fetch"], out)
+                again("fetch", gpu_vm.fetch, vm, record, job["fetch"], out)
             except ProviderError as e:              # the manifest is still written and the VM still deleted
                 print(f"[lab gpu] fetch failed: {e}", file=sys.stderr)
         out.mkdir(parents=True, exist_ok=True)
@@ -246,13 +246,13 @@ def run(root: Path, cfg: dict, name: str, job: dict, keep: bool, own: bool = Fal
         return code, out
     finally:
         if kept_disk:
-            again("stop", labvm.stop, vm, keep_disk=True)
+            again("stop", gpu_vm.stop, vm, keep_disk=True)
         elif own or not keep:
-            again("delete", labvm.stop, vm)
+            again("delete", gpu_vm.stop, vm)
             print(f"[lab gpu] {vm.name} deleted (billing ended)", file=sys.stderr)
 
 
-def doctor(root: Path, cfg: dict, vm: labvm.VM) -> int:
+def doctor(root: Path, cfg: dict, vm: gpu_vm.VM) -> int:
     """What this machine and repo still need before a run, each with its fix; starts nothing. 1 when something is
     missing."""
     key = Path(os.path.expanduser(vm.keyfile))
@@ -318,7 +318,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.job == "stop":
             for name in ([r.name for r in fleet(vm)] if args.all else [vm.name]):
-                again("delete", labvm.stop, dataclasses.replace(vm, name=name))
+                again("delete", gpu_vm.stop, dataclasses.replace(vm, name=name))
                 print(f"{name}: deleted, billing ended")
             return 0
         secrets(root, cfg.get("secrets", []))            # a missing one is refused before anything starts
@@ -327,7 +327,7 @@ def main(argv: list[str] | None = None) -> int:
         record, minutes = up(root, cfg, vm, args.sandbox)
         stays = f"[lab gpu] {vm.name} stays running for up to {minutes} min: `lab gpu stop` deletes it"
         if args.job == "ssh":
-            code = subprocess.run(["ssh", "-t", *vm.ssh_opts, labvm.ssh_target(vm, record),
+            code = subprocess.run(["ssh", "-t", *vm.ssh_opts, gpu_vm.ssh_target(vm, record),
                                    f"cd {vm.remote_dir} && exec bash -l"]).returncode
         else:
             code = remote(vm, record, command[0] if len(command) == 1 else shlex.join(command), minutes, args.sandbox)

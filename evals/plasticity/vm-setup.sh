@@ -5,7 +5,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 
-bash "$root/lab/infra/cloud/base-setup.sh" --sandbox      # docker with the GPU runtime
+bash "$root/whetstone/gpu/base-setup.sh" --sandbox      # docker with the GPU runtime
 
 echo "== images"
 images=$(grep -o '[a-z]*/[a-z-]*:v[0-9.]*' "$here/plasticity.toml" | sort -u)

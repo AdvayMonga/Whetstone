@@ -12,7 +12,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from lab.infra.cloud.providers import ProviderError, Record, env_field, pricing
+from whetstone.gpu.providers import ProviderError, Record, env_field, pricing
 
 USER = "lab"                        # the login cloud-init creates
 IMAGE = "ubuntu24.04-cuda13.0"      # an image family

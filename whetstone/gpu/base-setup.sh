@@ -33,7 +33,7 @@ if [ "$sandbox" = 1 ]; then
     $SUDO nvidia-ctk runtime configure --runtime=docker >/dev/null && $SUDO systemctl restart docker
   fi
   [ "$(id -u)" = 0 ] || $SUDO usermod -aG docker "$USER"   # takes effect at the next login: the job's
-  jail=$here; [ -f "$jail/jail.Dockerfile" ] || jail=$here/../sandbox     # copied beside this script, or this tree's
+  jail=$here; [ -f "$jail/jail.Dockerfile" ] || jail=$here/../../lab/infra/sandbox     # copied beside this script, or this tree's
   $SUDO docker build -q -t lab-jail -f "$jail/jail.Dockerfile" "$jail" >/dev/null
   $SUDO docker run --rm --gpus all --network none lab-jail nvidia-smi -L
 fi

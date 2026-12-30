@@ -45,7 +45,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--grid", choices=("autotune",), help="measure vLLM auto_tune's grid instead of searching")
     a = ap.parse_args(argv)
     from lab.configs.config_search_task import Task
-    from lab.infra.cloud import vm
+    from whetstone.gpu import vm as gpu_vm
     from lab.kernels.run import launch_kernel_search
     from lab.loop import run_turns, record, loop_run_status
     from lab.loop.run_prerequisites import setup
@@ -60,7 +60,7 @@ def main(argv: list[str] | None = None) -> int:
     except (ValueError, OSError, KeyError) as e:
         print(f"lab configs run: nothing was started. {e}", file=sys.stderr)
         return 2
-    v = vm.VM()
+    v = gpu_vm.VM()
     problems = setup(v, push=False)
     if problems:
         print("lab configs run: nothing was started.\n" + "\n".join(f"- {p.what}\n  fix: {p.fix}" for p in problems),

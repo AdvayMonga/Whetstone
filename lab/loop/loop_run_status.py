@@ -9,33 +9,33 @@ import tempfile
 import time
 from pathlib import Path
 
-from lab.infra.cloud import vm
+from whetstone.gpu import vm as gpu_vm
 from lab.loop import record
 from lab.records.remote import Remote
 
 
-def billing(v: vm.VM) -> str:
+def billing(v: gpu_vm.VM) -> str:
     """One line on what is still billed."""
     r = v.provider.get(v.name)
     if r is None:
         return "billing: nothing"
-    left = vm.left_s(v)
+    left = gpu_vm.left_s(v)
     return (f"billing: VM {v.name} is {r.state}" + ("" if r.state == "running" else " (its disk)")
             + (f"; deleted by its deadline in {left / 3600:.1f} h" if left else "; `lab vm stop` deletes it"))
 
 
-def tidy(v: vm.VM, st: dict | None) -> bool:
+def tidy(v: gpu_vm.VM, st: dict | None) -> bool:
     """Delete `v` once the run on it no longer runs (it ended, or its VM is not running); True when deleted."""
     if st is None or st.get("vm") != v.name:
         return False
     r = v.provider.get(v.name)
     if r is None or (st["state"] == "running" and r.state == "running"):
         return False
-    vm.stop(v)
+    gpu_vm.stop(v)
     return True
 
 
-def status(remote: Remote, v: vm.VM, run: str | None = None) -> list[str]:
+def status(remote: Remote, v: gpu_vm.VM, run: str | None = None) -> list[str]:
     """The run's lines: its state, its report once it has one, and what was done about its VM."""
     run = run or record.last_run(remote)
     st = record.status(remote, run) if run else None
@@ -63,7 +63,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--run")
     a = ap.parse_args(argv)
     from lab.records.remote import open_remote
-    v = vm.VM()
+    v = gpu_vm.VM()
     print("\n".join(status(open_remote(), v, a.run)))
     print(billing(v))
     return 0

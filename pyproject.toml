@@ -24,7 +24,8 @@ lab = "lab.cli:main"         # `pip install -e .` puts `lab` on PATH (bin/lab wo
 include = ["lab*", "evals*", "whetstone*"]
 
 [tool.setuptools.package-data]
-lab = ["infra/cloud/*.sh", "infra/sandbox/*.Dockerfile"]   # what `lab gpu` copies to a VM
+lab = ["infra/cloud/*.sh", "infra/sandbox/*.Dockerfile"]   # what `lab vm` and `lab gpu` copy to a VM
+whetstone = ["gpu/*.sh"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

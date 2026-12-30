@@ -1,4 +1,4 @@
-"""Cloud adapters for lab.infra.cloud.vm: each is a `Provider` over one cloud's API."""
+"""Cloud adapters for whetstone.gpu.vm: each is a `Provider` over one cloud's API."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import Protocol
 
 @dataclass(frozen=True)
 class Record:
-    """What lab.infra.cloud.vm needs to know about a VM, whichever cloud it is on."""
+    """What whetstone.gpu.vm needs to know about a VM, whichever cloud it is on."""
     name: str
     state: str          # running | stopped | absent | anything else = transitional
     ip: str | None
@@ -52,6 +52,6 @@ class Provider(Protocol):
 
 def load(name: str) -> Provider:
     if name == "nebius":
-        from lab.infra.cloud.providers import nebius
+        from whetstone.gpu.providers import nebius
         return nebius.Nebius()
     raise ProviderError(f"unknown provider {name!r}; LAB_VM_PROVIDER is nebius")

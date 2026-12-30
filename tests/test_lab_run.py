@@ -7,7 +7,7 @@ import types
 import pytest
 
 from lab import launch_loop_run
-from lab.infra.cloud import vm as labvm
+from whetstone.gpu import vm as gpu_vm
 from lab.kernels.run import launch_kernel_search
 from lab.loop import record
 from lab.loop import run_prerequisites as S
@@ -21,7 +21,7 @@ class FakeProvider:
         self.state = state
 
     def get(self, name):
-        return None if self.state is None else labvm.Record(name, self.state, "203.0.113.9", "t")
+        return None if self.state is None else gpu_vm.Record(name, self.state, "203.0.113.9", "t")
 
     def account(self):
         return "sa-1"
@@ -31,9 +31,9 @@ class FakeProvider:
 def host(tmp_path, monkeypatch):
     h = types.SimpleNamespace(provider=FakeProvider(), remote=DirRemote(tmp_path / "store"), went=[], deleted=[],
                               problems=(), unready=())
-    real = labvm.VM
-    monkeypatch.setattr(labvm, "VM", lambda: real(name="lab-gpu", provider=h.provider))
-    monkeypatch.setattr(labvm, "left_s", lambda v: 3600.0)
+    real = gpu_vm.VM
+    monkeypatch.setattr(gpu_vm, "VM", lambda: real(name="lab-gpu", provider=h.provider))
+    monkeypatch.setattr(gpu_vm, "left_s", lambda v: 3600.0)
     monkeypatch.setattr(S, "setup", lambda v: h.problems)
     monkeypatch.setattr(S, "engine_ref", lambda repo: ({"commit": "abc", "onto": "main",
                                                         "origin": "https://github.com/o/r.git"}, h.unready))
@@ -47,7 +47,7 @@ def host(tmp_path, monkeypatch):
         h.deleted.append(v.name)
         h.provider.state = None
     monkeypatch.setattr(launch_kernel_search, "go", go)
-    monkeypatch.setattr(labvm, "stop", stop)
+    monkeypatch.setattr(gpu_vm, "stop", stop)
     return h
 
 

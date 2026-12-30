@@ -70,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
     os.environ.update(json.loads(sys.stdin.read() or "{}"))       # the secrets: in this process's memory only
     more = [str(Path(p).expanduser()) for p in target_spec.load().raw["agents"].get("path", [])]
     os.environ["PATH"] = ":".join([*more, os.environ["PATH"]])
-    from lab.infra.cloud import providers
+    from whetstone.gpu import providers
     from lab.records.remote import open_remote
     remote, provider = open_remote(), providers.load(os.environ.get("LAB_VM_PROVIDER", "nebius"))
     out = runs.folder(a.run)
