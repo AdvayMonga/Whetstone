@@ -249,5 +249,5 @@ class Bridge:
 
 if __name__ == "__main__":
     if sys.argv[1:] != ["build"]:
-        sys.exit("usage: lab jail build")
+        sys.exit("usage: whetstone jail build")
     build()

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Every `lab gpu` VM's bootstrap, before the repo's own [setup] script: the GPU, uv, the Hub models, and with
+# Every `whetstone gpu` VM's bootstrap, before the repo's own [setup] script: the GPU, uv, the Hub models, and with
 # --sandbox docker, the NVIDIA Container Toolkit and the jail image. Idempotent.
 #   base-setup.sh [--sandbox] [MODEL...]     each model to ~/models/<the last part of its name>
 set -euo pipefail

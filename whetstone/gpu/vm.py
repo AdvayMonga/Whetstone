@@ -23,7 +23,7 @@ START_TIMEOUT_S = 900.0
 STOP_TIMEOUT_S = 600.0
 STOP_TRIES = 3           # provider calls of a stop, before its error is raised
 SSH_TIMEOUT_S = 300.0
-STATE = "~/.whetstone"    # on the VM: what each push carried, and `lab gpu`'s own files
+STATE = "~/.whetstone"    # on the VM: what each push carried, and `whetstone gpu`'s own files
 
 
 @dataclass(frozen=True)
