@@ -88,8 +88,8 @@ def test_the_held_out_split_is_named_where_the_corpus_is():
     assert f'also=("{held}",)' in (ROOT / "lab/infra/cloud/vm.py").read_text()
 
 
-def test_evals_never_imports_lab():
-    out = subprocess.run(["git", "ls-files", "evals"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+def _imports_of(package: str, banned: tuple[str, ...]) -> set:
+    out = subprocess.run(["git", "ls-files", package], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
     bad = set()
     for f in out:
         if not f.endswith(".py"):
@@ -97,6 +97,14 @@ def test_evals_never_imports_lab():
         for n in ast.walk(ast.parse((ROOT / f).read_text())):
             names = [a.name for a in n.names] if isinstance(n, ast.Import) else \
                 [n.module or ""] if isinstance(n, ast.ImportFrom) and not n.level else []
-            if any(m.split(".")[0] == "lab" for m in names):
+            if any(m.split(".")[0] in banned for m in names):
                 bad.add((f, n.lineno))
-    assert not bad, sorted(bad)
+    return bad
+
+
+def test_evals_never_imports_lab():
+    assert not (bad := _imports_of("evals", ("lab",))), sorted(bad)
+
+
+def test_whetstone_imports_neither_lab_nor_evals():
+    assert not (bad := _imports_of("whetstone", ("lab", "evals"))), sorted(bad)

@@ -6,6 +6,7 @@ on:
     paths:
       - "lab/**"
       - "evals/**"
+      - "whetstone/**"
       - "tests/**"
       - "bin/**"
       - "pyproject.toml"
@@ -14,6 +15,7 @@ on:
     paths:
       - "lab/**"
       - "evals/**"
+      - "whetstone/**"
       - "tests/**"
       - "bin/**"
       - "pyproject.toml"
