@@ -29,9 +29,9 @@ def main(argv: list[str] | None = None) -> int:
     if missing:
         print("lab kernels run: nothing was started.\n" + "\n".join(f"- {x}" for x in missing), file=sys.stderr)
         return 2
-    from whetstone.gpu import vm as gpu_vm
+    from lab.infra.cloud import vm as lab_vm
     from whetstone.records.remote import open_remote
-    v = gpu_vm.VM()
+    v = lab_vm.VM()
     if a.run:
         st = runs.state(open_remote(), a.run)
         if st is None or st["state"] == "done":
@@ -43,7 +43,7 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as e:
             print(f"lab kernels run: {e}", file=sys.stderr)
             return 2
-        v = gpu_vm.VM(name=st["vm"])
+        v = lab_vm.VM(name=st["vm"])
         record = v.provider.get(v.name)
         if record is not None and record.state == "running":
             print(f"lab kernels run: {v.name} is running {a.run}: `lab kernels status --run {a.run}` reads it",

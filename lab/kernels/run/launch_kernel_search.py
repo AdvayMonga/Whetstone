@@ -43,7 +43,7 @@ def tidy(v: gpu_vm.VM, st: dict) -> bool:
     return True
 
 
-def go(v: gpu_vm.VM, run: str, job: list[str], setup: str = vm.SETUP, minutes: int = vm.MAX_MINUTES) -> None:
+def go(v: vm.VM, run: str, job: list[str], setup: str = vm.SETUP, minutes: int = vm.MAX_MINUTES) -> None:
     """The VM running, armed for `minutes` and set up by the script `setup` (created with the service account, or a
     stopped one started) and `job` (a module and its arguments) started on it with the run, the VM, its instance and
     its deadline; a VM this call created or started is deleted when a step fails."""

@@ -7,6 +7,7 @@ import types
 import pytest
 
 from lab import launch_loop_run
+from lab.infra.cloud import vm as lab_vm
 from whetstone.gpu import vm as gpu_vm
 from lab.kernels.run import launch_kernel_search
 from lab.loop import record
@@ -31,8 +32,8 @@ class FakeProvider:
 def host(tmp_path, monkeypatch):
     h = types.SimpleNamespace(provider=FakeProvider(), remote=DirRemote(tmp_path / "store"), went=[], deleted=[],
                               problems=(), unready=())
-    real = gpu_vm.VM
-    monkeypatch.setattr(gpu_vm, "VM", lambda: real(name="lab-gpu", provider=h.provider))
+    real = lab_vm.VM
+    monkeypatch.setattr(lab_vm, "VM", lambda: real(name="lab-gpu", provider=h.provider))
     monkeypatch.setattr(gpu_vm, "left_s", lambda v: 3600.0)
     monkeypatch.setattr(S, "setup", lambda v: h.problems)
     monkeypatch.setattr(S, "engine_ref", lambda repo: ({"commit": "abc", "onto": "main",

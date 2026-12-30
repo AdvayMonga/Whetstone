@@ -11,17 +11,25 @@ import subprocess
 import sys
 import tempfile
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 from evals.targets import engine_paths
 from whetstone.gpu import vm as gpu_vm
-from whetstone.gpu.providers import ProviderError, Record, pricing
+from whetstone.gpu.providers import ProviderError, Record, env_field, pricing
 
 MAX_MINUTES = 12 * 60    # a started VM is deleted this long after `lab vm start`
 SETUP = "lab/infra/cloud/vm-setup.sh"
 
 
-def push(vm: gpu_vm.VM, record: Record) -> None:
+@dataclass(frozen=True)
+class VM(gpu_vm.VM):
+    """The lab's VM: the engine's tree and this environment's on it."""
+    remote_dir: str = env_field("LAB_VM_DIR", "~/inference-server")       # the engine, with its venv
+    env_dir: str = env_field("LAB_VM_ENV_DIR", "~/Whetstone")             # this environment
+
+
+def push(vm: VM, record: Record) -> None:
     """Both working trees (push_tree), plus the held-out traces and the target's correctness reference when it is
     complete here (so the VM need not rebuild it)."""
     gpu_vm.push_tree(vm, record, engine_paths.repo(), vm.remote_dir)
@@ -44,7 +52,7 @@ def target_rel() -> str | None:
     return p.relative_to(engine_paths.ENV_ROOT).as_posix() if p and p.is_relative_to(engine_paths.ENV_ROOT) else None
 
 
-def collect(vm: gpu_vm.VM, record: Record) -> None:
+def collect(vm: VM, record: Record) -> None:
     """Bring a lab run home: its ledger merged into this one, its run dirs, then pushed to the store when LAB_STORE
     is set."""
     from whetstone.records import ledger
@@ -81,13 +89,13 @@ def setup_script() -> str:
         return SETUP
 
 
-def setup(vm: gpu_vm.VM, script: str | None = None) -> int:
+def setup(vm: VM, script: str | None = None) -> int:
     """`script` of this environment on the VM, given the engine tree: the target's own, or vm-setup.sh (the engine's
     venv, the weights, the GPU's counters)."""
     return run(vm, f"bash {vm.env_dir}/{script or setup_script()} {vm.remote_dir}")
 
 
-def restart(vm: gpu_vm.VM) -> bool:
+def restart(vm: VM) -> bool:
     """A VM that stopped under a session (a spot VM preempted) started and set up again, within the deadline it
     had; False when it did not stop, is gone, or has under a minute left. One that stops again in setup is deleted."""
     if gpu_vm.left_s(vm) < 60 or not gpu_vm._lost(vm) or vm.provider.get(vm.name) is None:
@@ -100,7 +108,7 @@ def restart(vm: gpu_vm.VM) -> bool:
     return False
 
 
-def run(vm: gpu_vm.VM, command: str, *, fetch_dir: str | None = None, local: Path | None = None,
+def run(vm: VM, command: str, *, fetch_dir: str | None = None, local: Path | None = None,
         push_tree: bool = True, where: str = "engine", keep: bool = True) -> int:
     """On a VM armed by `lab vm start`: push both trees, run `command` in the engine dir (or `where="env"`: this
     environment's) with the engine's venv on PATH for at most the time left to the deadline, fetch `fetch_dir` from
@@ -169,7 +177,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--env", action="store_true", help="run in this environment's dir instead of the engine's")
     r.add_argument("command", nargs=argparse.REMAINDER)
     args = ap.parse_args(argv)
-    vm = gpu_vm.VM()
+    vm = VM()
     p = vm.provider
 
     if args.cmd == "status":
