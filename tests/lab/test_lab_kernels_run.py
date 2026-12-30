@@ -12,7 +12,7 @@ import pytest
 
 from lab.infra.cloud import vm as labvm
 
-from lab.infra.cloud from whetstone.gpu import vm as gpu_vm
+from whetstone.gpu import vm as gpu_vm
 from lab.kernels import run as runs
 from lab.kernels.run import kernel_search_on_vm, launch_kernel_search, kernel_search_status
 from whetstone.records.remote import DirRemote
@@ -227,7 +227,7 @@ def _status(tmp_path, monkeypatch, state, vm_state):
     monkeypatch.setattr("whetstone.records.remote.open_remote", lambda: remote)
     p = FakeNebius()
     p.state = vm_state
-    monkeypatch.setattr(lab_vm, "VM", lambda name: types.SimpleNamespace(name=name, provider=p))
+    monkeypatch.setattr(labvm, "VM", lambda name: types.SimpleNamespace(name=name, provider=p))
     went = []
     monkeypatch.setattr(launch_kernel_search, "go", lambda v, run, job: went.append((v.name, run, *job[2::2])))
     monkeypatch.setattr(gpu_vm, "stop", lambda v, keep_disk=False: went.append(("deleted", v.name)))
