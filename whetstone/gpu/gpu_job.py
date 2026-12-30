@@ -2,6 +2,9 @@
 
   whetstone gpu [--keep] JOB            from the repo's root; no JOB lists them
   whetstone gpu --own-vm JOB            on a VM of its own, deleted after: several of these run at once
+  whetstone gpu --detach JOB            start it and return: it runs on with this machine off; the VM stops itself after
+  whetstone gpu status                  the repo's detached runs: running, ended (its exit code) or stopped; the log's tail
+  whetstone gpu collect                 fetch each ended one's results and log, write its manifest, delete its VM
   whetstone gpu [--sandbox] exec CMD... an ad hoc command in the repo's tree; the VM stays running
   whetstone gpu ssh                     a shell in the repo's tree; the VM stays running
   whetstone gpu stop [--all]            delete the VM (--all: and the repo's own-VM runs'): billing ends
@@ -25,6 +28,8 @@ whetstone.toml:
 A push carries the files git tracks or would add, and removes from the VM only files an earlier push carried: what a
 job builds or writes there stays. A job whose spot VM is taken away is run again from the start, once. When the cloud
 has no VM to give (quota or capacity), a run waits in line for one, up to an hour.
+A detached run's VM is not deleted for it: it powers off when the job ends or at max_hours, its disk (the results) kept
+and billed until `whetstone gpu collect` or `whetstone gpu stop`.
            sandbox = true               # run in the jail: no network, no secrets, home read-only, the tree writable
 """
 from __future__ import annotations
@@ -52,7 +57,7 @@ FILE = "whetstone.toml"
 BASE = Path(__file__).with_name("base-setup.sh")
 JAIL = Path(__file__).parents[1] / "sandbox" / "jail.Dockerfile"
 STATE = gpu_vm.STATE          # on the VM: the base script, the jail's Dockerfile, the secrets, the setup markers
-COMMANDS = ("exec", "ssh", "stop", "list", "doctor")
+COMMANDS = ("exec", "ssh", "stop", "list", "status", "collect", "doctor")
 FULL = re.compile(r"quota|exhausted|not enough|capacity|limit", re.I)   # the cloud has no VM to give right now
 QUEUE_S, QUEUE_POLL_S = 3600.0, 60.0                                    # how long a run waits in line for one
 ATTEMPTS = 2                 # a job whose VM is taken away is run again from the start, once
@@ -252,6 +257,98 @@ def run(root: Path, cfg: dict, name: str, job: dict, keep: bool, own: bool = Fal
             print(f"[whetstone gpu] {vm.name} deleted (billing ended)", file=sys.stderr)
 
 
+def detach(root: Path, cfg: dict, name: str, job: dict, own: bool = False) -> Path:
+    """`job` started on the VM in a session of its own, which powers the VM off when it ends; its local/runs dir,
+    holding a manifest without an exit until `collect`. Failed when the setup fails."""
+    sandbox = bool(job.get("sandbox"))
+    vm = machine(cfg, own)
+    began, commit = time.time(), git(root, "rev-parse", "HEAD")
+    record, minutes = up(root, cfg, vm, sandbox)
+    gpu_vm.disarm(vm)            # no deletion from here: the results are on its disk; its own shutdown timer stays
+    cd, _, rest = shell(vm, job["run"], sandbox).partition(" && ")
+    body = (f"timeout --signal=TERM --kill-after=60 {minutes}m {rest}; echo $? > {STATE}/job/exit; "
+            "sudo shutdown -h now")
+    gpu_vm.ssh(vm, record, f"{cd} && rm -rf {STATE}/job && mkdir -p {STATE}/job && (setsid nohup bash -c {shlex.quote(body)} "
+                           f"> {STATE}/job/log 2>&1 < /dev/null &)", timeout_s=60)
+    out = root / "local" / "runs" / (f"{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}-{name}-"
+                                     f"{(commit or 'nogit')[:7]}" + (f"-{vm.name[-6:]}" if own else ""))
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "manifest.json").write_text(json.dumps({
+        "repo": cfg["name"], "job": name, "run": job["run"], "fetch": job.get("fetch"), "sandbox": sandbox,
+        "commit": commit, "dirty": bool(git(root, "status", "--porcelain")), "vm": vm.name,
+        "vm_type": vm.provider.type, "spot": cfg.get("vm", {}).get("spot", True), "attempts": 1, "detached": True,
+        "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "began": round(began), "exit": None},
+        indent=2) + "\n")
+    print(f"[whetstone gpu] {name} runs detached on {vm.name} for up to {minutes} min; `whetstone gpu status`, then "
+          f"`whetstone gpu collect`. {out}", file=sys.stderr)
+    return out
+
+
+def pending(root: Path, cfg: dict) -> list[tuple[Path, dict]]:
+    """The repo's detached runs not yet collected: each one's local/runs dir and manifest."""
+    found = [(f.parent, json.loads(f.read_text())) for f in sorted((root / "local" / "runs").glob("*/manifest.json"))]
+    return [(d, m) for d, m in found if m.get("detached") and m["exit"] is None and m["repo"] == cfg["name"]]
+
+
+def ended(vm: gpu_vm.VM, record: Record) -> tuple[int, int] | None:
+    """A detached job's exit code and the time it ended (epoch seconds); None while it runs or when it never ended."""
+    out = gpu_vm.ssh(vm, record, f"cat {STATE}/job/exit && stat -c %Y {STATE}/job/exit", check=False, capture=True, timeout_s=60)
+    words = out.stdout.split()
+    return (int(words[0]), int(words[1])) if out.returncode == 0 and len(words) == 2 else None
+
+
+def status(root: Path, cfg: dict) -> str:
+    """One line per detached run not yet collected, and a running one's last log lines. Starts nothing."""
+    lines = []
+    for out, m in pending(root, cfg):
+        vm = dataclasses.replace(machine(cfg), name=m["vm"])
+        record = vm.provider.get(vm.name)
+        if record is None:
+            lines.append(f"{out.name}: {vm.name} is gone; its results with it")
+        elif record.state != "running" or not record.ip:
+            lines.append(f"{out.name}: {vm.name} is {record.state}: ended or preempted; `whetstone gpu collect`")
+        elif (end := ended(vm, record)) is not None:
+            lines.append(f"{out.name}: exit {end[0]}; `whetstone gpu collect`")
+        else:
+            tail = gpu_vm.ssh(vm, record, f"tail -n 10 {STATE}/job/log", check=False, capture=True, timeout_s=60).stdout
+            lines.append(f"{out.name}: running on {vm.name}\n{tail}".rstrip())
+    return "\n".join(lines) or "no detached runs"
+
+
+def collect(root: Path, cfg: dict) -> int:
+    """Each ended detached run: its VM started if it powered off, results and log fetched, manifest completed, VM
+    deleted. A run still going is left. How many were collected."""
+    done = 0
+    for out, m in pending(root, cfg):
+        vm = dataclasses.replace(machine(cfg), name=m["vm"])
+        if vm.provider.get(vm.name) is None:
+            end = None
+        else:
+            record = start(vm, m["spot"])
+            gpu_vm.wait_ssh(vm, record)
+            end = ended(vm, record)
+            if end is None and gpu_vm.ssh(vm, record, "pgrep -f '[w]hetstone/job/exit'", check=False, capture=True,
+                                          timeout_s=60).returncode == 0:
+                print(f"[whetstone gpu] {out.name}: still running on {vm.name}", file=sys.stderr)
+                continue
+            for path, to, base in ((m["fetch"], out, None), ("job", out / "job", STATE)):     # job/: its log and exit
+                try:
+                    if path:
+                        again("fetch", gpu_vm.fetch, vm, record, path, to, base)
+                except ProviderError as e:
+                    print(f"[whetstone gpu] fetch of {path} failed: {e}", file=sys.stderr)
+            again("delete", gpu_vm.stop, vm)
+        code, at = end or (255, round(time.time()))          # 255: it never ended (preempted, or its VM is gone)
+        usd_per_hour, vm_seconds = rate(cfg), at - m["began"]
+        started = time.mktime(time.strptime(m["started"], "%Y-%m-%dT%H:%M:%SZ")) - time.timezone
+        m.update({"exit": code, "seconds": round(at - started), "vm_seconds": vm_seconds,
+                  "cost": usd_per_hour and {"usd": round(vm_seconds / 3600 * usd_per_hour, 4), "usd_per_hour": usd_per_hour}})
+        (out / "manifest.json").write_text(json.dumps(m, indent=2) + "\n")
+        print(f"[whetstone gpu] exit {code}; {out}", file=sys.stderr)
+        done += 1
+    return done
+
+
 def doctor(root: Path, cfg: dict, vm: gpu_vm.VM) -> int:
     """What this machine and repo still need before a run, each with its fix; starts nothing. 1 when something is
     missing."""
@@ -289,6 +386,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("job", nargs="?", help=f"a job of {FILE}, or one of: {', '.join(COMMANDS)}")
     ap.add_argument("--keep", action="store_true", help="leave the VM running after the job (it stays billed)")
     ap.add_argument("--own-vm", action="store_true", help="a job on a VM of its own, deleted after: several run at once")
+    ap.add_argument("--detach", action="store_true", help="start the job and return; `status` and `collect` follow it")
     ap.add_argument("--all", action="store_true", help="stop: the repo's own-VM runs' VMs too")
     ap.add_argument("--sandbox", action="store_true", help="exec: run the command in the jail")
     ap.add_argument("--name", help=f"in place of {FILE}'s name")
@@ -321,7 +419,16 @@ def main(argv: list[str] | None = None) -> int:
                 again("delete", gpu_vm.stop, dataclasses.replace(vm, name=name))
                 print(f"{name}: deleted, billing ended")
             return 0
+        if args.job == "status":
+            print(status(root, cfg))
+            return 0
+        if args.job == "collect":
+            print(f"{collect(root, cfg)} collected")
+            return 0
         secrets(root, cfg.get("secrets", []))            # a missing one is refused before anything starts
+        if args.job in jobs and args.detach:
+            detach(root, cfg, args.job, jobs[args.job], args.own_vm)
+            return 0
         if args.job in jobs:
             return run(root, cfg, args.job, jobs[args.job], args.keep, args.own_vm)[0]
         record, minutes = up(root, cfg, vm, args.sandbox)
