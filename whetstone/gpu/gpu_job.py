@@ -1,12 +1,12 @@
 """A job of any repo's whetstone.toml on a GPU VM: start, push the repo, set up, run, fetch, delete.
 
-  lab gpu [--keep] JOB            from the repo's root; no JOB lists them
-  lab gpu --own-vm JOB            on a VM of its own, deleted after: several of these run at once
-  lab gpu [--sandbox] exec CMD... an ad hoc command in the repo's tree; the VM stays running
-  lab gpu ssh                     a shell in the repo's tree; the VM stays running
-  lab gpu stop [--all]            delete the VM (--all: and the repo's own-VM runs'): billing ends
-  lab gpu list                    every lab VM in the cloud project: state, type, minutes until its auto-delete
-  lab gpu doctor                  what this machine and repo still need; starts nothing
+  whetstone gpu [--keep] JOB            from the repo's root; no JOB lists them
+  whetstone gpu --own-vm JOB            on a VM of its own, deleted after: several of these run at once
+  whetstone gpu [--sandbox] exec CMD... an ad hoc command in the repo's tree; the VM stays running
+  whetstone gpu ssh                     a shell in the repo's tree; the VM stays running
+  whetstone gpu stop [--all]            delete the VM (--all: and the repo's own-VM runs'): billing ends
+  whetstone gpu list                    every lab VM in the cloud project: state, type, minutes until its auto-delete
+  whetstone gpu doctor                  what this machine and repo still need; starts nothing
 
 exec, ssh, stop, list and doctor need no whetstone.toml: --name, --type and --hours stand in for it. From Python: `whetstone`.
 
@@ -78,7 +78,7 @@ def secrets(root: Path, names: list[str]) -> dict[str, str]:
                 env[key.strip()] = value.strip().strip("'\"")
     values = {n: os.environ.get(n) or env.get(n) for n in names}
     if missing := [n for n, v in values.items() if not v]:
-        raise SystemExit(f"lab gpu: secrets not in the environment or {root / '.env'}: {', '.join(missing)}")
+        raise SystemExit(f"whetstone gpu: secrets not in the environment or {root / '.env'}: {', '.join(missing)}")
     return values
 
 
@@ -136,7 +136,7 @@ def again(what: str, fn, *args, **kwargs):
         except ProviderError as e:
             if not left:
                 raise
-            print(f"[lab gpu] {what} failed, asking again in {WAIT_S:.0f}s: {str(e).splitlines()[0]}", file=sys.stderr)
+            print(f"[whetstone gpu] {what} failed, asking again in {WAIT_S:.0f}s: {str(e).splitlines()[0]}", file=sys.stderr)
             time.sleep(WAIT_S)
 
 
@@ -149,7 +149,7 @@ def start(vm: gpu_vm.VM, spot: bool) -> Record:
         except ProviderError as e:
             if not FULL.search(str(e)) or time.time() >= deadline:
                 raise
-            print(f"[lab gpu] {vm.name} waits in line for a VM: {str(e).splitlines()[0][:160]}", file=sys.stderr)
+            print(f"[whetstone gpu] {vm.name} waits in line for a VM: {str(e).splitlines()[0][:160]}", file=sys.stderr)
             time.sleep(QUEUE_POLL_S)
 
 
@@ -176,7 +176,7 @@ def up(root: Path, cfg: dict, vm: gpu_vm.VM, sandbox: bool = False) -> tuple[Rec
     gpu_vm.push_tree(vm, record, root, vm.remote_dir)
     put_secrets(vm, record, values)
     if (code := setup(vm, record, root, cfg.get("setup", {}), minutes, sandbox)) != 0:
-        print(f"[lab gpu] setup failed (exit {code})", file=sys.stderr)
+        print(f"[whetstone gpu] setup failed (exit {code})", file=sys.stderr)
         raise Failed(code)
     return record, minutes
 
@@ -222,16 +222,16 @@ def run(root: Path, cfg: dict, name: str, job: dict, keep: bool, own: bool = Fal
             kept_disk = code == 255 and gpu_vm._lost(vm)
             if not kept_disk:
                 break
-            print(f"[lab gpu] {vm.name} stopped under the job (preempted?)"
+            print(f"[whetstone gpu] {vm.name} stopped under the job (preempted?)"
                   + ("; starting it and the job again" if attempt < ATTEMPTS else
-                     "; its disk is kept: running it again restarts the VM, `lab gpu stop` deletes it"), file=sys.stderr)
+                     "; its disk is kept: running it again restarts the VM, `whetstone gpu stop` deletes it"), file=sys.stderr)
         out = root / "local" / "runs" / (f"{time.strftime('%Y%m%d-%H%M%S', time.gmtime(started))}-{name}-"
                                          f"{(commit or 'nogit')[:7]}" + (f"-{vm.name[-6:]}" if own else ""))
         if job.get("fetch") and not kept_disk:
             try:
                 again("fetch", gpu_vm.fetch, vm, record, job["fetch"], out)
             except ProviderError as e:              # the manifest is still written and the VM still deleted
-                print(f"[lab gpu] fetch failed: {e}", file=sys.stderr)
+                print(f"[whetstone gpu] fetch failed: {e}", file=sys.stderr)
         out.mkdir(parents=True, exist_ok=True)
         usd_per_hour, vm_seconds = rate(cfg), round(time.time() - began)
         (out / "manifest.json").write_text(json.dumps({
@@ -242,14 +242,14 @@ def run(root: Path, cfg: dict, name: str, job: dict, keep: bool, own: bool = Fal
             "seconds": round(time.time() - started), "vm_seconds": vm_seconds,       # the job; the VM, setup included
             "cost": usd_per_hour and {"usd": round(vm_seconds / 3600 * usd_per_hour, 4), "usd_per_hour": usd_per_hour},
             "exit": code}, indent=2) + "\n")
-        print(f"[lab gpu] exit {code}; {out}", file=sys.stderr)
+        print(f"[whetstone gpu] exit {code}; {out}", file=sys.stderr)
         return code, out
     finally:
         if kept_disk:
             again("stop", gpu_vm.stop, vm, keep_disk=True)
         elif own or not keep:
             again("delete", gpu_vm.stop, vm)
-            print(f"[lab gpu] {vm.name} deleted (billing ended)", file=sys.stderr)
+            print(f"[whetstone gpu] {vm.name} deleted (billing ended)", file=sys.stderr)
 
 
 def doctor(root: Path, cfg: dict, vm: gpu_vm.VM) -> int:
@@ -285,7 +285,7 @@ def main(argv: list[str] | None = None) -> int:
     if "exec" in argv:                                   # everything after `exec` is the command
         i = argv.index("exec")
         argv, command = argv[:i + 1], argv[i + 1:]
-    ap = argparse.ArgumentParser(prog="lab gpu", description=__doc__.split("\n")[0])
+    ap = argparse.ArgumentParser(prog="whetstone gpu", description=__doc__.split("\n")[0])
     ap.add_argument("job", nargs="?", help=f"a job of {FILE}, or one of: {', '.join(COMMANDS)}")
     ap.add_argument("--keep", action="store_true", help="leave the VM running after the job (it stays billed)")
     ap.add_argument("--own-vm", action="store_true", help="a job on a VM of its own, deleted after: several run at once")
@@ -305,10 +305,10 @@ def main(argv: list[str] | None = None) -> int:
         print("\n".join(jobs))
         return 0
     if args.job not in (*jobs, *COMMANDS):
-        raise SystemExit(f"lab gpu: no job {args.job!r} in {root / FILE}; jobs: {', '.join(jobs) or 'none'}. "
-                         "`lab gpu exec CMD` needs no file")
+        raise SystemExit(f"whetstone gpu: no job {args.job!r} in {root / FILE}; jobs: {', '.join(jobs) or 'none'}. "
+                         "`whetstone gpu exec CMD` needs no file")
     if args.job == "exec" and not command:
-        raise SystemExit("lab gpu: exec needs a command")
+        raise SystemExit("whetstone gpu: exec needs a command")
     vm = machine(cfg)
     try:
         if args.job == "doctor":
@@ -325,7 +325,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.job in jobs:
             return run(root, cfg, args.job, jobs[args.job], args.keep, args.own_vm)[0]
         record, minutes = up(root, cfg, vm, args.sandbox)
-        stays = f"[lab gpu] {vm.name} stays running for up to {minutes} min: `lab gpu stop` deletes it"
+        stays = f"[whetstone gpu] {vm.name} stays running for up to {minutes} min: `whetstone gpu stop` deletes it"
         if args.job == "ssh":
             code = subprocess.run(["ssh", "-t", *vm.ssh_opts, gpu_vm.ssh_target(vm, record),
                                    f"cd {vm.remote_dir} && exec bash -l"]).returncode
@@ -336,7 +336,7 @@ def main(argv: list[str] | None = None) -> int:
     except Failed as e:
         return e.args[0]
     except ProviderError as e:
-        raise SystemExit(f"lab gpu: {e}")
+        raise SystemExit(f"whetstone gpu: {e}")
 
 
 if __name__ == "__main__":

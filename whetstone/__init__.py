@@ -1,4 +1,4 @@
-"""GPU runs from Python, on the path `lab gpu` takes (whetstone/gpu/gpu_job.py).
+"""GPU runs from Python, on the path `whetstone gpu` takes (whetstone/gpu/gpu_job.py).
 
     import whetstone
     r = whetstone.run("python bench.py --out out", fetch="out")    # r.exit, r.out, r.manifest
@@ -22,7 +22,7 @@ class Result:
 
 
 def _run(root: Path, cfg: dict, label: str, spec: dict, keep: bool, own_vm: bool) -> Result:
-    from whetstone.gpu import gpu_job as _job        # here: `lab gpu` runs that module as __main__
+    from whetstone.gpu import gpu_job as _job        # here: `whetstone gpu` runs that module as __main__
     _job.secrets(root, cfg.get("secrets", []))
     try:
         code, out = _job.run(root, cfg, label, spec, keep, own_vm)
