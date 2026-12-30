@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from lab.configs import space as S
-from lab.targets import engine
+from evals.targets import engine_paths
 
 CUSTOMERS = Path("local/customers")
 SPACES = Path("lab/configs/spaces")
@@ -138,7 +138,7 @@ def _toml(v) -> str:
     return "{ " + ", ".join(f"{json.dumps(k)} = {_toml(x)}" for k, x in v.items()) + " }" if v else "{}"
 
 
-def onboard(a, root: Path = engine.ENV_ROOT) -> Path:
+def onboard(a, root: Path = engine_paths.ENV_ROOT) -> Path:
     """The customer's dir with target.toml, task.toml and, from a log, traffic/; returns the task's path."""
     from evals.loadgen.runner import INTERACTIVE
     space_path = SPACES / f"{a.space}.toml"

@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from lab.records import ledger
-from lab.targets.engine import ENV_ROOT
+from evals.targets.engine_paths import ENV_ROOT
 from lab.records import index, sync
 from lab.records.remote import open_remote
 

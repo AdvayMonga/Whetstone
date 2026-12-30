@@ -9,7 +9,7 @@ import urllib.request
 from contextlib import contextmanager
 from pathlib import Path
 
-from evals.targets import target
+from evals.targets import target_spec
 from lab.configs.space import Config
 from lab.configs.config_search_task import Task
 
@@ -28,7 +28,7 @@ class ServeError(RuntimeError):
 class Server:
     """Serves configs of `task` for target `t`'s model."""
 
-    def __init__(self, task: Task, t: target.Target):
+    def __init__(self, task: Task, t: target_spec.Target):
         self.task, self.t, self.space = task, t, task.space
 
     @contextmanager

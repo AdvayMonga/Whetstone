@@ -17,8 +17,8 @@ from lab import agent, experiment_records
 from lab import live
 from lab.infra.runner import worker
 from lab.records import ledger
-from evals.targets import target
-from lab.targets import engine
+from evals.targets import target_spec
+from evals.targets import engine_paths
 from lab.budget import Budget, BudgetExceeded
 from lab.evaltools import BENCH_TIER
 from lab.gate.correctness.gate import Thresholds
@@ -55,9 +55,9 @@ class RunConfig:
     goal: str
     budget_usd: float
     task: Task | None = None              # the objective and constraints; `goal` is its text when given
-    repo: Path = field(default_factory=engine.repo)     # the engine; the agent's workspace is exported from it
+    repo: Path = field(default_factory=engine_paths.repo)     # the engine; the agent's workspace is exported from it
     base: str = "HEAD"
-    runs_dir: Path = engine.ENV_ROOT / "local" / "runs"
+    runs_dir: Path = engine_paths.ENV_ROOT / "local" / "runs"
     ledger_root: Path = ledger.ROOT
     run_id: str | None = None             # resume an earlier run's workspace and spend
     max_sessions: int = 50
@@ -74,13 +74,13 @@ def referee(s: Session) -> dict:
     from lab.evaltools import harness_facts
     recs = list(ledger.records(s.ledger_root, run=s.run_id))
     try:
-        facts = harness_facts(target.load(), s.ledger_root)
+        facts = harness_facts(target_spec.load(), s.ledger_root)
     except Exception as e:                  # a missing corpus or reference is itself a fact
         facts = {"unavailable": f"{type(e).__name__}: {e}"}
     return lab_feedback(recs, s.run_id, str(s.ledger_root), facts)["for_agent"]
 
 
-def layer_map(t: target.Target, files) -> str:
+def layer_map(t: target_spec.Target, files) -> str:
     """Each layer's files in the base tree (the target's `[layers]` globs), one bullet per layer; the rest last."""
     from fnmatch import fnmatch
     files, taken, lines = sorted(files), set(), []
@@ -94,7 +94,7 @@ def layer_map(t: target.Target, files) -> str:
     return "\n".join(lines) or "  - the target names no layers"
 
 
-def system_prompt(t: target.Target, spec: agent.AgentSpec) -> str:
+def system_prompt(t: target_spec.Target, spec: agent.AgentSpec) -> str:
     """The agent's objective from the target spec, the regimes' definitions and the tool specs."""
     from lab.evaltools import HOLDOUT_BUDGET
     from lab.infra.sandbox.surfaces import ALWAYS_DENY
@@ -178,7 +178,7 @@ def closing(provider: agent.Provider, spec: agent.AgentSpec, tools: Toolbox, s: 
         return {"records": ids, "skipped": "budget"}
     c = dataclasses.replace(spec, prompt=closing_prompt(s, recs), builtin=[], max_turns=CLOSING_TURNS + len(recs) - 1,
                             max_budget_usd=usd, tools=[t for t in tools.specs() if t.name in CLOSING_TOOLS])
-    c.system = system_prompt(target.load(), c)
+    c.system = system_prompt(target_spec.load(), c)
     try:
         reply = provider.run(c)
     except Exception as e:                      # charged at its cap
@@ -229,7 +229,7 @@ def run(cfg: RunConfig, provider: agent.Provider | None = None) -> dict:
                                base_files=base_files, max_turns=cfg.max_turns,
                                max_budget_usd=min(cfg.session_usd, budget.remaining_usd), workbench=s.workbench,
                                remote=remote, remote_workspace=rws)
-        spec.system = system_prompt(target.load(), spec)
+        spec.system = system_prompt(target_spec.load(), spec)
         seen = run_dir / "sessions" / s.session_id           # what the agent was given
         seen.mkdir(parents=True, exist_ok=True)
         (seen / "objective.md").write_text(spec.system)
@@ -298,8 +298,8 @@ def preflight(provider: str | None = None) -> list[str]:
     from lab.records.remote import NoRemote, open_remote
     out = []
     try:
-        target.load()
-    except target.NoTarget as e:
+        target_spec.load()
+    except target_spec.NoTarget as e:
         out.append(str(e))
     out += agent.missing(provider)
     try:

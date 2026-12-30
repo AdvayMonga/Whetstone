@@ -9,7 +9,7 @@ import stat
 
 import pytest
 
-from evals.targets import target
+from evals.targets import target_spec
 from lab.infra.cloud import vm as labvm
 from lab.infra.cloud.providers import ProviderError, nebius
 from test_lab_nebius import FAKE as FAKE_NEBIUS
@@ -129,8 +129,8 @@ def test_cli_stop_deletes_unless_keep_disk(fake, monkeypatch, capsys):
 
 
 def test_run_pushes_runs_in_repo_dir_and_fetches(fake, monkeypatch):
-    monkeypatch.setenv("LAB_ENGINE_REPO", str(labvm.engine.ENV_ROOT))     # its sha ships as ENGINE_GIT_SHA
-    monkeypatch.setattr(target, "_cache", {})                                # a target loaded earlier ignores it
+    monkeypatch.setenv("LAB_ENGINE_REPO", str(labvm.engine_paths.ENV_ROOT))     # its sha ships as ENGINE_GIT_SHA
+    monkeypatch.setattr(target_spec, "_cache", {})                                # a target loaded earlier ignores it
     vm = labvm.VM(name="t4", remote_dir="~/repo")
     local = fake / "out"
     assert labvm.run(vm, "python -m lab.profile.served_engine_profile", fetch_dir="lab/runs", local=local) == 0
@@ -156,7 +156,7 @@ def test_run_pushes_a_customers_target_and_hands_it_to_the_command(fake, monkeyp
     monkeypatch.setattr(labvm, "target_rel", lambda: rel)
     assert labvm.run(labvm.VM(name="t4t", remote_dir="~/repo"), "bash setup.sh") == 0
     log = calls(fake)
-    assert [c for c in log if c[0] == "rsync"][4][-2:] == [str(labvm.engine.ENV_ROOT / rel),
+    assert [c for c in log if c[0] == "rsync"][4][-2:] == [str(labvm.engine_paths.ENV_ROOT / rel),
                                                          f"lab@203.0.113.9:~/Whetstone/{rel}"]
     cmd = [c for c in log if c[0] == "ssh" and c[-1].startswith("cd ")][-1][-1]
     assert " LAB_TARGET=local/customers/c/target.toml " in cmd
@@ -418,11 +418,11 @@ def test_a_provider_error_after_a_dropped_session_still_deletes(fake, monkeypatc
 
 def test_push_carries_a_complete_reference_so_the_vm_need_not_rebuild_it(fake, monkeypatch, tmp_path):
     from types import SimpleNamespace
-    from evals.targets import target
+    from evals.targets import target_spec
     ref = tmp_path / "local" / "equiv" / "ref"
     ref.mkdir(parents=True)
-    monkeypatch.setattr(target, "load", lambda: SimpleNamespace(reference_dir=ref, engine_repo=tmp_path))
-    monkeypatch.setattr(labvm.engine, "ENV_ROOT", tmp_path)
+    monkeypatch.setattr(target_spec, "load", lambda: SimpleNamespace(reference_dir=ref, engine_repo=tmp_path))
+    monkeypatch.setattr(labvm.engine_paths, "ENV_ROOT", tmp_path)
     monkeypatch.setenv("LAB_ENGINE_REPO", str(tmp_path))
     vm = labvm.VM(name="t4", remote_dir="~/repo")
     record = vm.provider.create("t4", vm.keyfile, True, None) or vm.provider.get("t4")

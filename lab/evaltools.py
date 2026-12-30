@@ -14,7 +14,7 @@ from lab.infra.runner import artifacts, profiles, serve, worker
 from lab.infra.context import ceiling_context
 from lab import live
 from lab.records import ledger
-from evals.targets import target
+from evals.targets import target_spec
 from lab.gate.correctness.gate import Thresholds
 from lab.gate.holdout import HoldoutGuard, Refused
 
@@ -34,7 +34,7 @@ def _regimes(args: dict, default: tuple[str, ...]) -> list[str]:
     return list(want)
 
 
-def run_regimes(url: str, t: target.Target, names: list[str], split: str, tier: str, seed: int,
+def run_regimes(url: str, t: target_spec.Target, names: list[str], split: str, tier: str, seed: int,
                 rows: list | None = None, hints: dict | None = None, bands: dict | None = None,
                 tol: float | None = None) -> list[dict]:
     """Each regime's result; with `rows`, every measured client row is appended to it, tagged with its regime.
@@ -80,7 +80,7 @@ def headline(results: list[dict]) -> dict:
     return out
 
 
-def noise_band_pct(regime: str, t: target.Target | None = None, root: Path = ledger.ROOT) -> float | None:
+def noise_band_pct(regime: str, t: target_spec.Target | None = None, root: Path = ledger.ROOT) -> float | None:
     """The latest run-to-run band % for a regime from the ledger's `noise` records, or None.
     Only records of this target's engine and current corpus version count."""
     from evals.loadgen.workload import corpus_version
@@ -142,7 +142,7 @@ def heldout_context(seen_cal: dict, base: dict, delta: float | None, better: str
             else (seen_cal.get("ceiling_missing") or "no seen-split calibration of the base in this run")}
 
 
-def harness_facts(t: target.Target, ledger_root: Path | None = None) -> dict:
+def harness_facts(t: target_spec.Target, ledger_root: Path | None = None) -> dict:
     """What the referee measures against: the parameters the agent cannot read off its ledger."""
     from lab.gate import validate                        # validate imports this module
 
@@ -175,7 +175,7 @@ def harness_facts(t: target.Target, ledger_root: Path | None = None) -> dict:
     return facts
 
 
-def holdout_guard(t: target.Target) -> HoldoutGuard:
+def holdout_guard(t: target_spec.Target) -> HoldoutGuard:
     """The Thresholdout guard of the target's corpus prompts, shared through LAB_STORE; refused without it."""
     from lab.records.remote import NoRemote, open_remote
     try:
@@ -187,7 +187,7 @@ def holdout_guard(t: target.Target) -> HoldoutGuard:
     return HoldoutGuard(remote, f"heldout/guard/{version}", HOLDOUT_BUDGET, HOLDOUT_THRESHOLD_PCT, HOLDOUT_SIGMA_PCT)
 
 
-def _ceiling_facts(t: target.Target, ledger_root: Path | None) -> dict:
+def _ceiling_facts(t: target_spec.Target, ledger_root: Path | None) -> dict:
     """Peaks, streamed bytes and floors on the GPU this run measured on; nothing before its first measurement."""
     g = _last_gpu(ledger_root)
     if g is None:
@@ -292,7 +292,7 @@ class EvalTools:
                       "artifacts": artifacts.store(work, self.s.ledger_root)}
             self._record("bench", "bench", args, result, snap, config={"split": "seen", "tier": tier, "seed": seed})
             return _said("bench", result)
-        cal = ceiling_context.calibrate_results(r["results"], artifacts.read_rows(work), target.load(), r.get("gpu"), tier,
+        cal = ceiling_context.calibrate_results(r["results"], artifacts.read_rows(work), target_spec.load(), r.get("gpu"), tier,
                                           "seen", seed)
         failed = {"profiles_failed": r["profiles_failed"]} if r.get("profiles_failed") else {}
         stored = artifacts.store(work, self.s.ledger_root)
@@ -307,11 +307,11 @@ class EvalTools:
 
     def equiv(self, args: dict) -> str:
         snap = self._audited("equiv", args)
-        t = target.load()
+        t = target_spec.load()
         profile = args.get("profile") or None
         config = {"split": "seen", **({"profile": profile} if profile else {})}
         ref = t.reference_dir
-        if not target.reference_complete(ref):
+        if not target_spec.reference_complete(ref):
             self._record("equiv", "equiv", args, {"verdict": "refused", "reason": "no reference outputs; "
                          "run `lab correctness reference` for this target first"}, snap, config=config)
             return "equiv refused: no reference outputs for this target"
@@ -344,7 +344,7 @@ class EvalTools:
 
     def submit(self, args: dict) -> str:
         snap = self._audited("submit", args)
-        t = target.load()
+        t = target_spec.load()
         mine = [r for r in ledger.records(self.s.ledger_root, run=self.s.run_id, snapshot=snap.id)]
 
         def judged_equiv(profile: str | None) -> dict | None:
@@ -460,7 +460,7 @@ class EvalTools:
 
     def _bands(self, names: list[str]) -> dict:
         """Each regime's calibrated noise band %, where one exists."""
-        t = target.load()
+        t = target_spec.load()
         return {n: b for n in names if (b := noise_band_pct(n, t, self.s.ledger_root)) is not None}
 
     def _work(self, tool: str) -> Path:
@@ -497,11 +497,11 @@ class EvalTools:
     def _base_cache(self, split: str, tier: str) -> Path:
         """The base's cached measurement, one per corpus version."""
         from evals.loadgen.workload import corpus_version
-        t = target.load()
+        t = target_spec.load()
         v = corpus_version(t.corpus_dir) if t.corpus_dir.is_dir() else None
         return self.s.run_dir / (f"base-{split}-{tier}-{v[:12]}.json" if v else f"base-{split}-{tier}.json")
 
-    def _base_measure(self, t: target.Target, names: list[str], split: str, tier: str) -> dict:
+    def _base_measure(self, t: target_spec.Target, names: list[str], split: str, tier: str) -> dict:
         """The base commit measured like a candidate, once per run per split; cached outside the jail."""
         cache = self._base_cache(split, tier)
         have = json.loads(cache.read_text()) if cache.exists() else {}
@@ -535,7 +535,7 @@ class EvalTools:
         names = list(self.bench_defaults())
         self._t0 = time.monotonic()
         try:
-            seen = self.base_seen(target.load(), names)
+            seen = self.base_seen(target_spec.load(), names)
             cal = self._base_cache("seen", BENCH_TIER).with_suffix(".calibrated.json")
             calibrated = json.loads(cal.read_text()) if cal.exists() else {}
             result = {"verdict": "ok", "metrics": {n: seen[n] for n in names},

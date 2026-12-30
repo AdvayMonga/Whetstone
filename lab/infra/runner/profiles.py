@@ -6,10 +6,10 @@ from __future__ import annotations
 import tomllib
 from pathlib import Path
 
-from evals.targets import target
+from evals.targets import target_spec
 
 
-def overrides(tree: Path, t: target.Target) -> dict[str, dict]:
+def overrides(tree: Path, t: target_spec.Target) -> dict[str, dict]:
     """{regime: its table} for every non-empty table but [general]; {} when the target names no file or it is absent.
     Raises tomllib.TOMLDecodeError on a file that does not parse."""
     if not t.profiles:
@@ -21,13 +21,13 @@ def overrides(tree: Path, t: target.Target) -> dict[str, dict]:
     return {k: v for k, v in raw.items() if k != "general" and isinstance(v, dict) and v}
 
 
-def launches(tree: Path, t: target.Target, names: list[str]) -> list[tuple[str | None, list[str]]]:
+def launches(tree: Path, t: target_spec.Target, names: list[str]) -> list[tuple[str | None, list[str]]]:
     """(profile, regimes) per engine launch: (None, every regime), then one per regime in `names` with its own table."""
     own = overrides(tree, t)
     return [(None, list(names))] + [(n, [n]) for n in names if n in own]
 
 
-def refusal(tree: Path, t: target.Target, profile: str | None) -> str | None:
+def refusal(tree: Path, t: target_spec.Target, profile: str | None) -> str | None:
     """Why `profile` cannot be served from `tree`, or None. Never raises."""
     from evals.regimes import REGIMES
     if not profile:
@@ -45,6 +45,6 @@ def refusal(tree: Path, t: target.Target, profile: str | None) -> str | None:
     return None
 
 
-def env(t: target.Target, profile: str | None) -> dict[str, str]:
+def env(t: target_spec.Target, profile: str | None) -> dict[str, str]:
     """The launch env that selects `profile` (nothing for the general config)."""
     return {t.profile_env: profile} if profile else {}

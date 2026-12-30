@@ -14,7 +14,7 @@ from pathlib import Path
 
 from lab.records import sync
 from lab.records.remote import Remote
-from lab.targets import engine
+from evals.targets import engine_paths
 
 PREFIX = "runs/kernels"
 JOB = "lab.kernels.run.kernel_search_on_vm"            # the module `launch.go` starts on the VM
@@ -31,8 +31,8 @@ def plan(task: str, regime: str) -> dict:
         raise ValueError(f"no job runs the task {task}")
     own = dict(OWN.get(kind, {}))
     if own:                                      # the agents on the target's engine: its own setup script
-        from evals.targets import target
-        spec = target.load()
+        from evals.targets import target_spec
+        spec = target_spec.load()
         if "agents" not in spec.raw:
             raise ValueError(f"the target {spec.name} has no [agents] table")
         own["setup"] = spec.raw["agents"]["setup"]
@@ -40,7 +40,7 @@ def plan(task: str, regime: str) -> dict:
 
 
 def folder(run: str) -> Path:
-    return engine.ENV_ROOT / "local" / "runs" / "kernels" / run
+    return engine_paths.ENV_ROOT / "local" / "runs" / "kernels" / run
 
 
 def latest(remote: Remote, run: str) -> int:

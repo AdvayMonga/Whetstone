@@ -16,8 +16,8 @@ import tempfile
 import threading
 from pathlib import Path
 
-from evals.targets import target
-from lab.targets import engine
+from evals.targets import target_spec
+from evals.targets import engine_paths
 from lab.infra.sandbox import container
 
 # Index hosts every build may reach; https hosts the dependency files and build command name are added per build.
@@ -34,7 +34,7 @@ class BuildFailed(RuntimeError):
 
 def deps_sha(tree: Path) -> str:
     h = hashlib.sha256()
-    for rel in target.load().deps:
+    for rel in target_spec.load().deps:
         p = Path(tree) / rel
         h.update(rel.encode() + b"\0" + (p.read_bytes() if p.is_file() else b"<absent>") + b"\0")
     return h.hexdigest()
@@ -42,7 +42,7 @@ def deps_sha(tree: Path) -> str:
 
 def hosts(tree: Path, build: str) -> set[str]:
     """The index hosts a build may reach: the defaults and every https host its dependency files and command name."""
-    text = build + "".join((Path(tree) / r).read_text(errors="replace") for r in target.load().deps
+    text = build + "".join((Path(tree) / r).read_text(errors="replace") for r in target_spec.load().deps
                            if (Path(tree) / r).is_file())
     return set(INDEX_HOSTS) | {m.lower() for m in re.findall(r"https://([A-Za-z0-9.-]+)", text)}
 
@@ -50,9 +50,9 @@ def hosts(tree: Path, build: str) -> set[str]:
 def changed(tree: Path) -> bool:
     """Whether the tree's change touched a dependency file: its working files against its base commit (HEAD~1)."""
     tree = Path(tree)
-    if not target.load().deps or not (tree / ".git").exists():
+    if not target_spec.load().deps or not (tree / ".git").exists():
         return False
-    for rel in target.load().deps:
+    for rel in target_spec.load().deps:
         old = subprocess.run(["git", "-C", str(tree), "show", f"HEAD~1:{rel}"], capture_output=True)
         if old.returncode != 0 and b"exists on disk, but not in" not in old.stderr and b"does not exist" not in old.stderr:
             return False                        # no base commit
@@ -65,7 +65,7 @@ def changed(tree: Path) -> bool:
 def python_for(tree: Path) -> str:
     """The interpreter that runs `tree`: the engine's own, or a venv built from the tree's changed dependency files."""
     if not changed(tree):
-        return engine.python()
+        return engine_paths.python()
     venv = cache_dir() / deps_sha(tree)
     if not (venv / ".lab-built").exists():
         build(tree, venv)
@@ -133,13 +133,13 @@ class IndexProxy:
 def build(tree: Path, venv: Path) -> None:
     """Run the target's `build` in a container on the tree's dependency files, making the environment at `venv/env`;
     only the index proxy is reachable. Raises BuildFailed and leaves no venv behind."""
-    t = target.load()
+    t = target_spec.load()
     if not t.build:
         raise BuildFailed("the dependency files changed, and the target has no `build` command to install them")
     if not container.available():
         raise BuildFailed("a dependency build needs the container jail (docker and the lab-jail image)")
     uv = shutil.which("uv") or str(Path.home() / ".local" / "bin" / "uv")
-    interpreter = Path(engine.python()).resolve()
+    interpreter = Path(engine_paths.python()).resolve()
     venv.parent.mkdir(parents=True, exist_ok=True)
     uv_cache = cache_dir().parent / "uv-cache"
     uv_cache.mkdir(parents=True, exist_ok=True)

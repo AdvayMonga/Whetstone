@@ -320,7 +320,7 @@ def leaderboard(rows: list[dict], ours: str, baseline: str | None) -> dict:
 def score(name: str, program: Path, work: Path) -> dict:
     """The benchmark's verdict on `program` over every workload of `name`, run jailed, beside the baseline's."""
     from lab.kernels.eval import jailed
-    from lab.targets import engine
+    from evals.targets import engine_paths
     from lab.infra.sandbox import grader
     work = Path(work).resolve()
     tree = work / "tree"
@@ -332,7 +332,7 @@ def score(name: str, program: Path, work: Path) -> dict:
     home = jailed.cuda_home()
     env = {"PYTHONPATH": str(harness), "TORCH_EXTENSIONS_DIR": str(tree / "build"), "HOME": str(tree),
            **({"CUDA_HOME": str(home)} if home else {})}
-    p = grader.jailed(tree, [engine.python(), "-m", "lab.kernels.tasks.flashinfer_bench", "_official",
+    p = grader.jailed(tree, [engine_paths.python(), "-m", "lab.kernels.tasks.flashinfer_bench", "_official",
                              str(tree / "score_config.json")],
                       timeout_s=SCORE_TIMEOUT_S, env_extra=env, read=[harness, root()] + ([home] if home else []),
                       memory=jailed.MEMORY)

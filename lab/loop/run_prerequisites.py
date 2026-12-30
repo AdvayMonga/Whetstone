@@ -8,7 +8,7 @@ from pathlib import Path
 
 from lab.infra.cloud import vm
 from lab.infra.cloud.providers import ProviderError
-from lab.targets import engine
+from evals.targets import engine_paths
 
 
 @dataclass(frozen=True)
@@ -21,7 +21,7 @@ def engine_ref(repo: Path) -> tuple[dict, tuple[Problem, ...]]:
     """The engine's commit, branch and origin URL, and the problems when it is not committed and pushed."""
     def git(*a):
         return subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True)
-    sha, out = engine.commit(repo, clean=True), []
+    sha, out = engine_paths.commit(repo, clean=True), []
     branch = git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
     origin = git("remote", "get-url", "origin").stdout.strip()
     if sha is None:
@@ -42,7 +42,7 @@ def setup(v: vm.VM, env=os.environ, push: bool = True) -> tuple[Problem, ...]:
     from lab.records.remote import NoRemote, open_remote
     out = []
     spec = env.get("LAB_TARGET")
-    if not spec or not Path(spec).resolve().is_relative_to(engine.ENV_ROOT):
+    if not spec or not Path(spec).resolve().is_relative_to(engine_paths.ENV_ROOT):
         out.append(Problem("LAB_TARGET names no target spec inside this repo",
                            "set LAB_TARGET=evals/targets/<name>.toml in .env"))
     if not env.get("ANTHROPIC_API_KEY"):

@@ -147,13 +147,13 @@ def _decode_distance(t, gpu: dict | None, batch: float | None, context: float | 
 
 
 def main(argv: list[str] | None = None) -> int:
-    from evals.targets import target
+    from evals.targets import target_spec
     ap = argparse.ArgumentParser(prog="lab layers", description=__doc__.split("\n\n")[0])
-    target.add_argument(ap)
+    target_spec.add_argument(ap)
     ap.add_argument("bundle", type=Path)
     a = ap.parse_args(argv)
     try:
-        t = target.load(a.target) if getattr(a, "target", None) else target.load()
+        t = target_spec.load(a.target) if getattr(a, "target", None) else target_spec.load()
     except Exception:                        # noqa: BLE001  the target is optional
         t = None
     out = from_bundle(a.bundle, t)

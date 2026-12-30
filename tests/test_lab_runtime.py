@@ -242,13 +242,13 @@ ADVICE = re.compile(r"\b(should|try|tries|recommend\w*|consider\w*|best|first|ch
 
 
 def test_system_prompt_is_generated_from_the_target_and_tools_and_advises_nothing(cfg):
-    from evals.targets import target
+    from evals.targets import target_spec
 
     def script(n, ws: Path):
         yield ("reply", AgentReply({"status": "stop", "note": None}, 0.1, 1, None))
     p = ScriptedProvider(script)
     session.run(cfg, p)
-    spec, t = p.specs[0], target.load()
+    spec, t = p.specs[0], target_spec.load()
     system = spec.system
     for tool in spec.tools:
         assert f"- `{tool.name}`: {tool.description}" in system

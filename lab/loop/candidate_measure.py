@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from evals.targets import target
+from evals.targets import target_spec
 from lab.infra.context import ceiling_context, layers
 from lab.loop.types import Calibration, Candidate, Measurement
 from lab.records import ledger
@@ -20,7 +20,7 @@ def evaluate(wk, tree: Path, task: str, base_score: float | None, out: Path) -> 
                                                 "workbench": None}, out)
 
 
-def profile(wk, tree: Path, out: Path, t: target.Target, root: Path) -> dict:
+def profile(wk, tree: Path, out: Path, t: target_spec.Target, root: Path) -> dict:
     """The worker's `profile` job at its defaults: {bundle, layers, kernels}, or {error}."""
     from lab.tools import _drop_links
     out.mkdir(parents=True, exist_ok=True)
@@ -43,7 +43,7 @@ def measured(r: dict, prof: dict, seconds: float) -> Measurement:
     return Measurement(r["passed"], r["gates"], r.get("value"), r.get("regime") or {}, prof, r.get("gpu"), seconds)
 
 
-def measure(c: Candidate, cal: Calibration, t: target.Target, wk, work: Path,
+def measure(c: Candidate, cal: Calibration, t: target_spec.Target, wk, work: Path,
             root: Path = ledger.ROOT) -> Measurement:
     """`c` checked and measured on the goal; profiled when it passes."""
     t0 = time.monotonic()

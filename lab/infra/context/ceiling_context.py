@@ -8,7 +8,7 @@ import re
 import statistics
 from pathlib import Path
 
-from evals.targets import target
+from evals.targets import target_spec
 from lab.infra.context import ceiling, peaks
 from lab.infra.context.ceiling import ModelSpec, Shape
 
@@ -27,12 +27,12 @@ def model_config(model: str) -> dict | None:
         return None
 
 
-def model_spec(t: target.Target) -> ModelSpec | None:
+def model_spec(t: target_spec.Target) -> ModelSpec | None:
     cfg = model_config(t.model)
     return ModelSpec.from_hf_config(cfg, t.model) if cfg else None
 
 
-def dtypes(t: target.Target) -> tuple[str, str]:
+def dtypes(t: target_spec.Target) -> tuple[str, str]:
     """The weight and KV dtypes the target declares (`[model] dtype`, `kv_dtype`; bf16 when unset)."""
     m = t.raw.get("model") or {}
     w = ceiling.dtype(m.get("dtype", "bf16"))
@@ -40,7 +40,7 @@ def dtypes(t: target.Target) -> tuple[str, str]:
 
 
 # -- fingerprint --------------------------------------------------------------------------
-def fingerprint(t: target.Target, gpu: dict | None, tier: str, split: str, seed: int | None = None) -> dict:
+def fingerprint(t: target_spec.Target, gpu: dict | None, tier: str, split: str, seed: int | None = None) -> dict:
     from evals.loadgen.workload import corpus_version
     w, kv = dtypes(t)
     return {"model": t.model, "w_dtype": w, "kv_dtype": kv, "max_model_len": t.max_model_len, "tier": tier,
@@ -69,7 +69,7 @@ def shape_from_rows(rows: list[dict]) -> Shape | None:
 
 
 # -- regime results ----------------------------------------------------------------------------
-def calibrate_results(results: list[dict], rows: list[dict], t: target.Target, gpu: dict | None, tier: str,
+def calibrate_results(results: list[dict], rows: list[dict], t: target_spec.Target, gpu: dict | None, tier: str,
                       split: str, seed: int | None = None) -> dict:
     """{regime: {value, ceiling, pct_of_ceiling, ...}} for a bench's results.
     Never raises: a failure is returned as {"error": ...}."""
@@ -236,7 +236,7 @@ def _num(s) -> float | None:
         return None
 
 
-def facts(t: target.Target, gpu: dict | None) -> dict:
+def facts(t: target_spec.Target, gpu: dict | None) -> dict:
     """The ceilings' inputs for the brief: peaks, the model's streamed bytes, and the single-stream floors."""
     spec, (w, kv) = model_spec(t), dtypes(t)
     hw = peaks.load(gpu["name"], gpu.get("driver_version")) if gpu and gpu.get("name") else None

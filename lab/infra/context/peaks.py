@@ -9,9 +9,9 @@ import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from evals.targets import target
+from evals.targets import target_spec
 
-PEAKS_DIR = target.ENV_ROOT / "lab" / "infra" / "calibration" / "peaks"
+PEAKS_DIR = target_spec.ENV_ROOT / "lab" / "infra" / "calibration" / "peaks"
 
 # Vendor spec sheets: dense bf16 tensor-core FLOP/s (no sparsity), HBM bytes/s, HBM bytes.
 SPEC = {

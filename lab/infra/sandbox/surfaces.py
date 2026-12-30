@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from fnmatch import fnmatch
 
-from evals.targets import target
+from evals.targets import target_spec
 
 
 def write_surface() -> tuple[tuple[str, ...], tuple[str, ...]]:
     """(may add/modify/delete, may add but never change), from the target spec."""
-    t = target.load()
+    t = target_spec.load()
     return t.write, t.add_only
 
 
@@ -29,7 +29,7 @@ DEP_TABLES = (("project", "dependencies"), ("project", "optional-dependencies"),
 
 def may_write(path: str, *, new_file: bool) -> bool:
     """Whether the agent may touch repo-relative `path`; the target's dependency files may be changed."""
-    if not new_file and path in target.load().deps:
+    if not new_file and path in target_spec.load().deps:
         return True
     if any(fnmatch(path.lower(), p.lower()) for p in ALWAYS_DENY + HIDDEN):   # case-insensitive
         return False

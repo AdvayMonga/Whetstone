@@ -23,7 +23,7 @@ from lab.loop.run_turns import Plan
 from lab.profile import gpu
 from lab.records import ledger
 from lab.records.remote import Remote
-from lab.targets import engine
+from evals.targets import engine_paths
 
 MAX_FAILED_TURNS = 3        # the run stops after this many failed turns in a row
 
@@ -63,7 +63,7 @@ def calibrate(task: Task, parts: Parts, work: Path) -> Calibration:
 def _repo_path(p: Path) -> str:
     """`p` relative to this repo when inside it."""
     p = p.resolve()
-    return p.relative_to(engine.ENV_ROOT).as_posix() if p.is_relative_to(engine.ENV_ROOT) else str(p)
+    return p.relative_to(engine_paths.ENV_ROOT).as_posix() if p.is_relative_to(engine_paths.ENV_ROOT) else str(p)
 
 
 def trial(task: Task, parts: Parts, cal: Calibration, settings: Config, work: Path) -> dict:

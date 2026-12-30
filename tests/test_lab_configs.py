@@ -100,14 +100,14 @@ def test_onboarding_writes_a_task_and_target_the_search_reads(tmp_path, monkeypa
     assert task.base == {"max-num-seqs": 384} and task.fixed == ("--trust-remote-code",)
     assert task.deploy == ("--port", "1") and task.image == "vllm/vllm-openai:v0.32.0"
     assert task.goal.benchmark.score == "acc" and task.goal.target == tmp_path / "local/customers/acme/target.toml"
-    from evals.targets import target
+    from evals.targets import target_spec
     monkeypatch.setenv("LAB_ENGINE_REPO", str(tmp_path))
-    t = target.parse(task.goal.target)
+    t = target_spec.parse(task.goal.target)
     assert t.model == "org/m" and t.max_model_len == 32768 and t.reference_dir.name == "ref-org-m"
     launch = task.space.command(task.base, t.model, 8100, t.max_model_len, task.image, task.fixed)
     assert "--max-model-len 32768 --trust-remote-code --max-num-seqs 384" in launch and "--port 1 " not in launch
     a.chat_kwargs, a.name = '{"reasoning_effort": "low"}', "acme-low"          # other kwargs, another reference
-    t2 = target.parse(Task.parse(tmp_path / onboard.onboard(a, tmp_path), tmp_path).goal.target)
+    t2 = target_spec.parse(Task.parse(tmp_path / onboard.onboard(a, tmp_path), tmp_path).goal.target)
     assert t2.reference_dir.name.startswith("ref-org-m-") and t2.chat_kwargs == {"reasoning_effort": "low"}
 
 
@@ -277,9 +277,9 @@ def test_metrics_and_benchmark(tmp_path):
 
 
 def test_the_evaluator_measures_only_what_passes_its_checks(tmp_path, monkeypatch):
-    from evals.targets import target
+    from evals.targets import target_spec
     from lab.engine_evaluator import Evaluator
-    ev = Evaluator(Goal("realistic", "goodput"), target.Target.__new__(target.Target), "vllm")
+    ev = Evaluator(Goal("realistic", "goodput"), target_spec.Target.__new__(target_spec.Target), "vllm")
     measured = []
     monkeypatch.setattr(ev, "check", lambda url, base, work: {"passed": url == "ok", "kl": {}, "benchmark": None})
     monkeypatch.setattr(ev, "measure", lambda url: measured.append(url) or (

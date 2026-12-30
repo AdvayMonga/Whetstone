@@ -17,8 +17,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from evals.targets import target
-from lab.targets import engine
+from evals.targets import target_spec
+from evals.targets import engine_paths
 from lab.profile import gpu
 from lab.infra.sandbox import grader
 
@@ -31,11 +31,11 @@ def free_port() -> int:
     return port
 
 
-def argv_for(server: target.Server, port: int) -> list[str]:
+def argv_for(server: target_spec.Server, port: int) -> list[str]:
     """The launch command with `{port}` filled and `python` meaning the engine's interpreter."""
     words = shlex.split(server.launch.replace("{port}", str(port)))
     if words and words[0] in ("python", "python3"):
-        words[0] = engine.python()
+        words[0] = engine_paths.python()
     return words
 
 
@@ -103,7 +103,7 @@ class Watch:
 
 
 class Served:
-    def __init__(self, tree: Path, server: target.Server, log: Path | None = None, port: int | None = None,
+    def __init__(self, tree: Path, server: target_spec.Server, log: Path | None = None, port: int | None = None,
                  timeout_s: float | None = None, env_extra: dict | None = None, jailed: bool = True,
                  artifacts: Path | None = None, prefix: list[str] = (), read: list[Path] = ()):
         self.tree, self.server = Path(tree), server

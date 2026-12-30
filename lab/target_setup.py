@@ -12,17 +12,17 @@ import os
 import subprocess
 import sys
 
-from evals.targets import target
+from evals.targets import target_spec
 from lab.loop_task import Task
 
 
-def steps(t: target.Target, regimes: tuple[str, ...]) -> list[list[str]]:
+def steps(t: target_spec.Target, regimes: tuple[str, ...]) -> list[list[str]]:
     """The `lab` commands still to run for `t` and these regimes, in order."""
     from lab.evaltools import noise_band_pct
     todo = []
     if not t.corpus_dir.is_dir() or not any(t.corpus_dir.glob("*/heldout.jsonl")):
         todo.append(["store", "pull", "--corpus"])
-    if t.reference_dir is not None and not target.reference_complete(t.reference_dir):
+    if t.reference_dir is not None and not target_spec.reference_complete(t.reference_dir):
         todo.append(["correctness", "reference", "--out", str(t.reference_dir)])
     unmeasured = [n for n in regimes if noise_band_pct(n, t) is None]
     if unmeasured:
@@ -32,14 +32,14 @@ def steps(t: target.Target, regimes: tuple[str, ...]) -> list[list[str]]:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="lab setup", description=__doc__.split("\n")[0])
-    target.add_argument(ap)
+    target_spec.add_argument(ap)
     ap.add_argument("--task", required=True, help="task spec TOML; its regimes are the ones measured")
     a = ap.parse_args(argv)
     if a.target:
         os.environ["LAB_TARGET"] = a.target
     regimes, ran = Task.parse(a.task).regimes, []
     while True:                                 # re-read after each step: one step's output changes what is left
-        todo = [s for s in steps(target.load(), regimes) if s not in ran]
+        todo = [s for s in steps(target_spec.load(), regimes) if s not in ran]
         if not todo:
             return 0
         print("lab", *todo[0], flush=True)

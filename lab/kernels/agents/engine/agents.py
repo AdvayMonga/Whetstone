@@ -100,9 +100,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--gpu", default="NVIDIA H200")
     a = ap.parse_args(argv)
     out = a.out.resolve()
-    from evals.targets import target
+    from evals.targets import target_spec
     s = Settings(a.repo.resolve(), out / "judge", a.weights.resolve(), a.reference.resolve(), a.requests.resolve(),
-                 target.load().raw["agents"], loads=loads_for(a.requests), target=a.target,
+                 target_spec.load().raw["agents"], loads=loads_for(a.requests), target=a.target,
                  scratch=a.scratch and a.scratch.resolve())
     (out / "agents").mkdir(parents=True, exist_ok=True)
     board.save(s)

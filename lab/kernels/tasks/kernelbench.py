@@ -252,7 +252,7 @@ def _official(cfg_path: str) -> int:
 def score(name: str, program: Path, work: Path) -> dict:
     """The benchmark's own verdict on `program`'s ModelNew, run jailed on this host's GPU, with the speedups."""
     from lab.kernels.eval import jailed
-    from lab.targets import engine
+    from evals.targets import engine_paths
     from lab.infra.sandbox import grader
     work = Path(work).resolve()
     tree = work / "tree"
@@ -265,7 +265,7 @@ def score(name: str, program: Path, work: Path) -> dict:
     home = jailed.cuda_home()
     env = {"PYTHONPATH": str(harness), "TORCH_EXTENSIONS_DIR": str(tree / "build"),
            **({"CUDA_HOME": str(home)} if home else {})}
-    p = grader.jailed(tree, [engine.python(), "-m", "lab.kernels.tasks.kernelbench", "_official", str(tree / "score_config.json")],
+    p = grader.jailed(tree, [engine_paths.python(), "-m", "lab.kernels.tasks.kernelbench", "_official", str(tree / "score_config.json")],
                       timeout_s=SCORE_TIMEOUT_S, env_extra=env, read=[harness, root() / "src"] + ([home] if home else []),
                       memory=jailed.MEMORY)
     lines = [x for x in p.stdout.splitlines() if x.startswith("{")]

@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 from lab.infra.cloud import vm
-from lab.targets import engine
+from evals.targets import engine_paths
 
 SECRETS = ("ANTHROPIC_API_KEY", "LAB_STORE", "LAB_STORE_ENDPOINT", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY",
            "GH_TOKEN")
@@ -21,14 +21,14 @@ def missing() -> list[str]:
     """What this host needs before anything is started."""
     out = [f"{k} is not set" for k in ("ANTHROPIC_API_KEY", "LAB_STORE") if not os.environ.get(k)]
     spec = Path(os.environ.get("LAB_TARGET", "")).resolve()
-    if not os.environ.get("LAB_TARGET") or not spec.is_relative_to(engine.ENV_ROOT):
+    if not os.environ.get("LAB_TARGET") or not spec.is_relative_to(engine_paths.ENV_ROOT):
         out.append("LAB_TARGET must name a target spec inside this repo")
     return out
 
 
 def env() -> dict:
     """What the job gets on stdin: the secrets, the target and the provider."""
-    spec = Path(os.environ["LAB_TARGET"]).resolve().relative_to(engine.ENV_ROOT).as_posix()
+    spec = Path(os.environ["LAB_TARGET"]).resolve().relative_to(engine_paths.ENV_ROOT).as_posix()
     return {**{k: os.environ[k] for k in SECRETS if os.environ.get(k)}, "LAB_TARGET": spec,
             "LAB_VM_PROVIDER": os.environ.get("LAB_VM_PROVIDER", "nebius")}
 

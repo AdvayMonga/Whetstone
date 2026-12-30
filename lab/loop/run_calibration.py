@@ -5,26 +5,26 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from evals.targets import target
+from evals.targets import target_spec
 from lab.goal import Goal
 from lab.infra.context import peaks
 from lab.loop import candidate_measure as M
 from lab.loop.types import Calibration
 from lab.records import ledger
-from lab.targets import engine
+from evals.targets import engine_paths
 
 
-def calibrate(t: target.Target, task: str, goal: Goal, wk, work: Path, root: Path = ledger.ROOT,
+def calibrate(t: target_spec.Target, task: str, goal: Goal, wk, work: Path, root: Path = ledger.ROOT,
               peaks_dir: Path | None = None) -> Calibration:
     """HEAD checked, measured on the goal and profiled; raises when it fails a check, holds no load or the GPU has
     no peaks."""
     from lab.gate.correctness import hf
     from lab.infra.sandbox import grader
     t0 = time.monotonic()
-    sha = engine.commit(t.engine_repo)
+    sha = engine_paths.commit(t.engine_repo)
     tree = work / "base"
     grader.export(t.engine_repo, sha, tree)
-    if not target.reference_complete(t.reference_dir):
+    if not target_spec.reference_complete(t.reference_dir):
         hf.build(t.reference_dir, t.tasks, wk)
     r = M.evaluate(wk, tree, task, None, work / "evaluate")
     if not r["passed"]:

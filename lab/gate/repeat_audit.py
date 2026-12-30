@@ -79,15 +79,15 @@ def repeat_audit(base_url: str, model: str, requests: list[str], repeats: int = 
 
 
 def main():
-    from evals.targets import target
+    from evals.targets import target_spec
     ap = argparse.ArgumentParser(prog="lab repeat-audit",
                                  description="the repeated-request audit against a live server")
-    target.add_argument(ap)
+    target_spec.add_argument(ap)
     ap.add_argument("--url", required=True)
     ap.add_argument("--n", type=int, default=20)
     ap.add_argument("--api", choices=("chat", "completions"), default="chat")
     a = ap.parse_args()
-    t = target.load(a.target)
+    t = target_spec.load(a.target)
     res = repeat_audit(a.url, t.model, PROMPTS[:a.n], api=a.api, chat_kwargs=t.chat_kwargs)
     print("PASS" if res["passed"] else "FAIL", *res["reasons"], json.dumps(res["evidence"]), sep="\n  ")
 

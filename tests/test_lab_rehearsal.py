@@ -7,7 +7,7 @@ import sys
 import pytest
 
 from lab import rehearsal
-from evals.targets import target
+from evals.targets import target_spec
 
 
 class Words:
@@ -21,8 +21,8 @@ class Words:
 def test_setup_builds_a_runnable_rehearsal(tmp_path):
     out = rehearsal.setup(tmp_path / "r", n=12, encoder=Words())
     d = tmp_path / "r"
-    assert out["reference"]["n_items"] == 12 and target.reference_complete(d / "ref")
-    t = target.load(str(d / "target.toml"))
+    assert out["reference"]["n_items"] == 12 and target_spec.reference_complete(d / "ref")
+    t = target_spec.load(str(d / "target.toml"))
     assert t.engine_repo == d / "engine" and t.reference_dir == d / "ref"
     log = subprocess.run(["git", "-C", str(d / "engine"), "log", "--oneline"], capture_output=True, text=True).stdout
     assert len(log.splitlines()) == 1

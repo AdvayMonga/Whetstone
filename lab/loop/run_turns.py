@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Callable
 
-from evals.targets import target
+from evals.targets import target_spec
 from lab.budget import Budget
 from lab.goal import Goal
 from lab.loop import record as R
@@ -64,7 +64,7 @@ def body(m: Measurement, s: dict, goal: Goal) -> str:
                       f"Correctness check: {m.gates['kl']['verdict']}."])
 
 
-def run(p: Plan, task: str, goal: Goal, t: target.Target, wk, parts: Parts, remote: Remote, work: Path, onto: str,
+def run(p: Plan, task: str, goal: Goal, t: target_spec.Target, wk, parts: Parts, remote: Remote, work: Path, onto: str,
         root: Path = ledger.ROOT) -> list[dict]:
     """The run's records: the baseline, then one a turn; the first win's PR targets `onto`, each later one the last win.
     `task`: the task TOML (relative to this repo) whose `goal` the worker measures."""

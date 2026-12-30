@@ -13,7 +13,7 @@ from lab.configs import graph
 from lab.configs.config_search_task import Task
 from lab.records import ledger, sync
 from lab.records.remote import open_remote
-from lab.targets import engine
+from evals.targets import engine_paths
 
 
 def lineage(records: list[dict], turn: int) -> list[dict]:
@@ -96,7 +96,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--run", help="default: the newest config search")
     ap.add_argument("--out", type=Path)
     a = ap.parse_args(argv)
-    from evals.targets import target
+    from evals.targets import target_spec
     sync.pull_ledger(ledger.ROOT, open_remote())
     runs = by_run(ledger.records(kind="config"))
     grids = {k for k, rs in runs.items() if any(r["config"].get("group") == "auto_tune" for r in rs)}
@@ -105,8 +105,8 @@ def main(argv: list[str] | None = None) -> int:
     if not recs or recs[0]["config"]["turn"] != 0:
         print(f"lab configs export: no config search {run or ''} with a baseline in the ledger", file=sys.stderr)
         return 1
-    task = Task.parse(engine.ENV_ROOT / recs[0]["config"]["task"], engine.ENV_ROOT)
-    t = target.load(task.goal.target)
+    task = Task.parse(engine_paths.ENV_ROOT / recs[0]["config"]["task"], engine_paths.ENV_ROOT)
+    t = target_spec.load(task.goal.target)
     same = [k for k in grids if runs[k][0]["config"].get("task") == recs[0]["config"]["task"]]
     cmd, text = report(run, recs, task, t.model, t.max_model_len, runs[max(same)] if same else None)
     out = a.out or ledger.ROOT.parent / "runs" / "configs" / run

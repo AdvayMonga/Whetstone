@@ -20,12 +20,12 @@ from lab.kernels.eval import ncu, sanitize
 from lab.kernels.eval.kernel_evaluator import tail
 from lab.kernels.eval.verify import verify
 from lab.kernels.tasks import load
-from lab.targets import engine
+from evals.targets import engine_paths
 from lab.infra.sandbox import container, grader
 
 ROOT = Path(__file__).resolve().parents[3]
 HARNESS = {"lab": ("__init__.py",), "lab/kernels": None, "lab/infra": ("__init__.py",),
-           "evals": ("__init__.py",), "evals/targets": ("__init__.py", "target.py"),
+           "evals": ("__init__.py",), "evals/targets": ("__init__.py", "target_spec.py"),
            "lab/infra/context": ("__init__.py", "peaks.py"),
            "lab/profile": ("__init__.py", "capture.py")}   # capture: a region reads its samples (regions.from_engine)
 TIMEOUT_S = float(os.environ.get("KERNEL_EVAL_TIMEOUT_S", "600"))
@@ -210,7 +210,7 @@ def judge_jailed(cfg: dict, source: str, stage: int, timeout_s: float = TIMEOUT_
         read = [harness] + ([src] if src else [])
         gpu = None
         if stage == PRECHECK_STAGE:              # no device: built for the GPU's architecture, from the config
-            argv = [engine.python(), "-m", "lab.kernels.eval.precheck", str(tree / "eval_config.json"),
+            argv = [engine_paths.python(), "-m", "lab.kernels.eval.precheck", str(tree / "eval_config.json"),
                     str(tree / "candidate.py")]
             gpu = False
         elif stage == SANITIZE_STAGE:            # compute-sanitizer around the probe, its install dir mounted read-only
@@ -219,7 +219,7 @@ def judge_jailed(cfg: dict, source: str, stage: int, timeout_s: float = TIMEOUT_
                 return {"metrics": {"stage": stage},
                         "artifacts": {"sanitizer_missing": "not run: compute-sanitizer not found"}}
             read += [Path(exe).parent]           # <toolkit>/compute-sanitizer: the launcher and its libraries
-            argv = [*sanitize.argv(exe, cfg["_sanitizer_tool"]), engine.python(), "-m", "lab.kernels.eval.sanitize",
+            argv = [*sanitize.argv(exe, cfg["_sanitizer_tool"]), engine_paths.python(), "-m", "lab.kernels.eval.sanitize",
                     str(tree / "eval_config.json"), str(tree / "candidate.py")]
         elif stage == NCU_STAGE:                 # ncu around the probe; its install root mounted read-only
             exe = shutil.which("ncu")
@@ -228,10 +228,10 @@ def judge_jailed(cfg: dict, source: str, stage: int, timeout_s: float = TIMEOUT_
             exe = str(Path(exe).resolve())
             read += [Path(exe).parent, Path(exe).parent.parent] + ([Path("/opt/nvidia")] if Path("/opt/nvidia").exists()
                                                                    else [])
-            argv = [exe, *ncu.flags(), engine.python(), "-m", "lab.kernels.eval.ncu", str(tree / "eval_config.json"),
+            argv = [exe, *ncu.flags(), engine_paths.python(), "-m", "lab.kernels.eval.ncu", str(tree / "eval_config.json"),
                     str(tree / "candidate.py")]
         else:
-            argv = [engine.python(), "-m", "lab.kernels.eval.core", str(tree / "eval_config.json"),
+            argv = [engine_paths.python(), "-m", "lab.kernels.eval.core", str(tree / "eval_config.json"),
                     str(tree / "candidate.py"), str(stage)]
         env = {"PYTHONPATH": path, "TORCH_EXTENSIONS_DIR": str(tree / "torch_extensions"),
                **({"CUDA_HOME": str(home)} if home else {})}
