@@ -316,3 +316,15 @@ def test_a_run_waits_in_line_when_the_cloud_has_no_vm_to_give(repo, fake, monkey
         gpu_vm.ProviderError("permission denied")))                              # any other refusal is not waited on
     with pytest.raises(SystemExit, match="permission denied"):
         gpu_job.main(["smoke"])
+
+
+def test_python_lists_the_lab_vms_and_stops_all_of_a_repos(repo, fake):  # noqa: F811
+    provider = gpu_vm.VM().provider
+    for name in ("lab-myrepo", "lab-myrepo-0a1b2c", "lab-other", "someone-elses"):
+        provider.create(name, gpu_vm.VM().keyfile, True)
+    seen = whetstone.vms()
+    assert [v["name"] for v in seen] == ["lab-myrepo", "lab-myrepo-0a1b2c", "lab-other"]
+    assert seen[0] == {"name": "lab-myrepo", "state": "running", "type": "gpu-h200-sxm/1gpu-16vcpu-200gb", "spot": False,
+                       "minutes_left": 180}                                      # the fixture arms every VM for 3 h
+    assert whetstone.stop(repo=repo, all=True) == ["lab-myrepo", "lab-myrepo-0a1b2c"]
+    assert [v["name"] for v in whetstone.vms()] == ["lab-other"]

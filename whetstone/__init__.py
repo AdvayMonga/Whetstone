@@ -4,9 +4,12 @@
     r = whetstone.run("python bench.py --out out", fetch="out")    # r.exit, r.out, r.manifest
     whetstone.job("bench")                                          # a job of the repo's whetstone.toml
     whetstone.stop()                                                # after keep=True
+    whetstone.vms()                                                 # every lab VM in the cloud project
+    whetstone.stop(all=True)                                        # the repo's VM and its own-VM runs'
 """
 from __future__ import annotations
 
+import dataclasses
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -54,8 +57,21 @@ def job(name: str, *, repo: str | Path = ".", keep: bool = False, own_vm: bool =
     return _run(root, cfg, name, cfg["jobs"][name], keep, own_vm)
 
 
-def stop(*, repo: str | Path = ".", name: str | None = None) -> None:
-    """Delete the repo's VM: billing ends."""
+def stop(*, repo: str | Path = ".", name: str | None = None, all: bool = False) -> list[str]:
+    """Delete the repo's VM, and with `all` its own-VM runs' too: billing ends. The names deleted."""
     from whetstone.gpu import gpu_job as _job, vm as _vm
     cfg = _job.load(Path(repo).resolve())
-    _job.again("delete", _vm.stop, _job.machine({**cfg, **({"name": name} if name else {})}))
+    vm = _job.machine({**cfg, **({"name": name} if name else {})})
+    names = [r.name for r in _job.fleet(vm)] if all else [vm.name]
+    for n in names:
+        _job.again("delete", _vm.stop, dataclasses.replace(vm, name=n))
+    return names
+
+
+def vms() -> list[dict]:
+    """Every lab VM in the cloud project: {name, state, type, spot, minutes_left (of VMs armed from this machine)}."""
+    from whetstone.gpu import gpu_job as _job, vm as _vm
+    vm = _job.machine({"name": "x"})
+    return [{"name": r.name, "state": r.state, "type": r.type, "spot": r.spot,
+             "minutes_left": round(_vm.left_s(dataclasses.replace(vm, name=r.name)) / 60)}
+            for r in vm.provider.all() if r.name.startswith("lab-")]
