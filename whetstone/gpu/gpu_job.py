@@ -16,7 +16,7 @@ whetstone.toml:
   [vm]     type = "platform/preset"     # default: the provider's; `lab vm types` lists them
            spot = true                  # default
            max_hours = 4                # default; the VM is deleted this long after the last command started
-           usd_per_hour = 3.5           # its price, for the manifest's cost (else LAB_GPU_USD_PER_HOUR; else no cost)
+           usd_per_hour = 3.5           # its price, for the manifest's cost (else WHETSTONE_GPU_USD_PER_HOUR; else no cost)
   [setup]  script = "tools/setup.sh"    # the repo's own, run in its tree after the base setup; idempotent
            models = ["org/name"]        # Hub models, each to ~/models/name
   [jobs.X] run = "..."                  # in the repo's tree, under a login shell
@@ -121,7 +121,7 @@ def setup(vm: gpu_vm.VM, record: Record, root: Path, spec: dict, minutes: int, s
 def machine(cfg: dict, own: bool = False) -> gpu_vm.VM:
     """The repo's VM: lab-<name>, its tree ~/<name>, of [vm] type; `own`: one of its own for a single run."""
     slug = re.sub(r"[^a-z0-9]+", "-", cfg["name"].lower()).strip("-")      # a name the cloud and a shell both take
-    provider = providers.load(os.environ.get("LAB_VM_PROVIDER", "nebius"))
+    provider = providers.load(os.environ.get("WHETSTONE_VM_PROVIDER", "nebius"))
     if "type" in cfg.get("vm", {}):
         provider = dataclasses.replace(provider, type=cfg["vm"]["type"])
     return gpu_vm.VM(name=f"lab-{slug}" + (f"-{token.token_hex(3)}" if own else ""), remote_dir=f"~/{slug}",
@@ -201,8 +201,8 @@ def load(root: Path) -> dict:
 
 
 def rate(cfg: dict) -> float | None:
-    """The VM's USD per hour: [vm] usd_per_hour, else LAB_GPU_USD_PER_HOUR, else unknown."""
-    value = cfg.get("vm", {}).get("usd_per_hour") or os.environ.get("LAB_GPU_USD_PER_HOUR")
+    """The VM's USD per hour: [vm] usd_per_hour, else WHETSTONE_GPU_USD_PER_HOUR, else unknown."""
+    value = cfg.get("vm", {}).get("usd_per_hour") or os.environ.get("WHETSTONE_GPU_USD_PER_HOUR")
     return float(value) if value else None
 
 
@@ -261,7 +261,7 @@ def doctor(root: Path, cfg: dict, vm: gpu_vm.VM) -> int:
     plain = key.exists() and private.exists() and subprocess.run(
         ["ssh-keygen", "-y", "-P", "", "-f", str(private)], capture_output=True).returncode == 0
     rows.append((f"ssh key {key} without a passphrase", plain,
-                 f"ssh-keygen -t ed25519 -N '' -f {private}   (or set LAB_VM_KEYFILE to a public key)"))
+                 f"ssh-keygen -t ed25519 -N '' -f {private}   (or set WHETSTONE_VM_KEYFILE to a public key)"))
     try:
         record = vm.provider.get(vm.name)
         rows.append((f"cloud login; {vm.name} is {record.state if record else 'absent'}, type {vm.provider.type}", True, ""))

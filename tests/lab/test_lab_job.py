@@ -43,7 +43,7 @@ def repo(fake, monkeypatch):  # noqa: F811
     (root / "whetstone.toml").write_text(CONFIG)
     for a in (["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]):
         subprocess.run(["git", "-C", str(root), *a], check=True)
-    for k in ("LAB_VM", "LAB_VM_DIR", "LAB_VM_TYPE"):
+    for k in ("WHETSTONE_VM", "LAB_VM_DIR", "WHETSTONE_VM_TYPE"):
         monkeypatch.setenv(k, "")            # recorded, so what gpu_job.main sets is undone after the test
         monkeypatch.delenv(k)
     monkeypatch.setenv("MY_TOKEN", "s3cret value")
@@ -165,7 +165,7 @@ def bare(fake, monkeypatch):  # noqa: F811
     """A directory with no whetstone.toml and no git."""
     root = fake / "Bare Dir"
     root.mkdir()
-    for k in ("LAB_VM", "LAB_VM_DIR", "LAB_VM_TYPE"):
+    for k in ("WHETSTONE_VM", "LAB_VM_DIR", "WHETSTONE_VM_TYPE"):
         monkeypatch.setenv(k, "")
         monkeypatch.delenv(k)
     monkeypatch.chdir(root)
@@ -195,7 +195,7 @@ def test_doctor_names_what_is_missing_and_starts_nothing(repo, fake, monkeypatch
     assert gpu_job.main(["doctor"]) == 1                                            # the fixture's key has no private half
     assert "FAIL ssh key" in capsys.readouterr().out
     subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(fake / "good")], check=True)
-    monkeypatch.setenv("LAB_VM_KEYFILE", str(fake / "good.pub"))
+    monkeypatch.setenv("WHETSTONE_VM_KEYFILE", str(fake / "good.pub"))
     assert gpu_job.main(["doctor"]) == 0
     out = capsys.readouterr().out
     assert "jobs bench, smoke, jailed" in out and "lab-myrepo is absent" in out and "FAIL" not in out
@@ -249,7 +249,7 @@ def test_the_manifest_carries_the_cost_when_the_price_is_known(repo, fake, monke
     assert gpu_job.main(["smoke"]) == 0
     one = next((repo / "local" / "runs").iterdir())
     assert json.loads((one / "manifest.json").read_text())["cost"] is None
-    monkeypatch.setenv("LAB_GPU_USD_PER_HOUR", "3.5")
+    monkeypatch.setenv("WHETSTONE_GPU_USD_PER_HOUR", "3.5")
     monkeypatch.setattr(gpu_job.time, "time", iter(range(1000, 100000, 1800)).__next__)   # every reading half an hour on
     assert gpu_job.main(["bench"]) == 0
     m = json.loads(next(d for d in (repo / "local" / "runs").iterdir() if d != one).joinpath("manifest.json").read_text())

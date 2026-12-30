@@ -138,7 +138,7 @@ def test_a_region_winner_is_a_patch_adding_its_override_module(tmp_path, monkeyp
 
 def test_kernel_search_runs_a_region_and_hands_back_its_override_module(tb, monkeypatch, tmp_path):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
-    monkeypatch.setenv("LAB_GPU_USD_PER_HOUR", "3")
+    monkeypatch.setenv("WHETSTONE_GPU_USD_PER_HOUR", "3")
     monkeypatch.setattr(pipeline, "captures", lambda t, tree, profile, *a: [tmp_path])
     start = "# EVOLVE-BLOCK-START\nimport torch\n\n\ndef kernel(h):\n    return (h,)\n# EVOLVE-BLOCK-END\n"
     seen = {}
@@ -179,7 +179,7 @@ def test_kernel_search_goes_on_after_the_workers_vm_stopped_and_came_back(tb, mo
     from lab.infra.runner import worker
     from lab.kernels.eval.kernel_evaluator import WorkerLost
     monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
-    monkeypatch.setenv("LAB_GPU_USD_PER_HOUR", "3")
+    monkeypatch.setenv("WHETSTONE_GPU_USD_PER_HOUR", "3")
     monkeypatch.setattr(pipeline, "captures", lambda t, tree, profile, *a: [tmp_path])
     start = "# EVOLVE-BLOCK-START\nimport torch\n\n\ndef kernel(h):\n    return (h,)\n# EVOLVE-BLOCK-END\n"
     seen = {"hold": 0, "search": 0, "back": []}
@@ -294,7 +294,7 @@ def test_kernel_search_runs_a_region_through_hold_search_and_gate_on_the_cpu(tb,
     monkeypatch.syspath_prepend(str(fake))
     monkeypatch.setenv("PYTHONPATH", os.pathsep.join(filter(None, [str(fake), os.environ.get("PYTHONPATH")])))
     monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
-    monkeypatch.setenv("LAB_GPU_USD_PER_HOUR", "3")
+    monkeypatch.setenv("WHETSTONE_GPU_USD_PER_HOUR", "3")
     for k in ("KERNEL_EVAL_CONFIG", "KERNELS_EVAL_LOG", "KERNEL_EVAL_SSH"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr(pipeline, "captures", lambda t, tree, profile, *a: two_traffics(tmp_path))

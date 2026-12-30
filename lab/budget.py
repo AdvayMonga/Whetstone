@@ -42,8 +42,8 @@ class Budget:
 
 
 def gpu_rate() -> tuple[float, bool]:
-    """(USD per GPU-hour, known): LAB_GPU_USD_PER_HOUR, else the target's [cost] gpu_usd_per_hour, else (0, False)."""
-    raw = os.environ.get("LAB_GPU_USD_PER_HOUR")
+    """(USD per GPU-hour, known): WHETSTONE_GPU_USD_PER_HOUR, else the target's [cost] gpu_usd_per_hour, else (0, False)."""
+    raw = os.environ.get("WHETSTONE_GPU_USD_PER_HOUR")
     if raw is None:
         from evals.targets import target_spec
         raw = (target_spec.load().raw.get("cost") or {}).get("gpu_usd_per_hour")

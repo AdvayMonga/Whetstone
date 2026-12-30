@@ -48,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
     from whetstone.records import sync
     from whetstone.records import ledger
     from whetstone.records.remote import open_remote
-    remote, provider = open_remote(), providers.load(os.environ.get("LAB_VM_PROVIDER", "nebius"))
+    remote, provider = open_remote(), providers.load(os.environ.get("WHETSTONE_VM_PROVIDER", "nebius"))
     work = engine_paths.ENV_ROOT / "local" / "runs" / "configs" / a.run
     work.mkdir(parents=True, exist_ok=True)
     if detach(work / "job.log"):

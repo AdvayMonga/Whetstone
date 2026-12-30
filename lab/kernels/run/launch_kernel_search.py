@@ -32,7 +32,7 @@ def env() -> dict:
     """What the job gets on stdin: the secrets, the target and the provider."""
     spec = Path(os.environ["LAB_TARGET"]).resolve().relative_to(engine_paths.ENV_ROOT).as_posix()
     return {**{k: os.environ[k] for k in SECRETS if os.environ.get(k)}, "LAB_TARGET": spec,
-            "LAB_VM_PROVIDER": os.environ.get("LAB_VM_PROVIDER", "nebius")}
+            "WHETSTONE_VM_PROVIDER": os.environ.get("WHETSTONE_VM_PROVIDER", "nebius")}
 
 
 def tidy(v: gpu_vm.VM, st: dict) -> bool:
