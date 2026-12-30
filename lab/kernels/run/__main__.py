@@ -66,7 +66,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"deleted {v.name}, the VM of the ended run {last}", flush=True)
         if v.provider.get(v.name) is not None:
             print(f"lab kernels run: nothing was started. A VM named {v.name} already exists: `lab vm stop` deletes "
-                  "it, or set LAB_VM to another name.", file=sys.stderr)
+                  "it, or set WHETSTONE_VM to another name.", file=sys.stderr)
             return 2
         run = f"kgen-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
     launch_kernel_search.go(v, run, **plan)

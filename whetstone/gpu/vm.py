@@ -29,10 +29,10 @@ STATE = "~/.whetstone"    # on the VM: what each push carried, and `whetstone gp
 @dataclass(frozen=True)
 class VM:
     """Read from env at construction. The provider supplies the GPU type, the image and the login user."""
-    name: str = env_field("LAB_VM", "lab-gpu")
-    keyfile: str = env_field("LAB_VM_KEYFILE", "~/.ssh/lab_ed25519.pub")   # must be passphrase-free
+    name: str = env_field("WHETSTONE_VM", "lab-gpu")
+    keyfile: str = env_field("WHETSTONE_VM_KEYFILE", "~/.ssh/lab_ed25519.pub")   # must be passphrase-free
     remote_dir: str = "~"                                                  # the tree pushed to it
-    provider: Provider = field(default_factory=lambda: providers.load(os.environ.get("LAB_VM_PROVIDER", "nebius")))
+    provider: Provider = field(default_factory=lambda: providers.load(os.environ.get("WHETSTONE_VM_PROVIDER", "nebius")))
 
     @property
     def login(self) -> str:
@@ -114,7 +114,7 @@ def arm(vm: VM, record: Record, minutes: int) -> None:
 
 def _spawn_watchdog(argv: list[str], log, vm: VM) -> int:
     """Start `vm`'s watchdog detached, in its own session; returns its pid."""
-    env = {**os.environ, "LAB_VM": vm.name, "LAB_VM_TYPE": vm.provider.type}
+    env = {**os.environ, "WHETSTONE_VM": vm.name, "WHETSTONE_VM_TYPE": vm.provider.type}
     proc = subprocess.Popen(argv, cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=log,
                             stderr=log, start_new_session=True)
     return proc.pid

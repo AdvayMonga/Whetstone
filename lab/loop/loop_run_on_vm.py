@@ -84,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
     from lab.kernels.run.kernel_search_on_vm import detach
     from lab.goal import Goal
     from whetstone.records.remote import open_remote
-    remote, provider = open_remote(), providers.load(os.environ.get("LAB_VM_PROVIDER", "nebius"))
+    remote, provider = open_remote(), providers.load(os.environ.get("WHETSTONE_VM_PROVIDER", "nebius"))
     work = engine_paths.ENV_ROOT / "local" / "runs" / "loop" / a.run
     work.mkdir(parents=True, exist_ok=True)
     if detach(work / "job.log"):

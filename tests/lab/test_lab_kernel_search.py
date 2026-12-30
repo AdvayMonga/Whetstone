@@ -98,7 +98,7 @@ def test_captures_follow_the_scored_regimes_weigh_each_the_same_and_are_reused(t
 
 def test_a_search_that_dies_still_charges_what_it_spent(tb, monkeypatch, tmp_path):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
-    monkeypatch.setenv("LAB_GPU_USD_PER_HOUR", "3")
+    monkeypatch.setenv("WHETSTONE_GPU_USD_PER_HOUR", "3")
     monkeypatch.setattr(pipeline, "captures", lambda *a: [tmp_path])
     monkeypatch.setattr(pipeline, "hold", lambda *a: contextlib.nullcontext({"start": "x = 1\n"}))
 

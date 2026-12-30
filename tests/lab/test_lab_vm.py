@@ -40,9 +40,9 @@ def fake_again(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("FAKE_STATE", str(tmp_path / "state.json"))
     monkeypatch.setenv("FAKE_LOG", str(tmp_path / "calls.log"))
-    monkeypatch.delenv("LAB_VM_PROVIDER", raising=False)
+    monkeypatch.delenv("WHETSTONE_VM_PROVIDER", raising=False)
     (tmp_path / "key.pub").write_text("ssh-ed25519 AAAA lab\n")
-    monkeypatch.setenv("LAB_VM_KEYFILE", str(tmp_path / "key.pub"))
+    monkeypatch.setenv("WHETSTONE_VM_KEYFILE", str(tmp_path / "key.pub"))
     monkeypatch.setattr(gpu_vm, "KNOWN_HOSTS_DIR", tmp_path / "kh")
     monkeypatch.setattr(gpu_vm, "POLL_S", 0.0)
     monkeypatch.setattr(gpu_vm, "_spawn_watchdog", _fake_spawn)     # the watchdog: recorded, never spawned
@@ -121,7 +121,7 @@ def test_stop_deletes_a_stopped_vm_and_is_a_no_op_when_absent(fake):
 
 
 def test_cli_stop_deletes_unless_keep_disk(fake, monkeypatch, capsys):
-    monkeypatch.setenv("LAB_VM", "t3c")
+    monkeypatch.setenv("WHETSTONE_VM", "t3c")
     gpu_vm.start(labvm.VM())
     assert labvm.main(["stop", "--keep-disk"]) == 0 and "disk is kept" in capsys.readouterr().out
     assert labvm.VM().provider.get("t3c").state == "stopped"
@@ -194,7 +194,7 @@ def test_collect_merges_the_vms_ledger(fake, monkeypatch):
 
 def test_start_arms_the_vm_for_twelve_hours(fake, monkeypatch):
     monkeypatch.undo(); fake_again(fake, monkeypatch)               # the real left_s
-    monkeypatch.setenv("LAB_VM", "t4k")
+    monkeypatch.setenv("WHETSTONE_VM", "t4k")
     vm = labvm.VM()
     with pytest.raises(ProviderError, match="not armed"):           # not armed: nothing runs
         labvm.run(vm, "true")
@@ -214,7 +214,7 @@ def test_watchdog_deletes_a_running_vm_at_its_deadline(fake, monkeypatch):
     assert vm.provider.get("t4w").state == "running"
     gpu_vm.KNOWN_HOSTS_DIR.mkdir(parents=True, exist_ok=True)
     gpu_vm._watchdog_file(vm).write_text(f"{os.getpid()} 0\n")      # the armed file names the watchdog itself
-    monkeypatch.setenv("LAB_VM", "t4w")
+    monkeypatch.setenv("WHETSTONE_VM", "t4w")
     assert gpu_vm.watchdog(labvm.time.time() - 1) == 0               # must not SIGTERM itself on the way
     assert vm.provider.get("t4w") is None and not gpu_vm._watchdog_file(vm).exists()
 
@@ -236,11 +236,11 @@ def test_login_defaults_to_the_provider(fake, monkeypatch):
 
 
 def test_provider_reads_env_at_construction(fake, monkeypatch):
-    monkeypatch.setenv("LAB_VM_TYPE", "gpu-h200-sxm/2gpu-32vcpu-400gb")
+    monkeypatch.setenv("WHETSTONE_VM_TYPE", "gpu-h200-sxm/2gpu-32vcpu-400gb")
     gpu_vm.start(labvm.VM(name="t20"))
     create = next(c for c in calls(fake) if c[:3] == ["compute", "instance", "create"])
     assert create[create.index("--resources-preset") + 1] == "2gpu-32vcpu-400gb"
-    monkeypatch.setenv("LAB_VM_TYPE", "2gpu-32vcpu-400gb")
+    monkeypatch.setenv("WHETSTONE_VM_TYPE", "2gpu-32vcpu-400gb")
     with pytest.raises(ProviderError, match="PLATFORM/PRESET"):
         gpu_vm.start(labvm.VM(name="t21"))
 
@@ -263,13 +263,13 @@ def test_missing_cli_is_a_clear_error(tmp_path, monkeypatch):
 
 
 def test_unknown_provider(monkeypatch):
-    monkeypatch.setenv("LAB_VM_PROVIDER", "nimbus")
+    monkeypatch.setenv("WHETSTONE_VM_PROVIDER", "nimbus")
     with pytest.raises(ProviderError, match="unknown provider"):
         labvm.VM()
 
 
 def test_ssh_uses_the_private_half_of_the_keyfile(fake, monkeypatch):
-    monkeypatch.setenv("LAB_VM_KEYFILE", "~/.ssh/lab_ed25519.pub")
+    monkeypatch.setenv("WHETSTONE_VM_KEYFILE", "~/.ssh/lab_ed25519.pub")
     opts = labvm.VM().ssh_opts
     assert opts[:2] == ["-i", os.path.expanduser("~/.ssh/lab_ed25519")]
 
@@ -279,7 +279,7 @@ def test_rsync_quotes_a_keyfile_path_with_spaces(fake, monkeypatch):
     key = fake / "A B" / "lab key.pub"
     key.parent.mkdir()
     key.write_text("ssh-ed25519 AAAA lab\n")
-    monkeypatch.setenv("LAB_VM_KEYFILE", str(key))
+    monkeypatch.setenv("WHETSTONE_VM_KEYFILE", str(key))
     labvm.run(labvm.VM(name="t5"), "true")
     e = next(c for c in calls(fake) if c[0] == "rsync")[3]
     assert shlex.split(e)[1:3] == ["-i", str(fake / "A B" / "lab key")]
@@ -373,7 +373,7 @@ def test_nebius_spot_creates_a_preemptible_vm_that_stops(tmp_path, monkeypatch):
 
 
 def test_cli_start_refuses_a_vm_created_at_the_other_price_and_start_takes_it_as_it_is(monkeypatch):
-    monkeypatch.setenv("LAB_VM", "n2")
+    monkeypatch.setenv("WHETSTONE_VM", "n2")
     for state in ("STOPPED", "RUNNING"):
         inst = {"metadata": {"name": "n2", "id": "i2"}, "spec": {"preemptible": {"on_preemption": "stop"}},
                 "status": {"state": state, "network_interfaces": [{"public_ip_address": {"address": "203.0.113.9/32"}}]}}

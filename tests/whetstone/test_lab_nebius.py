@@ -52,10 +52,10 @@ def fake(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", f"{b}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("FAKE_STATE", str(tmp_path / "state.json"))
     monkeypatch.setenv("FAKE_LOG", str(tmp_path / "calls.log"))
-    monkeypatch.setenv("LAB_VM_PROVIDER", "nebius")
+    monkeypatch.setenv("WHETSTONE_VM_PROVIDER", "nebius")
     key = tmp_path / "key.pub"
     key.write_text("ssh-ed25519 AAAAneb lab@mac\n")
-    monkeypatch.setenv("LAB_VM_KEYFILE", str(key))
+    monkeypatch.setenv("WHETSTONE_VM_KEYFILE", str(key))
     monkeypatch.setattr(gpu_vm, "KNOWN_HOSTS_DIR", tmp_path / "kh")
     monkeypatch.setattr(gpu_vm, "POLL_S", 0.0)
     return tmp_path
@@ -106,7 +106,7 @@ def test_missing_cli_and_missing_key(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", str(tmp_path))
     with pytest.raises(ProviderError, match="not installed"):
         nebius.Nebius().get("g")
-    with pytest.raises(ProviderError, match="LAB_VM_KEYFILE"):
+    with pytest.raises(ProviderError, match="WHETSTONE_VM_KEYFILE"):
         nebius.Nebius().create("g", "/nope/key.pub", True)
 
 
@@ -118,7 +118,7 @@ def test_the_cli_is_found_where_its_installer_puts_it_when_not_on_path(fake, mon
 
 
 def test_watchdog_loads_its_provider_before_it_waits(monkeypatch):
-    monkeypatch.setenv("LAB_VM", "t4p")
+    monkeypatch.setenv("WHETSTONE_VM", "t4p")
     loaded = []
     monkeypatch.setattr(gpu_vm.providers, "load", lambda name: loaded.append(name) or types.SimpleNamespace(get=lambda n: None))
     monkeypatch.setattr(gpu_vm.time, "sleep", lambda s: loaded.append("sleep"))

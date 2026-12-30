@@ -23,7 +23,7 @@ ACCOUNT = "lab-vm"                  # the service account a VM stops itself as, 
 
 @dataclass(frozen=True)
 class Nebius:
-    type: str = env_field("LAB_VM_TYPE", "gpu-h200-sxm/1gpu-16vcpu-200gb")   # platform/preset, as `types` lists them
+    type: str = env_field("WHETSTONE_VM_TYPE", "gpu-h200-sxm/1gpu-16vcpu-200gb")   # platform/preset, as `types` lists them
     default_user: str = USER
 
     def _cli(self, *args: str) -> str:
@@ -78,11 +78,11 @@ class Nebius:
     def create(self, name: str, keyfile: str, spot: bool, account: str | None = None) -> None:
         platform, slash, preset = self.type.partition("/")
         if not (platform and slash and preset):
-            raise ProviderError(f"LAB_VM_TYPE={self.type!r}: PLATFORM/PRESET, as `lab vm types` lists them")
+            raise ProviderError(f"WHETSTONE_VM_TYPE={self.type!r}: PLATFORM/PRESET, as `lab vm types` lists them")
         try:
             public = Path(os.path.expanduser(keyfile)).read_text().strip()
         except OSError as e:
-            raise ProviderError(f"ssh public key {keyfile}: {e.strerror}; set LAB_VM_KEYFILE")
+            raise ProviderError(f"ssh public key {keyfile}: {e.strerror}; set WHETSTONE_VM_KEYFILE")
         user_data = ("#cloud-config\nusers:\n"
                      f"  - name: {USER}\n    sudo: ALL=(ALL) NOPASSWD:ALL\n    shell: /bin/bash\n"
                      f"    ssh_authorized_keys:\n      - {public}\n")

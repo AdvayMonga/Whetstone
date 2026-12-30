@@ -150,7 +150,7 @@ def main(argv: list[str] | None = None) -> int:
     os.environ.update(json.loads(sys.stdin.read() or "{}"))       # the secrets: in this process's memory only
     from whetstone.gpu import providers
     from whetstone.records.remote import open_remote
-    remote, provider = open_remote(), providers.load(os.environ.get("LAB_VM_PROVIDER", "nebius"))
+    remote, provider = open_remote(), providers.load(os.environ.get("WHETSTONE_VM_PROVIDER", "nebius"))
     out = runs.folder(a.run)
     if not out.exists():
         runs.restore(remote, a.run, out)

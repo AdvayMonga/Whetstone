@@ -48,7 +48,7 @@ def tb(tmp_path, monkeypatch):
     monkeypatch.setenv("LAB_NO_JAIL", "1")
     monkeypatch.setattr(jail, "available", lambda: False)        # no jail
     monkeypatch.setattr(container, "available", lambda: False)
-    monkeypatch.setenv("LAB_GPU_USD_PER_HOUR", "3600")          # $1 per second: the charge equals the seconds
+    monkeypatch.setenv("WHETSTONE_GPU_USD_PER_HOUR", "3600")          # $1 per second: the charge equals the seconds
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     for name in INSTRUMENTS:
@@ -200,7 +200,7 @@ def test_cost_free_tools_record_wall_time_and_zero(tb):
 
 
 def test_an_unknown_rate_is_recorded_as_unknown_and_charged_zero(tb, monkeypatch):
-    monkeypatch.delenv("LAB_GPU_USD_PER_HOUR")
+    monkeypatch.delenv("WHETSTONE_GPU_USD_PER_HOUR")
     monkeypatch.setattr(labtools, "default_profile_runner",
                         lambda tree, argv, read=(), **_: subprocess.CompletedProcess(argv, 1, "", "no engine"))
     tb.profile({})

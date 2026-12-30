@@ -54,4 +54,4 @@ def load(name: str) -> Provider:
     if name == "nebius":
         from whetstone.gpu.providers import nebius
         return nebius.Nebius()
-    raise ProviderError(f"unknown provider {name!r}; LAB_VM_PROVIDER is nebius")
+    raise ProviderError(f"unknown provider {name!r}; WHETSTONE_VM_PROVIDER is nebius")

@@ -607,7 +607,7 @@ def test_an_after_profile_shares_no_gpu_and_spends_no_budget_that_is_gone(lab, m
     out = tb._after_bench(s.run_dir)
     assert out["verdict"] == "contaminated" and out["gpu_processes"] == [AGENT_PROC] and out["launch"] == "general"
     assert "bundle" not in out and "calibrated" not in out
-    monkeypatch.setenv("LAB_GPU_USD_PER_HOUR", "3")
+    monkeypatch.setenv("WHETSTONE_GPU_USD_PER_HOUR", "3")
     s.budget.spent_usd = s.budget.cap_usd
     assert "skipped" in tb._after_bench(s.run_dir)
 
