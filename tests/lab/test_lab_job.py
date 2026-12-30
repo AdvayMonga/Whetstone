@@ -350,7 +350,7 @@ def test_a_detached_job_returns_at_once_and_is_collected_later(repo, fake, monke
     gpu_vm.VM().provider.stop("lab-myrepo")                                              # the job ended: it powered off
     assert "ended or preempted" in gpu_job.status(repo, gpu_job.load(repo))
     monkeypatch.setattr(gpu_job, "ended", lambda vm, record: (3, m["began"] + 1800))
-    monkeypatch.setenv("LAB_GPU_USD_PER_HOUR", "2")
+    monkeypatch.setenv("WHETSTONE_GPU_USD_PER_HOUR", "2")
     assert gpu_job.main(["collect"]) == 0 and "1 collected" in capsys.readouterr().out
     done = json.loads((out / "manifest.json").read_text())
     assert done["exit"] == 3 and done["vm_seconds"] == 1800 and done["cost"] == {"usd": 1.0, "usd_per_hour": 2.0}
