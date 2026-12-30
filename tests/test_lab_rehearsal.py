@@ -6,7 +6,7 @@ import sys
 
 import pytest
 
-from lab import rehearsal
+from lab.rehearsal import rehearsal
 from evals.targets import target_spec
 
 

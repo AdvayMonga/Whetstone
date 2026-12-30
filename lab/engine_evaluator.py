@@ -103,7 +103,7 @@ class Evaluator:
         """The goal's regime against `url`, and the engine's metrics over it ({} without `metrics`)."""
         from evals.loadgen import regime_measure
         from evals.regimes import REGIMES
-        from lab.evaltools import BENCH_TIER
+        from lab.agent_tools.evaltools import BENCH_TIER
         tr = self.goal.traffic
         ctx = regime_measure.Ctx.from_target(self.t, url, tier=BENCH_TIER, seed=0, tol=TOL,
                                       **({"workload": str(tr / "requests.jsonl"), "arrivals": str(tr / "arrivals.json")}

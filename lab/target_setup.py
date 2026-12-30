@@ -18,7 +18,7 @@ from lab.loop_task import Task
 
 def steps(t: target_spec.Target, regimes: tuple[str, ...]) -> list[list[str]]:
     """The `lab` commands still to run for `t` and these regimes, in order."""
-    from lab.evaltools import noise_band_pct
+    from lab.agent_tools.evaltools import noise_band_pct
     todo = []
     if not t.corpus_dir.is_dir() or not any(t.corpus_dir.glob("*/heldout.jsonl")):
         todo.append(["store", "pull", "--corpus"])

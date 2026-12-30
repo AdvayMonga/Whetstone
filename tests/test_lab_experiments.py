@@ -111,7 +111,7 @@ def test_a_heldout_experiment_carries_scalars_only(tmp_path):
 
 def test_a_refused_call_needs_no_reflection(tb, monkeypatch):
     import shutil as sh
-    from lab import proftools
+    from lab.agent_tools import proftools
     real = sh.which
     monkeypatch.setattr(proftools.shutil, "which", lambda n, *a, **k: None if n == "nsys" else real(n, *a, **k))
     h = call(tb, "hypothesis", {"hypothesis": "h", "rationale": "r", "layer": "kernels"}).split()[1]

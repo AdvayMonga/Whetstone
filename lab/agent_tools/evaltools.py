@@ -269,7 +269,7 @@ def _why(e: BaseException) -> str:
 
 
 class EvalTools:
-    """Mixin for lab.tools.Toolbox: needs self.s (session), self._audited, self._pristine, self._record,
+    """Mixin for lab.agent_tools.tools.Toolbox: needs self.s (session), self._audited, self._pristine, self._record,
     self._record_heldout."""
 
     def bench(self, args: dict) -> str:

@@ -16,8 +16,8 @@ from evals.targets import target_spec
 from evals.targets import engine_paths
 from lab.agent import ToolSpec
 from lab.budget import Budget, BudgetExceeded, gpu_rate
-from lab.evaltools import AB_CONCURRENCY, AB_PAIRS, AB_REQUESTS, BENCH_TIER, EvalTools
-from lab.proftools import ProfTools
+from lab.agent_tools.evaltools import AB_CONCURRENCY, AB_PAIRS, AB_REQUESTS, BENCH_TIER, EvalTools
+from lab.agent_tools.proftools import ProfTools
 from lab.infra.sandbox import grader
 
 QUERY_MAX_BYTES = 64_000           # a query's or search's reply is cut to whole rows under this
@@ -83,7 +83,7 @@ class Toolbox(EvalTools, ProfTools):
             return
         if body["kind"] == "note" or (result or {}).get("verdict") == "refused":
             return                                   # nothing was measured, so there is nothing to reflect on
-        from lab.evaltools import noise_band_pct
+        from lab.agent_tools.evaltools import noise_band_pct
         base = next(ledger.records(self.s.ledger_root, run=self.s.run_id, kind="baseline"), None)
         name = args["expect"].get("metric")
         band = (noise_band_pct(name, target_spec.load(), self.s.ledger_root)
@@ -354,7 +354,7 @@ class Toolbox(EvalTools, ProfTools):
         """The tool specs: what each tool does, returns and costs."""
         from evals.loadgen import regime_measure
         from evals.regimes import REGIMES
-        from lab.evaltools import HOLDOUT_BUDGET
+        from lab.agent_tools.evaltools import HOLDOUT_BUDGET
         obj = {"type": "object", "properties": {}}
         rate, known = gpu_rate()
         free = " Costs no GPU time ($0)."

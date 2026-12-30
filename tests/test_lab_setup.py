@@ -9,7 +9,7 @@ from lab import target_setup
 
 
 def test_steps_skip_what_exists(tmp_path, monkeypatch):
-    from lab import evaltools
+    from lab.agent_tools import evaltools
     bands = {"saturated": 2.0}
     monkeypatch.setattr(evaltools, "noise_band_pct", lambda n, t=None, root=None: bands.get(n))
     t = target_spec.load()

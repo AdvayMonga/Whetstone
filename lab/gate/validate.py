@@ -20,7 +20,7 @@ from lab.infra.runner import worker
 from lab.records import ledger
 from evals.targets import target_spec
 from evals.targets import engine_paths
-from lab.evaltools import BENCH_TIER, headline
+from lab.agent_tools.evaltools import BENCH_TIER, headline
 
 
 RESOLUTION_PCT = 5.0    # percent the noise runs' load searches resolve to; the floor of a searched regime's band

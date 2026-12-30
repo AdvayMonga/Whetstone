@@ -5,8 +5,10 @@ import json
 
 import pytest
 
-from lab import dashboard, live
-from lab import evaltools, session
+from lab import live
+from lab.dashboard import dashboard
+from lab import session
+from lab.agent_tools import evaltools
 from lab.records import ledger
 from evals.targets import target_spec
 from lab.agent import AgentReply

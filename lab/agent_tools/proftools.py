@@ -13,7 +13,7 @@ from lab.infra.context import ceiling_context, layers
 from lab.infra.runner import profiles, serve
 from evals.targets import target_spec
 from lab.agent import ToolSpec
-from lab.evaltools import _failed, _killed
+from lab.agent_tools.evaltools import _failed, _killed
 
 PROFILE_ARG = " `profile`: run the engine under that regime's launch profile (default the general one)."
 OUT = "_instr"                      # in the pristine tree; rebuilt on every call
@@ -109,7 +109,7 @@ def instrument(kind: str, args: dict) -> dict:
 
 
 class ProfTools:
-    """Mixin for lab.tools.Toolbox: needs self._audited, self._pristine, self._record, self._keep, self._work,
+    """Mixin for lab.agent_tools.tools.Toolbox: needs self._audited, self._pristine, self._record, self._keep, self._work,
     self.worker."""
 
     def profile(self, args: dict) -> str:

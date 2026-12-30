@@ -9,7 +9,7 @@ import types
 import pytest
 
 from lab.records import ledger
-from lab.tools import Toolbox
+from lab.agent_tools.tools import Toolbox
 from lab.records import index, sync
 from lab.records.remote import DirRemote, S3Remote
 
@@ -149,7 +149,7 @@ def test_push_and_pull_refuse_a_different_ledger_of_the_same_or_greater_length(l
 
 
 def test_the_query_reply_is_capped_in_whole_rows(lab, monkeypatch):
-    from lab import tools
+    from lab.agent_tools import tools
     root, _ = lab
     monkeypatch.setattr(tools, "QUERY_MAX_BYTES", 300)
     tb = types.SimpleNamespace(s=types.SimpleNamespace(ledger_root=root))

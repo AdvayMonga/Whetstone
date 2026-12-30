@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # command -> the module it runs; a dict is a group: `lab kernels agents ...`
 COMMANDS = {
-    "run": "lab.launch_loop_run", "status": "lab.loop.loop_run_status", "setup": "lab.target_setup", "session": "lab.session", "rehearsal": "lab.rehearsal", "dashboard": "lab.dashboard",
+    "run": "lab.launch_loop_run", "status": "lab.loop.loop_run_status", "setup": "lab.target_setup", "session": "lab.session", "rehearsal": "lab.rehearsal.rehearsal", "dashboard": "lab.dashboard.dashboard",
     "validate": "lab.gate.validate", "feedback": "evals.agent.feedback",
     "store": "lab.records", "records": "lab.records.ledger", "import-runs": "lab.records.import_runs",
     "workloads": "evals.public",
