@@ -66,7 +66,7 @@ def main(argv: list[str] | None = None) -> int:
         print("lab configs run: nothing was started.\n" + "\n".join(f"- {p.what}\n  fix: {p.fix}" for p in problems),
               file=sys.stderr)
         return 2
-    from lab.records.remote import open_remote
+    from whetstone.records.remote import open_remote
     remote = open_remote()
     last = record.last_run(remote)
     if loop_run_status.tidy(v, record.status(remote, last) if last else None):

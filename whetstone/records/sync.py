@@ -27,8 +27,8 @@ from pathlib import Path
 
 import zstandard
 
-from lab.records import ledger
-from lab.records.remote import Remote
+from whetstone.records import ledger
+from whetstone.records.remote import Remote
 
 SEGMENT = re.compile(r"ledger/(\d+)-(\d+)\.jsonl\.zst$")
 

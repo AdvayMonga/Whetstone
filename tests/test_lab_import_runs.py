@@ -2,7 +2,8 @@
 
 import json
 
-from lab.records import import_runs, ledger
+from lab.records import import_runs
+from whetstone.records import ledger
 
 
 def test_import_dir_writes_bench_and_equiv_records(tmp_path):

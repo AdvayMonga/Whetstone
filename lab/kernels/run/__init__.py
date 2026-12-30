@@ -12,8 +12,8 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from lab.records import sync
-from lab.records.remote import Remote
+from whetstone.records import sync
+from whetstone.records.remote import Remote
 from evals.targets import engine_paths
 
 PREFIX = "runs/kernels"

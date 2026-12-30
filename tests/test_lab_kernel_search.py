@@ -13,7 +13,7 @@ pytest_plugins = ["tests.test_lab_proftools"]   # its `tb` fixture: a Toolbox wi
 
 from lab.kernels.tasks import pipeline  # noqa: E402
 from lab.kernels.tasks import load  # noqa: E402
-from lab.records import ledger  # noqa: E402
+from whetstone.records import ledger  # noqa: E402
 
 EXPECT = {"metric": "speedup", "value": 1.1, "unit": "absolute", "why": "fewer launches"}
 MODULE = "import torch\n\n\ndef fn(x):\n    return x * 2\n"

@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from evals.targets import engine_paths
 from lab import experiment_records
-from lab.records import ledger
+from whetstone.records import ledger
 
 PAGE = Path(__file__).parent / "dashboard.html"
 RUNS_DIR = engine_paths.ENV_ROOT / "local" / "runs"

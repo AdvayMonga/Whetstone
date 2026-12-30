@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 COMMANDS = {
     "run": "lab.launch_loop_run", "status": "lab.loop.loop_run_status", "setup": "lab.target_setup", "session": "lab.session", "rehearsal": "lab.rehearsal.rehearsal", "dashboard": "lab.dashboard.dashboard",
     "validate": "lab.gate.validate", "feedback": "evals.agent.feedback",
-    "store": "lab.records", "records": "lab.records.ledger", "import-runs": "lab.records.import_runs",
+    "store": "lab.records", "records": "whetstone.records.ledger", "import-runs": "lab.records.import_runs",
     "workloads": "evals.public",
     "corpus": {"build": "evals.traces.build_corpus", "fetch": "evals.traces.fetch_traces", "lengths": "evals.traces.lengths"},
     "regimes": "evals.loadgen", "plasticity": "evals.plasticity", "clientcheck": "evals.loadgen.clientcheck", "synth": "evals.loadgen.synth",
@@ -103,7 +103,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def experiment_command(cmd: str, argv: list[str]) -> str:
-    from lab.records import ledger
+    from whetstone.records import ledger
     from lab import researcher_run
     from evals.targets import engine_paths
     if cmd == "start":

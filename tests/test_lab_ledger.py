@@ -1,4 +1,4 @@
-"""lab.records.ledger: stamped appends, blobs by hash, the held-out guard, merging another ledger."""
+"""whetstone.records.ledger: stamped appends, blobs by hash, the held-out guard, merging another ledger."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from lab.records import ledger
+from whetstone.records import ledger
 
 
 def test_append_stamps_and_reads_back(tmp_path):

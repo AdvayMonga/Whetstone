@@ -18,7 +18,7 @@ torch = pytest.importorskip("torch")
 pytest_plugins = ["tests.test_lab_proftools"]   # its `tb` fixture: a Toolbox with fake instruments
 
 from lab.kernels.tasks import pipeline  # noqa: E402
-from lab.records import ledger  # noqa: E402
+from whetstone.records import ledger  # noqa: E402
 from tests.test_kernels_region_engine import captures, declared, engine, held  # noqa: E402
 
 EXPECT = {"metric": "speedup", "value": 1.1, "unit": "absolute", "why": "fused"}
@@ -283,7 +283,7 @@ def test_kernel_search_runs_a_region_through_hold_search_and_gate_on_the_cpu(tb,
     """The real pipeline with only the capture and the model faked: hold, search and the held-out gate on the CPU, and
     the override module comes back."""
     from tests.test_kernels_region_engine import FAKE as STATIONS
-    from lab.records import ledger
+    from whetstone.records import ledger
     fake = tmp_path / "fake"
     for rel, text in {**FAKE_ENGINE, "inference_server/models/stations.py": STATIONS + FAKE_WEIGHTS,
                       "sitecustomize.py": FAKE_MODEL.format(root=str(pipeline.ROOT))}.items():

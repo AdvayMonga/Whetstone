@@ -22,7 +22,8 @@ from lab.loop import run_turns, record
 from lab.loop.pick import pick
 from lab.loop.push import push
 from lab.loop.turn import turn, way
-from lab.records import ledger, sync
+from whetstone.records import sync
+from whetstone.records import ledger
 from evals.targets import engine_paths
 
 MARGIN_S = 600.0        # the deadline's stop starts this long before the deadline
@@ -82,7 +83,7 @@ def main(argv: list[str] | None = None) -> int:
     from lab.infra.runner import worker
     from lab.kernels.run.kernel_search_on_vm import detach
     from lab.goal import Goal
-    from lab.records.remote import open_remote
+    from whetstone.records.remote import open_remote
     remote, provider = open_remote(), providers.load(os.environ.get("LAB_VM_PROVIDER", "nebius"))
     work = engine_paths.ENV_ROOT / "local" / "runs" / "loop" / a.run
     work.mkdir(parents=True, exist_ok=True)

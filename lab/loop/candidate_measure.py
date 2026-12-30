@@ -8,7 +8,7 @@ from pathlib import Path
 from evals.targets import target_spec
 from lab.infra.context import ceiling_context, layers
 from lab.loop.types import Calibration, Candidate, Measurement
-from lab.records import ledger
+from whetstone.records import ledger
 
 PROFILE_TIMEOUT_S = 900
 

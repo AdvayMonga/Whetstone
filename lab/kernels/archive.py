@@ -12,7 +12,7 @@ import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from lab.records import ledger
+from whetstone.records import ledger
 from lab.records.experiment_search import Cache, Embedder, _cosine, bm25
 
 DISTINCT = 0.92              # cosine at or above which two ideas on one task are one idea

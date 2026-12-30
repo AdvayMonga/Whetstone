@@ -15,8 +15,8 @@ from lab.loop.run_calibration import calibrate
 from lab.loop.gaps import gaps
 from lab.loop.candidate_measure import measure
 from lab.loop.types import Candidate, Gap, Measurement, Pushed
-from lab.records import ledger
-from lab.records.remote import Remote
+from whetstone.records import ledger
+from whetstone.records.remote import Remote
 
 MAX_FAILED_TURNS = 3        # the run stops after this many failed turns in a row
 

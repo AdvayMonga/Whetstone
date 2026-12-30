@@ -579,7 +579,7 @@ def test_openevolve_finds_the_known_good_edit_and_rejects_the_cheat():
         seed = judge(t, SEED, list(t.seen_default), [], None, "cpu", None, 2, iters=3)["metrics"]["combined_score"]
         assert res.metrics.get("correct") == 1.0 and res.best_score > 3 * seed
         from lab.kernels.evolve.openevolve_run import record
-        from lab.records import ledger
+        from whetstone.records import ledger
         best = Path(d) / "best.py"
         best.write_text(res.best_code)
         rec = record(t, {"seen": list(t.seen_default)}, [{"name": "scripted", "weight": 1.0}], 4, "cpu",

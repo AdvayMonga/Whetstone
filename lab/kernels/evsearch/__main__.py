@@ -46,7 +46,7 @@ def _embedder(root: Path):
 def _past(root: Path, task: str, embedder, run: str) -> list:
     """The task's distinct ideas from earlier runs on the ledger at `root` (the idea archive); `run`'s own are left out."""
     from lab.kernels import archive
-    from lab.records import ledger
+    from whetstone.records import ledger
     mine = {r["id"] for r in ledger.records(root, kind="kernels", run=run)}
     out = []
     for e in archive.build(root, embedder):
@@ -59,7 +59,7 @@ def _past(root: Path, task: str, embedder, run: str) -> list:
 def run(argv: list[str] | None = None, namer: str = NAMER, writer: str = WRITER, retime_k: int = RETIME,
         detector: str | None = DETECTOR) -> dict:
     """The search of `argv`: {best, cost, nodes, out, ledger (its last record's id)}."""
-    from lab.records import ledger
+    from whetstone.records import ledger
     ap = argparse.ArgumentParser(prog="lab kernels evsearch")
     task_args(ap)
     ap.add_argument("--shapes")

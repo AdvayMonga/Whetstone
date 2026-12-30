@@ -137,7 +137,7 @@ def test_every_idea_and_every_model_call_is_kept_whole(tmp_path):
 
 
 def test_the_archive_reads_a_run_back(tmp_path):
-    from lab.records import ledger
+    from whetstone.records import ledger
     run(tmp_path)
     root = tmp_path / "ledger"
     root.mkdir()

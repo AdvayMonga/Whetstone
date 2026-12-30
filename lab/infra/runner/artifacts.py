@@ -8,7 +8,7 @@ import shutil
 import sqlite3
 from pathlib import Path
 
-from lab.records import ledger
+from whetstone.records import ledger
 
 ROWS = "client_rows.jsonl"
 

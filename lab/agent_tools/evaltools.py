@@ -13,7 +13,7 @@ from pathlib import Path
 from lab.infra.runner import artifacts, profiles, serve, worker
 from lab.infra.context import ceiling_context
 from lab import live
-from lab.records import ledger
+from whetstone.records import ledger
 from evals.targets import target_spec
 from lab.gate.correctness.gate import Thresholds
 from lab.gate.holdout import HoldoutGuard, Refused
@@ -177,7 +177,7 @@ def harness_facts(t: target_spec.Target, ledger_root: Path | None = None) -> dic
 
 def holdout_guard(t: target_spec.Target) -> HoldoutGuard:
     """The Thresholdout guard of the target's corpus prompts, shared through LAB_STORE; refused without it."""
-    from lab.records.remote import NoRemote, open_remote
+    from whetstone.records.remote import NoRemote, open_remote
     try:
         remote = open_remote()
     except NoRemote as e:

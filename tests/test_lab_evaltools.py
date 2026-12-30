@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from lab.records import ledger
+from whetstone.records import ledger
 from lab.infra.runner import serve
 from evals.targets import target_spec
 from lab.budget import Budget
@@ -613,7 +613,7 @@ def test_an_after_profile_shares_no_gpu_and_spends_no_budget_that_is_gone(lab, m
 
 
 def test_the_latest_per_layer_breakdown_reaches_the_harness_facts(tmp_path):
-    from lab.records import ledger as L
+    from whetstone.records import ledger as L
     from lab.agent_tools.evaltools import _layer_facts
     root = tmp_path / "ledger"
     assert "missing" in _layer_facts(root)

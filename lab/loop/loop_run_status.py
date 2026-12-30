@@ -11,7 +11,7 @@ from pathlib import Path
 
 from whetstone.gpu import vm as gpu_vm
 from lab.loop import record
-from lab.records.remote import Remote
+from whetstone.records.remote import Remote
 
 
 def billing(v: gpu_vm.VM) -> str:
@@ -62,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="lab status", description=__doc__.split("\n")[0])
     ap.add_argument("--run")
     a = ap.parse_args(argv)
-    from lab.records.remote import open_remote
+    from whetstone.records.remote import open_remote
     v = gpu_vm.VM()
     print("\n".join(status(open_remote(), v, a.run)))
     print(billing(v))

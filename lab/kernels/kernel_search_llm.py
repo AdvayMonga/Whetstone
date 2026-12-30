@@ -27,7 +27,7 @@ TOOLS = [
 
 
 def run_query(sql: str, root: Path | None = None) -> str:
-    from lab.records import ledger
+    from whetstone.records import ledger
     try:
         from lab.records import index  # duckdb: missing on a host without the store extra
         out = index.query(index.agent_db(root or ledger.ROOT), sql)

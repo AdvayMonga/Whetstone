@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 
 from lab.kernels import archive
-from lab.records import ledger
+from whetstone.records import ledger
 
 
 class FakeEmbed:

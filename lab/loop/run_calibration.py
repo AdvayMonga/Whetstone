@@ -10,7 +10,7 @@ from lab.goal import Goal
 from lab.infra.context import peaks
 from lab.loop import candidate_measure as M
 from lab.loop.types import Calibration
-from lab.records import ledger
+from whetstone.records import ledger
 from evals.targets import engine_paths
 
 

@@ -41,7 +41,7 @@ def test_the_best_scores_above_one_above_the_best_and_passes_the_full_check(tmp_
 def test_agents_judge_their_programs_and_the_run_ends_with_a_record(tmp_path, monkeypatch):
     from lab.kernels.evolve.openevolve_run import prepare, tolerances
     from lab.kernels.tasks import load, shapes
-    from lab.records import ledger
+    from whetstone.records import ledger
     for k in ("KERNEL_EVAL_CONFIG", "KERNELS_EVAL_LOG"):
         monkeypatch.setenv(k, "")                    # prepare sets them; restored after the test
     monkeypatch.setenv("LAB_NO_JAIL", "1")

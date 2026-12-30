@@ -11,7 +11,7 @@ from whetstone.gpu import vm as gpu_vm
 from lab.kernels.run import launch_kernel_search
 from lab.loop import record
 from lab.loop import run_prerequisites as S
-from lab.records.remote import DirRemote
+from whetstone.records.remote import DirRemote
 
 
 class FakeProvider:
@@ -37,7 +37,7 @@ def host(tmp_path, monkeypatch):
     monkeypatch.setattr(S, "setup", lambda v: h.problems)
     monkeypatch.setattr(S, "engine_ref", lambda repo: ({"commit": "abc", "onto": "main",
                                                         "origin": "https://github.com/o/r.git"}, h.unready))
-    monkeypatch.setattr("lab.records.remote.open_remote", lambda: h.remote)
+    monkeypatch.setattr("whetstone.records.remote.open_remote", lambda: h.remote)
 
     def go(v, run_id, job):
         h.went.append((run_id, job))

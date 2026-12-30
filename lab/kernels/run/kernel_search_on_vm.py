@@ -20,7 +20,8 @@ from pathlib import Path
 
 from lab.kernels import archive
 from lab.kernels import run as runs
-from lab.records import ledger, sync
+from whetstone.records import sync
+from whetstone.records import ledger
 from evals.targets import engine_paths
 
 SAVE_S = 60.0           # between checks for a newly saved generation
@@ -148,7 +149,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     os.environ.update(json.loads(sys.stdin.read() or "{}"))       # the secrets: in this process's memory only
     from whetstone.gpu import providers
-    from lab.records.remote import open_remote
+    from whetstone.records.remote import open_remote
     remote, provider = open_remote(), providers.load(os.environ.get("LAB_VM_PROVIDER", "nebius"))
     out = runs.folder(a.run)
     if not out.exists():

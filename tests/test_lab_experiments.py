@@ -6,7 +6,7 @@ import json
 import pytest
 
 from lab import experiment_records
-from lab.records import ledger
+from whetstone.records import ledger
 pytest_plugins = ["tests.test_lab_proftools"]   # its `tb` fixture
 
 EXPECT = {"metric": "single_stream", "value": 0.02, "unit": "absolute", "why": "fewer bytes per step"}

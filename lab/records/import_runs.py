@@ -12,7 +12,7 @@ import argparse
 import json
 from pathlib import Path
 
-from lab.records import ledger
+from whetstone.records import ledger
 from lab.agent_tools.evaltools import headline
 
 SESSION = "manual"

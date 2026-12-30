@@ -8,7 +8,7 @@ from whetstone.gpu import vm as gpu_vm
 from whetstone.gpu.providers import ProviderError
 from lab.loop import loop_run_on_vm, run_turns, record, loop_run_status
 from lab.loop.run_prerequisites import setup
-from lab.records.remote import DirRemote
+from whetstone.records.remote import DirRemote
 
 ENV = {"LAB_TARGET": "evals/targets/inference-server.toml", "ANTHROPIC_API_KEY": "sk", "GH_TOKEN": "gh"}
 
@@ -95,7 +95,7 @@ def test_status_leaves_a_vm_the_run_was_not_on(tmp_path, monkeypatch):
 
 def _job(tmp_path, monkeypatch, run, prepared=None):
     remote, p, prepared = DirRemote(tmp_path / "store"), FakeProvider(), [] if prepared is None else prepared
-    monkeypatch.setattr("lab.records.remote.open_remote", lambda: remote)
+    monkeypatch.setattr("whetstone.records.remote.open_remote", lambda: remote)
     monkeypatch.setattr("whetstone.gpu.providers.load", lambda name: p)
     monkeypatch.setattr("lab.kernels.run.kernel_search_on_vm.detach", lambda log: False)
     monkeypatch.setattr(loop_run_on_vm.engine_paths, "ENV_ROOT", tmp_path)

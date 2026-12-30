@@ -16,8 +16,8 @@ from lab.loop.pick import pick
 from lab.loop.push import push, slug
 from lab.loop.turn import CHANGE, KERNEL, turn
 from lab.loop.types import Candidate, Gap, Measurement, Pushed
-from lab.records import ledger
-from lab.records.remote import DirRemote
+from whetstone.records import ledger
+from whetstone.records.remote import DirRemote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lab_fixtures import make_repo  # noqa: E402

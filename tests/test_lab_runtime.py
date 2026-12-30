@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from lab.records import ledger
+from whetstone.records import ledger
 from lab import session
 from lab.agent import AgentReply, AgentSpec
 from lab.session import RunConfig

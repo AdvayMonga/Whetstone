@@ -6,7 +6,8 @@ import os
 
 import pytest
 
-from lab.records import ledger, experiment_search
+from lab.records import experiment_search
+from whetstone.records import ledger
 
 # Words that mean the same thing share a dimension.
 CONCEPTS = [{"latency", "tpot", "slow", "slower"}, {"attention", "decode"}, {"memory", "bandwidth", "bytes"},

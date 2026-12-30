@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Callable, Protocol
 
 from lab import experiment_records
-from lab.records import ledger
+from whetstone.records import ledger
 
 MODEL = "BAAI/bge-base-en-v1.5"
 RRF_K = 60                      # rank r contributes 1 / (RRF_K + r)

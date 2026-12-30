@@ -10,7 +10,7 @@ import urllib.request
 from pathlib import Path
 
 from lab.loop.types import Candidate, Pushed
-from lab.records import ledger
+from whetstone.records import ledger
 
 LABEL = "perf"
 API = "https://api.github.com"

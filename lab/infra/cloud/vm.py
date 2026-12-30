@@ -47,7 +47,7 @@ def target_rel() -> str | None:
 def collect(vm: gpu_vm.VM, record: Record) -> None:
     """Bring a lab run home: its ledger merged into this one, its run dirs, then pushed to the store when LAB_STORE
     is set."""
-    from lab.records import ledger
+    from whetstone.records import ledger
     staging = Path(tempfile.mkdtemp(prefix="vm-ledger-"))
     try:
         gpu_vm.fetch(vm, record, "local/ledger", staging, vm.env_dir, "--exclude=index/")
@@ -57,8 +57,8 @@ def collect(vm: gpu_vm.VM, record: Record) -> None:
     gpu_vm.fetch(vm, record, "local/runs", engine_paths.ENV_ROOT / "local" / "runs", vm.env_dir,
           "--exclude=workspace/", "--exclude=pristine/", "--exclude=base-tree-*/", "--exclude=scratch/")
     if os.environ.get("LAB_STORE"):
-        from lab.records import sync
-        from lab.records.remote import open_remote
+        from whetstone.records import sync
+        from whetstone.records.remote import open_remote
         print(f"[lab.infra.cloud.vm] stored {sync.push(ledger.ROOT, open_remote(), runs=engine_paths.ENV_ROOT / 'local' / 'runs')}",
               file=sys.stderr)
 
