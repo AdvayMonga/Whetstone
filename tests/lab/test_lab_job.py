@@ -316,3 +316,64 @@ def test_a_run_waits_in_line_when_the_cloud_has_no_vm_to_give(repo, fake, monkey
         gpu_vm.ProviderError("permission denied")))                              # any other refusal is not waited on
     with pytest.raises(SystemExit, match="permission denied"):
         gpu_job.main(["smoke"])
+
+
+def test_python_lists_the_lab_vms_and_stops_all_of_a_repos(repo, fake):  # noqa: F811
+    provider = gpu_vm.VM().provider
+    for name in ("lab-myrepo", "lab-myrepo-0a1b2c", "lab-other", "someone-elses"):
+        provider.create(name, gpu_vm.VM().keyfile, True)
+    seen = whetstone.vms()
+    assert [v["name"] for v in seen] == ["lab-myrepo", "lab-myrepo-0a1b2c", "lab-other"]
+    assert seen[0] == {"name": "lab-myrepo", "state": "running", "type": "gpu-h200-sxm/1gpu-16vcpu-200gb", "spot": False,
+                       "minutes_left": 180}                                      # the fixture arms every VM for 3 h
+    assert whetstone.stop(repo=repo, all=True) == ["lab-myrepo", "lab-myrepo-0a1b2c"]
+    assert [v["name"] for v in whetstone.vms()] == ["lab-other"]
+
+
+def test_a_detached_job_returns_at_once_and_is_collected_later(repo, fake, monkeypatch, capsys):  # noqa: F811
+    assert gpu_job.main(["--detach", "bench"]) == 0
+    launch = next(c[-1] for c in calls(fake) if c[0] == "ssh" and "setsid" in c[-1])
+    assert launch.startswith("cd ~/myrepo && rm -rf ~/.whetstone/job && mkdir -p ~/.whetstone/job && (setsid nohup bash -c ")
+    assert "echo $? > ~/.whetstone/job/exit; sudo shutdown -h now" in launch and "> ~/.whetstone/job/log 2>&1" in launch
+    assert gpu_vm.VM().provider.get("lab-myrepo").state == "running"                      # nothing here deletes it
+    assert not list(gpu_vm.KNOWN_HOSTS_DIR.glob("lab-myrepo.watchdog"))                  # no local deadline either
+    out = next((repo / "local" / "runs").iterdir())
+    m = json.loads((out / "manifest.json").read_text())
+    assert m["exit"] is None and m["detached"] and m["vm"] == "lab-myrepo" and m["fetch"] == "local/bench"
+
+    monkeypatch.setattr(gpu_job, "ended", lambda vm, record: None)                        # still going
+    monkeypatch.setattr(gpu_vm, "ssh", lambda vm, record, command, **kw: subprocess.CompletedProcess([], 0, "step 3\n", ""))
+    assert gpu_job.main(["status"]) == 0 and "running on lab-myrepo\nstep 3" in capsys.readouterr().out
+    assert gpu_job.main(["collect"]) == 0 and "0 collected" in capsys.readouterr().out
+    assert gpu_vm.VM().provider.get("lab-myrepo") is not None
+
+    gpu_vm.VM().provider.stop("lab-myrepo")                                              # the job ended: it powered off
+    assert "ended or preempted" in gpu_job.status(repo, gpu_job.load(repo))
+    monkeypatch.setattr(gpu_job, "ended", lambda vm, record: (3, m["began"] + 1800))
+    monkeypatch.setenv("LAB_GPU_USD_PER_HOUR", "2")
+    assert gpu_job.main(["collect"]) == 0 and "1 collected" in capsys.readouterr().out
+    done = json.loads((out / "manifest.json").read_text())
+    assert done["exit"] == 3 and done["vm_seconds"] == 1800 and done["cost"] == {"usd": 1.0, "usd_per_hour": 2.0}
+    fetched = [c[-2] for c in calls(fake) if c[0] == "rsync" and c[-1].startswith(str(out))]
+    assert fetched == ["lab@203.0.113.9:~/myrepo/local/bench/", "lab@203.0.113.9:~/.whetstone/job/"]
+    assert gpu_vm.VM().provider.get("lab-myrepo") is None                                 # collected: deleted
+    assert gpu_job.status(repo, gpu_job.load(repo)) == "no detached runs"
+
+
+def test_a_detached_run_that_never_ended_is_collected_as_255(repo, fake, monkeypatch):  # noqa: F811
+    assert gpu_job.main(["--detach", "--own-vm", "smoke"]) == 0
+    out = next((repo / "local" / "runs").iterdir())
+    name = json.loads((out / "manifest.json").read_text())["vm"]
+    assert name.startswith("lab-myrepo-") and gpu_vm.VM().provider.get("lab-myrepo") is None
+    gpu_vm.VM().provider.delete(name)                                                      # gone, results and all
+    assert "is gone" in gpu_job.status(repo, gpu_job.load(repo))
+    assert gpu_job.collect(repo, gpu_job.load(repo)) == 1
+    assert json.loads((out / "manifest.json").read_text())["exit"] == 255
+
+
+def test_python_detaches_and_collects(repo, fake, monkeypatch):  # noqa: F811
+    r = whetstone.job("smoke", repo=repo, detach=True)
+    assert r.exit is None and r.manifest["detached"] and whetstone.collect(repo=repo) == []     # the fake VM still "runs" it
+    monkeypatch.setattr(gpu_job, "ended", lambda vm, record: (0, r.manifest["began"] + 60))
+    (done,) = whetstone.collect(repo=repo)
+    assert done.exit == 0 and done.out == r.out and gpu_vm.VM().provider.get("lab-myrepo") is None
