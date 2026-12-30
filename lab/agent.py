@@ -14,8 +14,8 @@ from pathlib import Path
 from typing import Any, Callable, Protocol
 from urllib.parse import urlsplit
 
-from lab import apiproxy
-from lab import live
+from whetstone.agents import apiproxy
+from whetstone.agents import live
 from evals.targets import engine_paths
 from lab.infra.runner.worker import WorkerLost
 from whetstone.sandbox import container

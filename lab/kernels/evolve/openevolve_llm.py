@@ -14,7 +14,7 @@ class ClaudeCompat(OpenAILLM):
         out = await super()._call_api(params)
         u, log = getattr(self, "last_usage", None), os.environ.get("KERNELS_USAGE_LOG")
         if u and log:
-            from lab.apiproxy import cost_usd
+            from whetstone.agents.apiproxy import cost_usd
             usd = cost_usd(u["model"], {"input_tokens": u["prompt_tokens"], "output_tokens": u["completion_tokens"]})
             with open(log, "a") as f:
                 f.write(json.dumps({"model": u["model"], "usd": usd}) + "\n")

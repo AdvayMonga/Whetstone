@@ -36,7 +36,7 @@ from pathlib import Path
 
 from evals.targets import target_spec
 from evals.targets import engine_paths
-from lab import live
+from whetstone.agents import live
 from lab.infra.runner import serve
 from whetstone.sandbox import container
 

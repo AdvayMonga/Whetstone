@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from lab import agent, experiment_records
-from lab import live
+from whetstone.agents import live
 from lab.infra.runner import worker
 from whetstone.records import ledger
 from evals.targets import target_spec
