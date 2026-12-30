@@ -20,11 +20,11 @@ JAILS = 4                                        # build checks or full checks a
 
 def jailed(code: str, stage: int) -> dict:
     """{metrics, artifacts} for one stage of one program."""
-    from lab.kernels.eval import evaluator
+    from lab.kernels.eval import kernel_evaluator
     with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False) as f:
         f.write(code)
     try:
-        return evaluator.judge_stage(f.name, stage)
+        return kernel_evaluator.judge_stage(f.name, stage)
     finally:
         Path(f.name).unlink()
 

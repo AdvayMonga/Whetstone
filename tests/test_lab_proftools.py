@@ -341,10 +341,10 @@ def test_the_runner_gets_the_jobs_timeout_for_the_run_and_its_report(tb, monkeyp
     assert seen == [900, 900]
 
 def test_a_trace_prediction_is_measured_against_its_numbers(tb):
-    from lab import experiments
+    from lab import experiment_records
     tb.trace({"requests": 2})
     res = last(tb, kind="profile")["result"]
-    e = experiments.outcome("trace", {"hypothesis_id": "h", "expect": {"metric": "calibrated.launches", "value": 5,
+    e = experiment_records.outcome("trace", {"hypothesis_id": "h", "expect": {"metric": "calibrated.launches", "value": 5,
                                                                        "unit": "absolute", "why": "w"}}, res)
     assert e["actual"] == 4 and e["gap"] == -1
 

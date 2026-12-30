@@ -28,7 +28,7 @@ from typing import Iterable, Iterator
 import duckdb
 
 from lab.infra.runner import artifacts
-from lab import experiments
+from lab import experiment_records
 from lab.profile import gpu
 from lab.records import ledger
 
@@ -181,7 +181,7 @@ def _heldout_rows(runs: Path) -> Iterator[dict]:
 def build(root: Path, db: Path, heldout_runs: Path | None = None, agent: bool = False) -> dict:
     """Rebuild `db` from the ledger at `root`; `heldout_runs` adds heldout_rows from its run dirs, `agent` leaves out
     researcher runs. Returns the row count per table and the blobs that were not on disk."""
-    recs = [r for r in ledger.records(root) if not (agent and experiments.researcher(r.get("run")))]
+    recs = [r for r in ledger.records(root) if not (agent and experiment_records.researcher(r.get("run")))]
     missing: list[str] = []
     db = Path(db)
     db.parent.mkdir(parents=True, exist_ok=True)

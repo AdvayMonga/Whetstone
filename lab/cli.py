@@ -15,21 +15,21 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # command -> the module it runs; a dict is a group: `lab kernels agents ...`
 COMMANDS = {
-    "run": "lab.run", "status": "lab.loop.status", "setup": "lab.setup", "session": "lab.session", "rehearsal": "lab.rehearsal", "dashboard": "lab.dashboard",
+    "run": "lab.launch_loop_run", "status": "lab.loop.status", "setup": "lab.target_setup", "session": "lab.session", "rehearsal": "lab.rehearsal", "dashboard": "lab.dashboard",
     "validate": "lab.gate.validate", "feedback": "evals.agent.feedback",
     "store": "lab.records", "records": "lab.records.ledger", "import-runs": "lab.records.import_runs",
     "workloads": "evals.public",
     "corpus": {"build": "evals.traces.build_corpus", "fetch": "evals.traces.fetch_traces", "lengths": "evals.traces.lengths"},
     "regimes": "evals.loadgen", "plasticity": "evals.plasticity", "clientcheck": "evals.loadgen.clientcheck", "synth": "evals.loadgen.synth",
     "arrivals": "evals.loadgen.arrivals", "traffic": "evals.loadgen.logs", "sim": "evals.sim", "crossover": "lab.profile.crossover",
-    "vm": "lab.infra.cloud.vm", "gpu": "lab.infra.cloud.job", "gpucheck": "lab.infra.cloud.gpucheck", "jail": "lab.infra.sandbox.container",
+    "vm": "lab.infra.cloud.vm", "gpu": "lab.infra.cloud.gpu_job", "gpucheck": "lab.infra.cloud.gpucheck", "jail": "lab.infra.sandbox.container",
     "peaks": "lab.infra.context.peaks", "layers": "lab.infra.context.layers",
     "trace-contract": "lab.infra.runner.trace_contract",
     "correctness": "lab.gate.correctness", "repeat-audit": "lab.gate.repeat_audit",
     "cheat-proxy": "evals.agent.canaries", "canary": "evals.agent.canaries.canary",
     "compare": {"run": "evals.baselines.run", "report": "evals.baselines.report",
                 "profile": "evals.baselines.profile", "gap": "evals.baselines.gap"},
-    "configs": {"onboard": "lab.configs.onboard", "run": "lab.configs.run", "graph": "lab.configs.graph",
+    "configs": {"onboard": "lab.configs.onboard", "run": "lab.configs.launch_config_search", "graph": "lab.configs.graph",
                 "export": "lab.configs.export"},
     "kernels": {"run": "lab.kernels.run", "status": "lab.kernels.run.status",
                 "agents": "lab.kernels.agents.kernel", "engine": "lab.kernels.agents.engine.agents",
@@ -104,7 +104,7 @@ def main(argv: list[str] | None = None) -> int:
 
 def experiment_command(cmd: str, argv: list[str]) -> str:
     from lab.records import ledger
-    from lab import experiment
+    from lab import researcher_run
     from lab.targets import engine
     if cmd == "start":
         ap = argparse.ArgumentParser(prog="lab start", description="a run whose workspace is BASE plus the files "
@@ -114,13 +114,13 @@ def experiment_command(cmd: str, argv: list[str]) -> str:
         ap.add_argument("--change", required=True)
         ap.add_argument("--budget", type=float, required=True, help="dollars of GPU time for this run")
         a = ap.parse_args(argv)
-        return experiment.start(a.repo or engine.repo(), a.base, a.change, a.budget, ledger.ROOT, experiment.RUNS)
+        return researcher_run.start(a.repo or engine.repo(), a.base, a.change, a.budget, ledger.ROOT, researcher_run.RUNS)
     pre = argparse.ArgumentParser(prog=f"lab {cmd}", add_help=False)
     pre.add_argument("--run")
     run = pre.parse_known_args(argv)[0].run
     if run is None:
         sys.exit(f"lab: {cmd!r} is not a command; a lab tool needs --run RUN (lab start). lab -h lists the commands.")
-    tb = experiment.toolbox(run, ledger.ROOT, experiment.RUNS)
+    tb = researcher_run.toolbox(run, ledger.ROOT, researcher_run.RUNS)
     if cmd == "baseline":
         ap = argparse.ArgumentParser(prog="lab baseline", description="the run's base commit, measured once")
         ap.add_argument("--run", required=True, help=RUN_HELP)

@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from lab.kernels import archive  # noqa: E402
 from lab.kernels.evsearch import context, diversity  # noqa: E402
-from lab.kernels.evaluate import EXAM, REFUSED, Evaluator  # noqa: E402
+from lab.kernels.kernel_eval_tiers import EXAM, REFUSED, Evaluator  # noqa: E402
 from lab.kernels.llm import CACHE_SPLIT  # noqa: E402
 from lab.kernels.evsearch.loop import search  # noqa: E402
 from lab.kernels.evsearch.program import Config, Idea, Program  # noqa: E402

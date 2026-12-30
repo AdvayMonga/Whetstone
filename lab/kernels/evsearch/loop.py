@@ -16,7 +16,7 @@ from typing import Callable
 
 from lab.kernels.evsearch import context, diff, diversity
 from lab.kernels.evsearch.calls import Calls, Model, lines
-from lab.kernels.evaluate import Evaluator, Result
+from lab.kernels.kernel_eval_tiers import Evaluator, Result
 from lab.kernels.evsearch.program import Config, Idea, Program
 
 

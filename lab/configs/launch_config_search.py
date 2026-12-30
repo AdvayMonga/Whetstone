@@ -18,7 +18,7 @@ from pathlib import Path
 from lab.goal import TRAFFIC_FILES
 from lab.targets import engine
 
-JOB = "lab.configs.job"
+JOB = "lab.configs.config_search_on_vm"
 
 
 def inputs_prefix(run: str) -> str:
@@ -44,14 +44,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--budget", type=float, help="dollars; the run stops before the turn after they are spent")
     ap.add_argument("--grid", choices=("autotune",), help="measure vLLM auto_tune's grid instead of searching")
     a = ap.parse_args(argv)
-    from lab.configs.task import Task
+    from lab.configs.config_search_task import Task
     from lab.infra.cloud import vm
     from lab.kernels.run import launch
-    from lab.loop import loop, record, status
-    from lab.loop.setup import setup
+    from lab.loop import run_turns, record, status
+    from lab.loop.run_prerequisites import setup
     run = f"configs-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
     try:
-        loop.plan(run, a.n, a.budget)
+        run_turns.plan(run, a.n, a.budget)
         task = Path(a.task).resolve().relative_to(engine.ENV_ROOT).as_posix()
         parsed = Task.parse(engine.ENV_ROOT / task, engine.ENV_ROOT)
         if parsed.goal.target is not None:

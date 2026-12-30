@@ -240,7 +240,7 @@ def main(argv: list[str] | None = None) -> int:
     sh.add_argument("--gate", required=True, help="`gate`'s JSON output for the program")
     sh.add_argument("--engine", required=True, help="the engine repo")
     sh.add_argument("--base", default="HEAD")
-    sh.add_argument("--budget", type=float, help="also start the researcher run (`lab.experiment start`)")
+    sh.add_argument("--budget", type=float, help="also start the researcher run (`lab.researcher_run start`)")
     r = sub.choices["run"]
     r.add_argument("--out", required=True)
     r.add_argument("--iterations", type=int, default=20)
@@ -256,8 +256,8 @@ def main(argv: list[str] | None = None) -> int:
         out = ship(load(a.task, **region_args(a)), Path(a.program).read_text(), json.loads(Path(a.gate).read_text()), Path(a.engine),
                    a.base)
         if a.budget is not None:
-            from lab import experiment
-            out["run"] = experiment.start(Path(a.engine), out["base"], out["branch"], a.budget)
+            from lab import researcher_run
+            out["run"] = researcher_run.start(Path(a.engine), out["base"], out["branch"], a.budget)
         print(json.dumps(out, indent=1))
         return 0
     task = load_task(a)
@@ -286,7 +286,7 @@ def main(argv: list[str] | None = None) -> int:
     sets, program = prepare(task, sets, out, a.device, tol, a.timing_shapes, a.initial, region_args(a))
     if "OPENAI_API_KEY" not in os.environ and "ANTHROPIC_API_KEY" in os.environ:
         os.environ["OPENAI_API_KEY"] = os.environ["ANTHROPIC_API_KEY"]     # the config's endpoint is Anthropic's
-    from lab.kernels.eval.evaluator import seconds
+    from lab.kernels.eval.kernel_evaluator import seconds
     from openevolve import run_evolution
     from openevolve.config import load_config
     from lab.kernels.evolve.llm import init_client
@@ -295,7 +295,7 @@ def main(argv: list[str] | None = None) -> int:
     if "anthropic.com" in (config.llm.api_base or ""):       # Claude refuses a temperature; OpenEvolve always sends one
         config.llm.update_model_params({"init_client": init_client}, overwrite=True)
     os.environ["KERNELS_USAGE_LOG"] = str(out / "usage.jsonl")
-    res = run_evolution(str(program), str(HERE.parents[2] / "lab" / "kernels" / "eval" / "evaluator.py"), config, iterations=a.iterations,
+    res = run_evolution(str(program), str(HERE.parents[2] / "lab" / "kernels" / "eval" / "kernel_evaluator.py"), config, iterations=a.iterations,
                         output_dir=str(out / "openevolve"), cleanup=False)
     trace = out / "openevolve" / "evolution_trace.jsonl"
     code, metrics, retimed = retime(trace, a.retime) if a.retime else (None, None, [])
@@ -343,7 +343,7 @@ def retime(trace: Path, k: int, repeats: int = 3, exclude=None) -> tuple[str | N
     row) -> reason | None` passes over one. Returns (code, metrics of its median run, every re-timing and exclusion)."""
     import statistics
     import tempfile
-    from lab.kernels.eval import evaluator
+    from lab.kernels.eval import kernel_evaluator
     rows = [json.loads(x) for x in trace.read_text().splitlines() if x.strip()] if trace.exists() else []
     best: dict = {}
     for r in rows:
@@ -362,7 +362,7 @@ def retime(trace: Path, k: int, repeats: int = 3, exclude=None) -> tuple[str | N
         code = r["child_code"]
         with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False) as f:
             f.write(code)
-        runs = [evaluator.judge_stage(f.name, 2)["metrics"] for _ in range(repeats)]
+        runs = [kernel_evaluator.judge_stage(f.name, 2)["metrics"] for _ in range(repeats)]
         Path(f.name).unlink()
         scores = [m.get("combined_score", 0.0) for m in runs]
         if min(scores) <= 0:                     # a gate failed in one re-judgment: an intermittent kernel is out

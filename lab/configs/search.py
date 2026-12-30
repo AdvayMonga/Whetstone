@@ -15,11 +15,11 @@ from lab.configs import score as S
 from lab.configs.server import ServeError
 from lab.configs.propose import Proposer
 from lab.configs.space import Config
-from lab.configs.task import Task
+from lab.configs.config_search_task import Task
 from lab.configs.tree import Branch, Node, Tree
-from lab.evaluate import TOL
+from lab.engine_evaluator import TOL
 from lab.loop import record as R
-from lab.loop.loop import Plan
+from lab.loop.run_turns import Plan
 from lab.profile import gpu
 from lab.records import ledger
 from lab.records.remote import Remote
@@ -31,7 +31,7 @@ MAX_FAILED_TURNS = 3        # the run stops after this many failed turns in a ro
 @dataclass(frozen=True)
 class Parts:
     server: object              # lab.configs.server.Server: serves a config
-    evaluator: object           # lab.evaluate.Evaluator: checks and measures what is served
+    evaluator: object           # lab.engine_evaluator.Evaluator: checks and measures what is served
     proposer: Proposer
     stop: Callable[[], None]    # this host stops itself
 

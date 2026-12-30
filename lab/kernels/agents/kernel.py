@@ -17,7 +17,7 @@ from pathlib import Path
 
 import torch
 
-from lab.kernels.eval import evaluator as jail
+from lab.kernels.eval import kernel_evaluator as jail
 from lab.kernels.evolve.run import _shapes, _target_tolerances, load_task, prepare, record, region_args, retime, setting, system_message, task_args, tolerances
 from lab.kernels.agents import confine
 from lab.kernels.agents.rows import rows
@@ -27,7 +27,7 @@ from lab.kernels import detect
 from lab.kernels.tasks.shapes import seen_only
 from lab.kernels.promote import DETECTOR, RETIME, TIMING_SHAPES, exclude, stations
 from lab.kernels.agents.kernel_board import PROGRAM
-from lab.kernels.evaluate import Evaluator
+from lab.kernels.kernel_eval_tiers import Evaluator
 from lab.kernels.llm import Claude
 
 ROOT = Path(__file__).resolve().parents[3]

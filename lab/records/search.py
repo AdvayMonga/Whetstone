@@ -10,7 +10,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Callable, Protocol
 
-from lab import experiments
+from lab import experiment_records
 from lab.records import ledger
 
 MODEL = "BAAI/bge-base-en-v1.5"
@@ -53,7 +53,7 @@ class FastEmbed:
 # -- documents ------------------------------------------------------------------------------
 def documents(root: Path, researcher: bool = False) -> list[dict]:
     """Every hypothesis on the ledger with its measurements and reflections, oldest first."""
-    recs = [r for r in ledger.records(root) if researcher or not experiments.researcher(r.get("run"))]
+    recs = [r for r in ledger.records(root) if researcher or not experiment_records.researcher(r.get("run"))]
     refl = {r["record"]: r for r in recs if r["kind"] == "reflection"}
     docs = {r["id"]: {"hypothesis_id": r["id"], "run": r.get("run"), "session": r.get("session"), "at": r.get("at"),
                       **{k: r[k] for k in ("hypothesis", "rationale", "layer", "abandon_if", "from_record") if k in r},
@@ -61,7 +61,7 @@ def documents(root: Path, researcher: bool = False) -> list[dict]:
             for r in recs if r["kind"] == "hypothesis"}
     for r in recs:
         x = r.get("experiment")
-        if not isinstance(x, dict) or not experiments.involved(r) & docs.keys():
+        if not isinstance(x, dict) or not experiment_records.involved(r) & docs.keys():
             continue
         res = r.get("result") if isinstance(r.get("result"), dict) else {}
         m = {"record": r["id"], "tool": r.get("tool"), "at": r.get("at"), "snapshot": r.get("snapshot"),
@@ -73,7 +73,7 @@ def documents(root: Path, researcher: bool = False) -> list[dict]:
             m["reflection"] = refl[r["id"]]["reflection"]
             if refl[r["id"]].get("alternative"):
                 m["alternative"] = refl[r["id"]]["alternative"]
-        for h in experiments.involved(r) & docs.keys():
+        for h in experiment_records.involved(r) & docs.keys():
             docs[h]["measurements"].append(m)
     return list(docs.values())
 

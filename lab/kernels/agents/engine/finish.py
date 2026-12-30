@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Callable
 
 from lab.kernels.agents.engine.judge import Judge, wins
-from lab.kernels.evaluate import WINNER
+from lab.kernels.kernel_eval_tiers import WINNER
 
 RESULT = "result.json"
 DETECTOR = "claude-opus-5-5"

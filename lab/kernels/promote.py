@@ -2,7 +2,7 @@
 is passed over."""
 from __future__ import annotations
 
-from lab.kernels.evaluate import WINNER, Evaluator
+from lab.kernels.kernel_eval_tiers import WINNER, Evaluator
 
 DETECTOR = "claude-opus-5-5"
 TIMING_SHAPES = 8

@@ -11,7 +11,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from lab.targets import engine
-from lab import experiments
+from lab import experiment_records
 from lab.records import ledger
 
 PAGE = Path(__file__).parent / "dashboard.html"
@@ -119,7 +119,7 @@ def state(run: str | None, ledger_root: Path = ledger.ROOT, runs_dir: Path = RUN
                             "model_usd": live_model, "ended": cur["session"] in recorded},
         "now_doing": _now(evs),
         "feed": [e for e in evs if e["event"] == "agent" and e["kind"] != "result"][-FEED:][::-1],
-        "hypotheses": experiments.summary(ledger_root, run),
+        "hypotheses": experiment_records.summary(ledger_root, run),
         "measurements": [{"id": r["id"], "at": r["at"], "kind": r["kind"], "tool": r.get("tool"),
                           "verdict": (r.get("result") or {}).get("verdict"),
                           "reason": (r.get("result") or {}).get("reason"), "seconds": (r.get("cost") or {}).get("seconds"),

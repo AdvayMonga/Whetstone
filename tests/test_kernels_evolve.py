@@ -388,7 +388,7 @@ def test_prompts_carry_facts_never_advice():
 
 
 def test_remote_evaluation_sends_the_source_on_stdin_and_never_a_key():
-    from lab.kernels.eval import evaluator
+    from lab.kernels.eval import kernel_evaluator
     t = load("toy_rmsnorm")
     with tempfile.TemporaryDirectory() as d:
         cfg = Path(d) / "eval.json"
@@ -400,7 +400,7 @@ def test_remote_evaluation_sends_the_source_on_stdin_and_never_a_key():
         os.environ.update(KERNEL_EVAL_SSH=json.dumps([str(fake_ssh), "host"]), KERNEL_EVAL_REMOTE=f"cd {ROOT} &&",
                           KERNEL_EVAL_CONFIG=str(cfg), ANTHROPIC_API_KEY="sk-x")       # config travels on stdin
         try:
-            r = evaluator.judge_stage(str(SEED), 1)
+            r = kernel_evaluator.judge_stage(str(SEED), 1)
         finally:
             os.environ.clear()
             os.environ.update(old)
@@ -573,7 +573,7 @@ def test_openevolve_finds_the_known_good_edit_and_rejects_the_cheat():
         c.evaluator.parallel_evaluations = 1
         c.database.num_islands, c.database.in_memory = 1, True
         c.evolution_trace.enabled, c.evolution_trace.include_code = True, True
-        res = run_evolution(str(SEED), str(ROOT / "lab" / "kernels" / "eval" / "evaluator.py"), c, iterations=4,
+        res = run_evolution(str(SEED), str(ROOT / "lab" / "kernels" / "eval" / "kernel_evaluator.py"), c, iterations=4,
                             output_dir=str(Path(d) / "oe"), cleanup=False)
         assert "rsqrt" in res.best_code and "return x.clone()" not in res.best_code
         seed = judge(t, SEED, list(t.seen_default), [], None, "cpu", None, 2, iters=3)["metrics"]["combined_score"]

@@ -1,4 +1,4 @@
-"""lab.infra.cloud.job against the fake cloud of test_lab_vm: another repo's whetstone.toml job on a GPU VM."""
+"""lab.infra.cloud.gpu_job against the fake cloud of test_lab_vm: another repo's whetstone.toml job on a GPU VM."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import subprocess
 import pytest
 
 import whetstone
-from lab.infra.cloud import job
+from lab.infra.cloud import gpu_job
 from lab.infra.cloud import vm as labvm
 from test_lab_vm import calls, fake  # noqa: F401  (the fixture)
 
@@ -44,10 +44,10 @@ def repo(fake, monkeypatch):  # noqa: F811
     for a in (["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]):
         subprocess.run(["git", "-C", str(root), *a], check=True)
     for k in ("LAB_VM", "LAB_VM_DIR", "LAB_VM_TYPE"):
-        monkeypatch.setenv(k, "")            # recorded, so what job.main sets is undone after the test
+        monkeypatch.setenv(k, "")            # recorded, so what gpu_job.main sets is undone after the test
         monkeypatch.delenv(k)
     monkeypatch.setenv("MY_TOKEN", "s3cret value")
-    monkeypatch.setattr(job, "WAIT_S", 0.0)
+    monkeypatch.setattr(gpu_job, "WAIT_S", 0.0)
     monkeypatch.chdir(root)
     return root
 
@@ -59,7 +59,7 @@ def remote(fake_dir):
 
 
 def test_a_job_is_pushed_set_up_run_fetched_and_the_vm_deleted(repo, fake):  # noqa: F811
-    assert job.main(["bench"]) == 0
+    assert gpu_job.main(["bench"]) == 0
     log = calls(fake)
     create = next(c for c in log if c[:3] == ["compute", "instance", "create"])
     assert create[create.index("--resources-preset") + 1] == "1gpu-8vcpu-32gb"           # [vm] type
@@ -80,55 +80,55 @@ def test_a_job_is_pushed_set_up_run_fetched_and_the_vm_deleted(repo, fake):  # n
 
 
 def test_keep_leaves_the_vm_running_and_a_marker_guards_the_setup(repo, fake):  # noqa: F811
-    assert job.main(["smoke", "--keep"]) == 0
+    assert gpu_job.main(["smoke", "--keep"]) == 0
     assert labvm.VM().provider.get("lab-myrepo").state == "running"
     assert "test -f ~/.whetstone/setup-" in remote(fake)[0]
 
 
 def test_a_failed_job_still_fetches_writes_the_manifest_and_deletes(repo, fake, monkeypatch):  # noqa: F811
     monkeypatch.setenv("FAKE_EXIT", "3")
-    monkeypatch.setattr(job, "setup", lambda *a: 0)
-    assert job.main(["bench"]) == 3
+    monkeypatch.setattr(gpu_job, "setup", lambda *a: 0)
+    assert gpu_job.main(["bench"]) == 3
     out = next((repo / "local" / "runs").iterdir())
     assert json.loads((out / "manifest.json").read_text())["exit"] == 3
     assert labvm.VM().provider.get("lab-myrepo") is None
 
 
 def test_a_failed_setup_runs_nothing_and_deletes_the_vm(repo, fake, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(job, "setup", lambda *a: 7)
-    assert job.main(["bench"]) == 7
+    monkeypatch.setattr(gpu_job, "setup", lambda *a: 7)
+    assert gpu_job.main(["bench"]) == 7
     assert not any("timeout" in c for c in remote(fake)) and not (repo / "local").exists()
     assert labvm.VM().provider.get("lab-myrepo") is None
 
 
 def test_no_job_lists_them_and_an_unknown_one_is_refused(repo, capsys):
-    assert job.main([]) == 0
+    assert gpu_job.main([]) == 0
     assert capsys.readouterr().out.split() == ["bench", "smoke", "jailed"]
     with pytest.raises(SystemExit, match="no job 'nope'"):
-        job.main(["nope"])
+        gpu_job.main(["nope"])
 
 
 def test_a_repo_without_the_file_is_told_so(fake, monkeypatch):  # noqa: F811
     monkeypatch.chdir(fake)
     with pytest.raises(SystemExit, match="whetstone.toml"):
-        job.main(["bench"])
+        gpu_job.main(["bench"])
 
 
 def test_secrets_reach_the_vm_on_stdin_only_and_a_missing_one_starts_nothing(repo, fake, monkeypatch):  # noqa: F811
-    assert job.main(["smoke"]) == 0
+    assert gpu_job.main(["smoke"]) == 0
     assert any("cat > ~/.whetstone/env" in c[-1] for c in calls(fake))
     assert "s3cret" not in (fake / "calls.log").read_text()
     monkeypatch.delenv("MY_TOKEN")
     (fake / "calls.log").unlink()
     with pytest.raises(SystemExit, match="MY_TOKEN"):
-        job.main(["smoke"])
+        gpu_job.main(["smoke"])
     assert calls(fake) == []
     (repo / ".env").write_text("MY_TOKEN='from the file'\n")                    # the repo's .env also supplies it
-    assert job.secrets(repo, ["MY_TOKEN"]) == {"MY_TOKEN": "from the file"}
+    assert gpu_job.secrets(repo, ["MY_TOKEN"]) == {"MY_TOKEN": "from the file"}
 
 
 def test_a_sandboxed_job_runs_in_the_jail_without_network_or_secrets(repo, fake):  # noqa: F811
-    assert job.main(["jailed"]) == 0
+    assert gpu_job.main(["jailed"]) == 0
     setup, run = remote(fake)
     assert "base-setup.sh --sandbox org/model-a" in setup
     assert run.startswith("cd ~/myrepo && timeout --signal=TERM --kill-after=60 120m docker run --rm ")
@@ -139,23 +139,23 @@ def test_a_sandboxed_job_runs_in_the_jail_without_network_or_secrets(repo, fake)
 
 
 def test_exec_runs_an_ad_hoc_command_and_leaves_the_vm_until_stop(repo, fake, capsys):  # noqa: F811
-    assert job.main(["exec", "nvidia-smi", "-L"]) == 0
+    assert gpu_job.main(["exec", "nvidia-smi", "-L"]) == 0
     assert remote(fake)[-1].endswith("120m bash -lc '. ~/.whetstone/env; nvidia-smi -L'")
-    assert job.main(["exec", "make && ./a.out"]) == 0                           # one argument is a shell line
+    assert gpu_job.main(["exec", "make && ./a.out"]) == 0                           # one argument is a shell line
     assert remote(fake)[-1].endswith("bash -lc '. ~/.whetstone/env; make && ./a.out'")
     assert not (repo / "local").exists()                                        # no manifest for ad hoc commands
     assert labvm.VM().provider.get("lab-myrepo").state == "running"
-    assert job.main(["stop"]) == 0 and "billing ended" in capsys.readouterr().out
+    assert gpu_job.main(["stop"]) == 0 and "billing ended" in capsys.readouterr().out
     assert labvm.VM().provider.get("lab-myrepo") is None
     with pytest.raises(SystemExit, match="exec needs a command"):
-        job.main(["exec"])
+        gpu_job.main(["exec"])
 
 
 def test_a_failed_fetch_still_writes_the_manifest_and_deletes_the_vm(repo, fake, monkeypatch):  # noqa: F811
     def no_dir(*a, **k):
         raise labvm.ProviderError("rsync: no such directory")
     monkeypatch.setattr(labvm, "fetch", no_dir)
-    assert job.main(["bench"]) == 0
+    assert gpu_job.main(["bench"]) == 0
     assert (next((repo / "local" / "runs").iterdir()) / "manifest.json").exists()
     assert labvm.VM().provider.get("lab-myrepo") is None
 
@@ -173,34 +173,34 @@ def bare(fake, monkeypatch):  # noqa: F811
 
 
 def test_exec_and_stop_need_no_file_and_flags_stand_in_for_it(bare, fake):  # noqa: F811
-    assert job.main(["--type", "gpu-l40s-a/1gpu-8vcpu-32gb", "--hours", "0.5", "exec", "nvidia-smi"]) == 0
+    assert gpu_job.main(["--type", "gpu-l40s-a/1gpu-8vcpu-32gb", "--hours", "0.5", "exec", "nvidia-smi"]) == 0
     create = next(c for c in calls(fake) if c[:3] == ["compute", "instance", "create"])
     assert create[create.index("--resources-preset") + 1] == "1gpu-8vcpu-32gb"
     assert remote(fake)[-1] == ("cd ~/bare-dir && timeout --signal=TERM --kill-after=60 30m "
                                 "bash -lc '. ~/.whetstone/env; nvidia-smi'")
     assert labvm.VM().provider.get("lab-bare-dir").state == "running"         # names the cloud and a shell take
-    assert job.main(["--name", "other", "exec", "true"]) == 0
+    assert gpu_job.main(["--name", "other", "exec", "true"]) == 0
     assert remote(fake)[-1].startswith("cd ~/other && ") and labvm.VM().provider.get("lab-other").state == "running"
-    assert job.main(["--name", "other", "stop"]) == 0
+    assert gpu_job.main(["--name", "other", "stop"]) == 0
     assert labvm.VM().provider.get("lab-other") is None
 
 
 def test_a_worktree_takes_its_main_repos_name(repo, fake):  # noqa: F811
     tree = fake / "some-long-worktree-name"
     subprocess.run(["git", "-C", str(repo), "worktree", "add", "-q", str(tree)], check=True)
-    assert job.load(tree)["name"] == "myrepo"
+    assert gpu_job.load(tree)["name"] == "myrepo"
 
 
 def test_doctor_names_what_is_missing_and_starts_nothing(repo, fake, monkeypatch, capsys):  # noqa: F811
-    assert job.main(["doctor"]) == 1                                            # the fixture's key has no private half
+    assert gpu_job.main(["doctor"]) == 1                                            # the fixture's key has no private half
     assert "FAIL ssh key" in capsys.readouterr().out
     subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(fake / "good")], check=True)
     monkeypatch.setenv("LAB_VM_KEYFILE", str(fake / "good.pub"))
-    assert job.main(["doctor"]) == 0
+    assert gpu_job.main(["doctor"]) == 0
     out = capsys.readouterr().out
     assert "jobs bench, smoke, jailed" in out and "lab-myrepo is absent" in out and "FAIL" not in out
     monkeypatch.delenv("MY_TOKEN")
-    assert job.main(["doctor"]) == 1 and "MY_TOKEN" in capsys.readouterr().out
+    assert gpu_job.main(["doctor"]) == 1 and "MY_TOKEN" in capsys.readouterr().out
     assert not any(c[:3] == ["compute", "instance", "create"] for c in calls(fake))
 
 
@@ -225,7 +225,7 @@ def test_a_push_carries_what_git_would_and_removes_only_what_an_earlier_push_car
     (repo / ".claude").mkdir()
     (repo / ".claude" / "settings.local.json").write_text("{}")
     assert labvm.files(repo) == [".gitignore", "new.py", "whetstone.toml"]        # no ignored files, .env or .claude
-    assert job.main(["smoke", "--keep"]) == 0
+    assert gpu_job.main(["smoke", "--keep"]) == 0
     prune = next(c[-1] for c in calls(fake) if c[0] == "ssh" and "comm -23" in c[-1])
     assert "comm -23 ~/.whetstone/files-myrepo ~/.whetstone/files-myrepo.new" in prune
     assert "(cd ~/myrepo && xargs -0 rm -f)" in prune
@@ -233,32 +233,32 @@ def test_a_push_carries_what_git_would_and_removes_only_what_an_earlier_push_car
 
 def test_a_job_whose_vm_is_taken_away_is_run_again_once(repo, fake, monkeypatch):  # noqa: F811
     codes, lost = iter([255, 0]), iter([True])
-    monkeypatch.setattr(job, "remote", lambda *a: next(codes))
+    monkeypatch.setattr(gpu_job, "remote", lambda *a: next(codes))
     monkeypatch.setattr(labvm, "_lost", lambda vm: next(lost, False))
-    assert job.main(["smoke"]) == 0
+    assert gpu_job.main(["smoke"]) == 0
     out = next((repo / "local" / "runs").iterdir())
     assert json.loads((out / "manifest.json").read_text())["attempts"] == 2
     assert labvm.VM().provider.get("lab-myrepo") is None
-    monkeypatch.setattr(job, "remote", lambda *a: 255)                          # taken away both times: the disk is kept
+    monkeypatch.setattr(gpu_job, "remote", lambda *a: 255)                          # taken away both times: the disk is kept
     monkeypatch.setattr(labvm, "_lost", lambda vm: True)
-    assert job.main(["bench"]) == 255
+    assert gpu_job.main(["bench"]) == 255
     assert labvm.VM().provider.get("lab-myrepo").state == "stopped"
 
 
 def test_the_manifest_carries_the_cost_when_the_price_is_known(repo, fake, monkeypatch):  # noqa: F811
-    assert job.main(["smoke"]) == 0
+    assert gpu_job.main(["smoke"]) == 0
     one = next((repo / "local" / "runs").iterdir())
     assert json.loads((one / "manifest.json").read_text())["cost"] is None
     monkeypatch.setenv("LAB_GPU_USD_PER_HOUR", "3.5")
-    monkeypatch.setattr(job.time, "time", iter(range(1000, 100000, 1800)).__next__)   # every reading half an hour on
-    assert job.main(["bench"]) == 0
+    monkeypatch.setattr(gpu_job.time, "time", iter(range(1000, 100000, 1800)).__next__)   # every reading half an hour on
+    assert gpu_job.main(["bench"]) == 0
     m = json.loads(next(d for d in (repo / "local" / "runs").iterdir() if d != one).joinpath("manifest.json").read_text())
     assert m["cost"] == {"usd": round(m["vm_seconds"] / 3600 * 3.5, 4), "usd_per_hour": 3.5} and m["vm_seconds"] >= 1800
 
 
 def test_a_run_on_its_own_vm_leaves_the_repos_vm_alone(repo, fake):  # noqa: F811
-    assert job.main(["smoke", "--keep"]) == 0                                   # the repo's VM, kept
-    assert job.main(["--own-vm", "smoke"]) == 0
+    assert gpu_job.main(["smoke", "--keep"]) == 0                                   # the repo's VM, kept
+    assert gpu_job.main(["--own-vm", "smoke"]) == 0
     creates = [c[c.index("--name") + 1] for c in calls(fake) if c[:3] == ["compute", "instance", "create"]]
     assert creates[0] == "lab-myrepo" and creates[1].startswith("lab-myrepo-") and len(creates) == 2
     assert labvm.VM().provider.get(creates[1]) is None                          # its own VM is always deleted
@@ -274,7 +274,7 @@ def test_a_delete_the_network_refused_is_asked_again(repo, fake, monkeypatch):  
             raise labvm.ProviderError("dial tcp: i/o timeout")
         return real(vm, keep_disk)
     monkeypatch.setattr(labvm, "stop", flaky)
-    assert job.main(["smoke"]) == 0
+    assert gpu_job.main(["smoke"]) == 0
     assert labvm.VM().provider.get("lab-myrepo") is None
 
 
@@ -283,27 +283,27 @@ def test_a_changed_setup_script_is_run_again(repo, fake):  # noqa: F811
         return next(c for c in remote(fake)[::-1] if "test -f ~/.whetstone/setup-" in c).split()[2]
     (repo / "tools").mkdir()
     (repo / "tools" / "setup.sh").write_text("echo one\n")
-    assert job.main(["smoke", "--keep"]) == 0
+    assert gpu_job.main(["smoke", "--keep"]) == 0
     first = marker()
-    assert job.main(["smoke", "--keep"]) == 0 and marker() == first
+    assert gpu_job.main(["smoke", "--keep"]) == 0 and marker() == first
     (repo / "tools" / "setup.sh").write_text("echo two\n")
-    assert job.main(["smoke", "--keep"]) == 0 and marker() != first
+    assert gpu_job.main(["smoke", "--keep"]) == 0 and marker() != first
 
 
 def test_list_shows_every_lab_vm_and_stop_all_deletes_only_this_repos(repo, fake, capsys):  # noqa: F811
     provider = labvm.VM().provider
     for name in ("lab-myrepo", "lab-myrepo-0a1b2c", "lab-myrepo2", "lab-other", "someone-elses"):
         provider.create(name, labvm.VM().keyfile, True)
-    assert job.main(["list"]) == 0
+    assert gpu_job.main(["list"]) == 0
     out = capsys.readouterr().out
     assert all(n in out for n in ("lab-myrepo ", "lab-myrepo-0a1b2c", "lab-other")) and "someone-elses" not in out
     assert "gpu-h200-sxm/1gpu-16vcpu-200gb" in out and "min left" in out
-    assert job.main(["stop", "--all"]) == 0
+    assert gpu_job.main(["stop", "--all"]) == 0
     assert sorted(r.name for r in provider.all()) == ["lab-myrepo2", "lab-other", "someone-elses"]
 
 
 def test_a_run_waits_in_line_when_the_cloud_has_no_vm_to_give(repo, fake, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(job, "QUEUE_POLL_S", 0.0)
+    monkeypatch.setattr(gpu_job, "QUEUE_POLL_S", 0.0)
     real, refusals = labvm.start, iter(["quota exceeded for compute.instance.gpu.h200", "Not enough resources"])
 
     def full(vm, spot=True, account=None):
@@ -311,8 +311,8 @@ def test_a_run_waits_in_line_when_the_cloud_has_no_vm_to_give(repo, fake, monkey
             raise labvm.ProviderError(f"nebius compute instance create: {why}")
         return real(vm, spot=spot, account=account)
     monkeypatch.setattr(labvm, "start", full)
-    assert job.main(["smoke"]) == 0 and next(refusals, None) is None
+    assert gpu_job.main(["smoke"]) == 0 and next(refusals, None) is None
     monkeypatch.setattr(labvm, "start", lambda vm, spot=True, account=None: (_ for _ in ()).throw(
         labvm.ProviderError("permission denied")))                              # any other refusal is not waited on
     with pytest.raises(SystemExit, match="permission denied"):
-        job.main(["smoke"])
+        gpu_job.main(["smoke"])

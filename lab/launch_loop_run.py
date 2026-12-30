@@ -14,7 +14,7 @@ from pathlib import Path
 
 from lab.targets import engine
 
-JOB = "lab.loop.job"
+JOB = "lab.loop.loop_run_on_vm"
 TASK = "lab/tasks/single_stream.toml"
 
 
@@ -26,12 +26,12 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     from lab.infra.cloud import vm
     from lab.kernels.run import launch
-    from lab.loop import loop, record, status
-    from lab.loop.setup import engine_ref, setup
+    from lab.loop import run_turns, record, status
+    from lab.loop.run_prerequisites import engine_ref, setup
     from lab.goal import Goal
     run = f"run-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
     try:
-        loop.plan(run, a.n, a.budget)
+        run_turns.plan(run, a.n, a.budget)
         task = (Path(a.task).resolve() if a.task else engine.ENV_ROOT / TASK).relative_to(engine.ENV_ROOT).as_posix()
         Goal.load(engine.ENV_ROOT / task, engine.ENV_ROOT)
     except (ValueError, OSError, KeyError) as e:

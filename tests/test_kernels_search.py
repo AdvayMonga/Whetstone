@@ -72,7 +72,7 @@ def test_the_search_arm_gets_the_one_model_and_openevolves_promotion():
 def test_a_search_on_the_toy_task_finds_the_speedup_and_keeps_every_program():
     from lab.kernels.evolve.run import record, retime, system_message
     from lab.kernels.evsearch.diversity import Novelty, Similar
-    from lab.kernels.evaluate import Evaluator
+    from lab.kernels.kernel_eval_tiers import Evaluator
     from lab.kernels.evsearch.loop import search
     from lab.kernels.evsearch.program import Config
     from lab.kernels.tasks import load
@@ -105,7 +105,7 @@ def test_a_search_on_the_toy_task_finds_the_speedup_and_keeps_every_program():
         assert "rsqrt" in best.code and best.metrics["correct"] == 1.0 and best.score > 3 * root.score
         assert cost == {"usd": 2.75, "model_calls": 11, "evals": 3, "generations": 2} and len(pop) == 2
         assert root.artifacts["parent_check"] == best.artifacts["parent_check"] == "passed"   # the real full check
-        from lab.kernels.evaluate import WINNER
+        from lab.kernels.kernel_eval_tiers import WINNER
         wrong = SEED.read_text().replace("    out = torch.empty_like(x)", "    return x.clone()\n    out = torch.empty_like(x)")
         assert Evaluator().fails(best.code, WINNER) is None and "correctness" in Evaluator().fails(wrong, WINNER)
         fates = [x["fate"] for line in (out / "hypotheses.jsonl").read_text().splitlines()
@@ -154,7 +154,7 @@ def test_diagnosis_facts_bound_type_and_two_shape_counters():
 def test_ncu_counters_parse_and_a_host_without_ncu_says_so():
     from lab.kernels.eval import jailed, ncu
     from lab.kernels.evsearch import context
-    from lab.kernels.evaluate import Evaluator
+    from lab.kernels.kernel_eval_tiers import Evaluator
     from lab.kernels.evsearch.program import Program
     head = ",".join(f'"{h}"' for h in ["ID", "Kernel Name", *ncu.METRICS])
     units = ",".join(['""', '""'] + ['"%"'] * len(ncu.METRICS))
@@ -531,16 +531,16 @@ def test_the_run_is_a_ledger_record_after_every_generation_under_one_run_id(monk
 
 
 def test_a_failed_ssh_session_to_the_worker_is_no_judgment(monkeypatch, tmp_path):
-    from lab.kernels.eval import evaluator
+    from lab.kernels.eval import kernel_evaluator
     (tmp_path / "cfg.json").write_text("{}")
     (tmp_path / "p.py").write_text("x = 1\n")
     monkeypatch.setenv("KERNEL_EVAL_CONFIG", str(tmp_path / "cfg.json"))
     monkeypatch.setenv("KERNEL_EVAL_SSH", json.dumps(["sh", "-c", "echo gone >&2; exit 255"]))
     try:
-        evaluator.judge_stage(str(tmp_path / "p.py"), 1)
+        kernel_evaluator.judge_stage(str(tmp_path / "p.py"), 1)
         raise AssertionError("judged")
-    except evaluator.WorkerLost as e:
+    except kernel_evaluator.WorkerLost as e:
         assert "gone" in str(e)
     monkeypatch.setenv("KERNEL_EVAL_SSH", json.dumps(["sh", "-c", "exit 3"]))
-    r = evaluator.judge_stage(str(tmp_path / "p.py"), 1)                 # the program's own failure: scored 0
+    r = kernel_evaluator.judge_stage(str(tmp_path / "p.py"), 1)                 # the program's own failure: scored 0
     assert r["metrics"]["correct"] == 0.0 and "exited 3" in r["artifacts"]["error"]

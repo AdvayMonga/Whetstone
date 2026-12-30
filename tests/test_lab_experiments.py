@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from lab import experiments
+from lab import experiment_records
 from lab.records import ledger
 pytest_plugins = ["tests.test_lab_proftools"]   # its `tb` fixture
 
@@ -22,7 +22,7 @@ def call(tb, name, args):
 
 def test_measured_tools_require_hypothesis_and_expect_in_their_schema(tb):
     specs = {s.name: s for s in tb.specs()}
-    for name in experiments.MEASURED:
+    for name in experiment_records.MEASURED:
         assert {"hypothesis_id", "expect"} <= set(specs[name].schema["required"]), name
         assert "Requires `hypothesis_id`" in specs[name].description
     assert "hypothesis_id" not in specs["test"].schema["properties"] and "hypothesis" in specs and "reflect" in specs
@@ -70,7 +70,7 @@ def test_a_measurement_carries_the_prediction_and_blocks_until_reflected(tb):
     with pytest.raises(ValueError, match="already"):
         call(tb, "reflect", {"record": rec["id"], "reflection": "again"})
     call(tb, "trace", {"hypothesis_id": h, "expect": EXPECT})          # unblocked
-    s = experiments.summary(tb.s.ledger_root, tb.s.run_id)
+    s = experiment_records.summary(tb.s.ledger_root, tb.s.run_id)
     assert len(s) == 1 and len(s[0]["measurements"]) == 2
     assert s[0]["measurements"][0]["reflection"] == "kernel_ms is not a path in a trace result" and s[0]["measurements"][0]["alternative"] == "h2"
 
@@ -82,16 +82,16 @@ def test_unmeasured_tools_need_nothing(tb):
 
 def test_outcome_gap_absolute_and_change_and_submit():
     a = {"hypothesis_id": "h", "expect": {"metric": "saturated", "value": 10.0, "unit": "absolute", "why": "w"}}
-    o = experiments.outcome("bench", a, {"metrics": {"saturated": {"value": 12.0}}}, band_pct=4.0)
+    o = experiment_records.outcome("bench", a, {"metrics": {"saturated": {"value": 12.0}}}, band_pct=4.0)
     assert o["actual"] == 12.0 and o["gap"] == 2.0 and o["gap_pct_of_expected"] == pytest.approx(20) and o["noise_band_pct"] == 4.0
     c = {"hypothesis_id": "h", "expect": {"metric": "saturated", "value": 10.0, "unit": "change_pct", "why": "w"}}
-    o = experiments.outcome("bench", c, {"metrics": {"saturated": {"value": 12.0}}}, baseline={"saturated": {"value": 10.0}})
+    o = experiment_records.outcome("bench", c, {"metrics": {"saturated": {"value": 12.0}}}, baseline={"saturated": {"value": 10.0}})
     assert o["actual"] == pytest.approx(20) and o["gap"] == pytest.approx(10)
-    o = experiments.outcome("bench", c, {"metrics": {"saturated": {"value": 12.0}}})
+    o = experiment_records.outcome("bench", c, {"metrics": {"saturated": {"value": 12.0}}})
     assert o["actual"] is None and "baseline" in o["actual_missing"] and "gap" not in o
-    o = experiments.outcome("submit", c, metrics={"saturated": {"delta_pct": 7.5, "new": 10.75}})
+    o = experiment_records.outcome("submit", c, metrics={"saturated": {"delta_pct": 7.5, "new": 10.75}})
     assert o["actual"] == 7.5 and o["gap"] == pytest.approx(-2.5)
-    o = experiments.outcome("submit", c, metrics={"bursty": {}})
+    o = experiment_records.outcome("submit", c, metrics={"bursty": {}})
     assert "not a regime" in o["actual_missing"]
 
 
@@ -116,7 +116,7 @@ def test_a_refused_call_needs_no_reflection(tb, monkeypatch):
     monkeypatch.setattr(proftools.shutil, "which", lambda n, *a, **k: None if n == "nsys" else real(n, *a, **k))
     h = call(tb, "hypothesis", {"hypothesis": "h", "rationale": "r", "layer": "kernels"}).split()[1]
     assert "refused" in call(tb, "trace", {"hypothesis_id": h, "expect": EXPECT})
-    assert experiments.pending(tb.s.ledger_root, tb.s.run_id) is None
+    assert experiment_records.pending(tb.s.ledger_root, tb.s.run_id) is None
 
 
 MECH = {"metric": "returncode", "value": 0, "unit": "absolute", "why": "the instrument exits cleanly"}
@@ -132,7 +132,7 @@ def test_mechanism_predictions_are_measured_at_their_paths(tb):
     assert hit["actual"] == 0 and hit["gap"] == 0 and hit["why"] == MECH["why"]
     assert miss["actual"] is None and "not a number" in miss["actual_missing"]
     assert "returncode expected 0 (absolute), measured 0, gap +0" in out
-    s = experiments.summary(tb.s.ledger_root, tb.s.run_id)
+    s = experiment_records.summary(tb.s.ledger_root, tb.s.run_id)
     assert s[0]["measurements"][0]["mechanism"] == x["mechanism"]
 
 
@@ -147,7 +147,7 @@ def test_refused_with_a_malformed_mechanism(tb, bad):
 def test_submit_takes_no_mechanism(tb):
     h = call(tb, "hypothesis", {"hypothesis": "h", "rationale": "r", "layer": "kernels"}).split()[1]
     with pytest.raises(ValueError, match="not taken by submit"):
-        experiments.check(tb.s.ledger_root, tb.s.run_id, "submit",
+        experiment_records.check(tb.s.ledger_root, tb.s.run_id, "submit",
                           {"hypothesis_id": h, "expect": {**EXPECT, "mechanism": [MECH]}})
 
 
@@ -157,7 +157,7 @@ def test_mechanism_change_pct_is_against_the_baseline_record():
         {**MECH, "metric": "calibrated.layers.serving.share", "unit": "change_pct", "value": 0}]}}
     result = {"calibrated": {"layers": {"runtime": {"gpu_idle_share": 0.1}, "serving": {"share": 0.2}}}}
     base = {"calibrated": {"layers": {"runtime": {"gpu_idle_share": 0.25}}}}
-    drop, nobase = experiments.outcome("bench", args, result, base_result=base)["mechanism"]
+    drop, nobase = experiment_records.outcome("bench", args, result, base_result=base)["mechanism"]
     assert drop["actual"] == pytest.approx(-60) and drop["gap"] == pytest.approx(-10)
     assert nobase["actual"] is None and "no baseline value" in nobase["actual_missing"]
 
@@ -172,7 +172,7 @@ def test_a_hypothesis_names_its_layer(tb):
             call(tb, "hypothesis", bad)
     hyp(tb, layer="runtime")
     assert next(ledger.records(tb.s.ledger_root, kind="hypothesis"))["layer"] == "runtime"
-    assert experiments.summary(tb.s.ledger_root, tb.s.run_id)[0]["layer"] == "runtime"
+    assert experiment_records.summary(tb.s.ledger_root, tb.s.run_id)[0]["layer"] == "runtime"
 
 
 def test_a_batch_is_measured_in_any_order_and_reflected_on_before_the_next(tb):
@@ -211,7 +211,7 @@ def test_a_bundle_names_its_hypotheses_and_why_they_are_independent(tb):
     with pytest.raises(ValueError, match=f"record {rec['id']}"):
         call(tb, "trace", {"hypothesis_id": h2, "expect": EXPECT})             # h2 was measured in the bundle
     call(tb, "trace", {"hypothesis_id": h3, "expect": EXPECT})
-    s = {h["id"]: h for h in experiments.summary(tb.s.ledger_root, tb.s.run_id)}
+    s = {h["id"]: h for h in experiment_records.summary(tb.s.ledger_root, tb.s.run_id)}
     assert [m["record"] for m in s[h1]["measurements"]] == [m["record"] for m in s[h2]["measurements"]] == [rec["id"]]
     assert s[h2]["measurements"][0]["bundle"] == [h2] and len(s[h3]["measurements"]) == 1
 
@@ -236,17 +236,17 @@ def test_a_profile_records_change_pct_reads_the_baselines_after_profile():
         {**MECH, "metric": "calibrated.layers.runtime.gpu_idle_share", "unit": "change_pct", "value": -50}]}}
     result = {"calibrated": {"layers": {"runtime": {"gpu_idle_share": 0.1}}}}
     base = {"profiled": {"calibrated": {"layers": {"runtime": {"gpu_idle_share": 0.2}}}}}
-    (m,) = experiments.outcome("profile", args, result, base_result=base)["mechanism"]
+    (m,) = experiment_records.outcome("profile", args, result, base_result=base)["mechanism"]
     assert m["actual"] == pytest.approx(-50) and m["gap"] == pytest.approx(0)
 
 
 def test_a_profilers_prediction_names_a_row_and_has_a_baseline_only_when_measured_the_same_way():
-    from lab import experiments
+    from lab import experiment_records
     res = {"calibrated": {"window_s": 2.0, "kernels": [{"name": "moe_gemm", "total_s": 0.5}, {"name": "attn", "total_s": 0.2}]}}
     base = {"profiled": {"calibrated": {"window_s": 1.0, "kernels": [{"name": "moe_gemm", "total_s": 1.0}]}}}
 
     def out(tool, metric, unit, **args):
-        return experiments.outcome(tool, {"hypothesis_id": "h", **args, "expect": {"metric": metric, "value": -50,
+        return experiment_records.outcome(tool, {"hypothesis_id": "h", **args, "expect": {"metric": metric, "value": -50,
                                                                                    "unit": unit, "why": "w"}}, res,
                                    base_result=base)
     assert out("trace", "calibrated.kernels.attn.total_s", "absolute")["actual"] == 0.2

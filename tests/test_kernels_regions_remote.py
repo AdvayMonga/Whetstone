@@ -177,7 +177,7 @@ def test_kernel_search_runs_a_region_and_hands_back_its_override_module(tb, monk
 
 def test_kernel_search_goes_on_after_the_workers_vm_stopped_and_came_back(tb, monkeypatch, tmp_path):
     from lab.infra.runner import worker
-    from lab.kernels.eval.evaluator import WorkerLost
+    from lab.kernels.eval.kernel_evaluator import WorkerLost
     monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
     monkeypatch.setenv("LAB_GPU_USD_PER_HOUR", "3")
     monkeypatch.setattr(pipeline, "captures", lambda t, tree, profile, *a: [tmp_path])
@@ -216,7 +216,7 @@ def test_kernel_search_goes_on_after_the_workers_vm_stopped_and_came_back(tb, mo
 
 def test_a_lost_worker_that_is_no_stopped_vm_fails_the_search(tb, monkeypatch, tmp_path):
     from lab.infra.runner import worker
-    from lab.kernels.eval.evaluator import WorkerLost
+    from lab.kernels.eval.kernel_evaluator import WorkerLost
     monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
     monkeypatch.setattr(pipeline, "captures", lambda t, tree, profile, *a: [tmp_path])
     monkeypatch.setattr(pipeline, "hold", lambda *a: nullcontext({"start": "x = 1\n"}))

@@ -12,13 +12,13 @@ from lab.configs import export, graph, onboard, propose, score, search
 from lab.configs import space as S
 from lab.configs.server import ServeError
 from lab.configs.propose import ProposalError, Proposer, history, reply
-from lab.configs.task import Task
+from lab.configs.config_search_task import Task
 from lab.configs.tree import Branch, Node, Tree
-from lab.evaluate import benchmark_score, engine_change, parse_metrics
+from lab.engine_evaluator import benchmark_score, engine_change, parse_metrics
 from evals.regimes import saturated
 from lab.goal import Benchmark, Goal
 from lab.loop import record
-from lab.loop.loop import plan
+from lab.loop.run_turns import plan
 from lab.records.remote import DirRemote
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -278,7 +278,7 @@ def test_metrics_and_benchmark(tmp_path):
 
 def test_the_evaluator_measures_only_what_passes_its_checks(tmp_path, monkeypatch):
     from evals.targets import target
-    from lab.evaluate import Evaluator
+    from lab.engine_evaluator import Evaluator
     ev = Evaluator(Goal("realistic", "goodput"), target.Target.__new__(target.Target), "vllm")
     measured = []
     monkeypatch.setattr(ev, "check", lambda url, base, work: {"passed": url == "ok", "kl": {}, "benchmark": None})
