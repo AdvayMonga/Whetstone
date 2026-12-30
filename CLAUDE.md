@@ -1,6 +1,7 @@
 # Whetstone
 
-An inference optimization system and benchmarking suite. `lab/` is the optimization system: an agent loop that
+A platform for AI research loops, with an inference optimization system and benchmarking suite on it. `whetstone/` is the
+platform: GPU VMs, the sandbox, the ledger, agent plumbing; it imports nothing from `lab/` or `evals/`. `lab/` is the optimization system: an agent loop that
 measures an inference engine on GPU VMs and improves it, plus the kernel search. `evals/` is the benchmarking suite:
 the load regimes, the correctness gate and the engine comparison. `lab` lists every command.
 

@@ -13,6 +13,8 @@ os.environ.setdefault("LAB_TARGET", str(pathlib.Path(__file__).resolve().parents
 
 from evals.targets import engine_paths  # noqa: E402
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))   # the shared helpers: fake_engine, lab_fixtures, loop_fakes
+
 _src = engine_paths.repo() / "src"
 if _src.is_dir() and str(_src) not in sys.path:
     sys.path.insert(0, str(_src))

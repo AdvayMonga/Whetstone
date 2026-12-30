@@ -130,7 +130,7 @@ the manifest keeps their hashes, so the loader still refuses a changed file.
 a mismatch, and is idempotent. Raw data never enters git (`TRACE_CACHE` overrides the cache
 dir). The build is deterministic in (seed, cached inputs, tokenizer); `--tokenizer` makes the
 pairing tokenizer a setting, and a different one is a new corpus version.
-`tests/test_lab_corpus.py` rebuilds from the cache and asserts the committed bytes (it
+`tests/evals/test_lab_corpus.py` rebuilds from the cache and asserts the committed bytes (it
 skips when the cache is absent).
 
 ## The rule

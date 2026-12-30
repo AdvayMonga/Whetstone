@@ -1,9 +1,15 @@
 # Whetstone
 
-The environment for autoresearch loops that optimize LLM inference. Point it at your inference system.
+The platform for AI research and autoresearch loops: GPU VMs, sandboxes, the run ledger and agent plumbing, with an inference-optimization lab and a benchmarking suite built on it.
 
-- **`lab/`** — the optimization system: the agent loop and its tools, the kernel search, the correctness gate, the ledger, the sandbox and cloud GPUs
-- **`evals/`** — the benchmarking suite: the real-trace corpus, the load regimes, the engine comparison, and the evals of the optimizing agent
+- **`whetstone/`** — the platform, usable from any repo; it imports nothing from `lab/` or `evals/`
+  - `gpu/`: cloud providers, one VM's lifecycle, a repo's jobs on it (`lab gpu`), nvidia-smi state
+  - `sandbox/`: the OS jail and the Linux containers untrusted code runs in
+  - `records/`: the append-only ledger, its remote store and the sync
+  - `agents/`: the metering API proxy and the progress log
+- **`lab/`** — the inference optimization system: the agent loop and its tools, the kernel search, the config search, the correctness gate
+- **`evals/`** — the benchmarking suite: the real-trace corpus, the load regimes, the engine comparison, the target specs, and the evals of the optimizing agent
+- **`tests/`** — one directory per package: `tests/whetstone`, `tests/lab`, `tests/evals`
 - **`lab gpu`** — any repo's GPU runs on a spot VM that is set up, used and deleted for it (`whetstone/gpu/gpu_job.py`):
   - `lab gpu exec CMD` and `lab gpu ssh` need nothing in the repo; `lab gpu doctor` says what the machine still needs
   - a `whetstone.toml` at the repo's root names its setup script, secrets and jobs: `lab gpu JOB` runs one (in the jail with `sandbox = true`) and brings its results to `local/runs/`

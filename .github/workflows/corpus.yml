@@ -36,4 +36,4 @@ jobs:
       - name: Corpus provenance tests
         env:
           CORPUS_REQUIRE_RAW: "1"
-        run: pytest -q tests/test_lab_corpus.py
+        run: pytest -q tests/evals/test_lab_corpus.py
