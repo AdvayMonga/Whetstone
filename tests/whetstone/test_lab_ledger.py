@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
-
+import os
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -96,8 +99,19 @@ def test_merge_keeps_legacy_findings_readable(tmp_path):
         ledger.append({"kind": "finding", "claim": "new"}, root)       # a `finding` is refused
 
 
-def test_root_is_anchored_on_the_repo_not_cwd():
-    assert ledger.ROOT.is_absolute() and ledger.ROOT.parts[-2:] == ("local", "ledger")
+def _root(tmp_path, imports, **env):
+    repo = Path(__file__).resolve().parents[2]
+    env = {k: v for k, v in os.environ.items() if k != "WHETSTONE_LEDGER"} | {"PYTHONPATH": str(repo)} | env
+    out = subprocess.run([sys.executable, "-c", f"{imports}from whetstone.records import ledger; print(ledger.ROOT)"],
+                         cwd=tmp_path, env=env, capture_output=True, text=True, check=True)
+    return Path(out.stdout.strip())
+
+
+def test_root_is_the_repo_run_from_unless_the_env_or_the_lab_names_one(tmp_path):
+    repo = Path(__file__).resolve().parents[2]
+    assert _root(tmp_path, "") == tmp_path.resolve() / "local" / "ledger"
+    assert _root(tmp_path, "", WHETSTONE_LEDGER=str(tmp_path / "x")) == tmp_path.resolve() / "x"
+    assert _root(tmp_path, "import lab; ") == repo / "local" / "ledger"          # the lab's: its checkout, not cwd
 
 
 def test_heldout_detail_cannot_hide_in_nested_or_extra_fields(tmp_path):
