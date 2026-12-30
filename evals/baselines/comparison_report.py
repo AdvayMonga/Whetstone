@@ -1,4 +1,4 @@
-"""The comparison's tables from an evals/baselines/run.py output dir: per regime and precision every engine's number,
+"""The comparison's tables from an evals/baselines/engine_comparison.py output dir: per regime and precision every engine's number,
 the winner and whether the win is clear; then the saturated curve and its score, equiv's verdicts, cold start and the client check.
 
     lab compare report DIR [--gpu-usd-per-hour 3.5] [--out report.md]

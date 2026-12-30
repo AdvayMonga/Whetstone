@@ -8,7 +8,7 @@ from pathlib import Path
 from evals.targets import target
 from lab.goal import Goal
 from lab.infra.context import peaks
-from lab.loop import measure as M
+from lab.loop import candidate_measure as M
 from lab.loop.types import Calibration
 from lab.records import ledger
 from lab.targets import engine

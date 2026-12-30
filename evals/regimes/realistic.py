@@ -1,5 +1,5 @@
 """realistic: the corpus mix as real conversation traffic, users added until it breaks; goodput in req/s."""
-from evals.loadgen import measure as M, workload as W
+from evals.loadgen import regime_measure as M, workload as W
 
 FACT = (M.REAL_TRAFFIC + " over every corpus class, at a searched sitting rate",
         "goodput, good requests/s at that rate (`sittings_per_s` beside it)", "conversational")

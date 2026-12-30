@@ -10,7 +10,7 @@ import sys
 import time
 
 from lab.kernels import run as runs
-from lab.kernels.run import launch
+from lab.kernels.run import launch_kernel_search
 
 
 def line(st: dict, vm_state: str) -> str:
@@ -37,10 +37,10 @@ def main(argv: list[str] | None = None) -> int:
     v = vm.VM(name=st["vm"])
     record = v.provider.get(v.name)
     print(line(st, record.state if record else "deleted"))
-    if launch.tidy(v, st):
+    if launch_kernel_search.tidy(v, st):
         print(f"  {v.name} deleted: billing ended")
     elif st["state"] == "running" and record is not None and record.state == "stopped":
-        missing = launch.missing()
+        missing = launch_kernel_search.missing()
         if missing:
             print("  preempted; not started again here: " + "; ".join(missing), file=sys.stderr)
             return 1
@@ -50,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  preempted; not started again here: {e}", file=sys.stderr)
             return 1
         print("  preempted: starting it again from its last saved generation", flush=True)
-        launch.go(v, run, **plan)
+        launch_kernel_search.go(v, run, **plan)
         print(f"  running again on {v.name}")
     elif st["state"] == "running" and record is None:
         print(f"  its VM is gone: `lab kernels run --run {run}` goes on from generation {st['generation']}")

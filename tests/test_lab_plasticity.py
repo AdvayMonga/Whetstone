@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from evals.plasticity import client, launch, premise, schedule, score
+from evals.plasticity import open_loop_client, plasticity_arm_run, premise, schedule, plasticity_score
 from evals.plasticity.__main__ import CONFIG
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -58,15 +58,15 @@ def test_rate_scale_shuffle_and_sessions():
 
 def test_weka_turns_share_tokens_by_hash_block():
     rec = json.loads((ROOT / "tests/fixtures/weka_tiny.jsonl").read_text().splitlines()[0])
-    a, b = client.turns(rec, "s1", 1000, 0.2, 10**6), client.turns(rec, "s2", 1000, 0.2, 10**6)
-    assert len(a) == 30 and len(client.turns(rec, "s1", 1000, 0.2, 400)) == 3     # subagent group skipped; context cap
+    a, b = open_loop_client.turns(rec, "s1", 1000, 0.2, 10**6), open_loop_client.turns(rec, "s2", 1000, 0.2, 10**6)
+    assert len(a) == 30 and len(open_loop_client.turns(rec, "s1", 1000, 0.2, 400)) == 3     # subagent group skipped; context cap
     assert a[0]["in"] == len(a[0]["prompt"]) == rec["requests"][0]["in"]
     assert a[1]["prompt"][:320] == a[0]["prompt"] + a[1]["prompt"][317:320]     # the next turn extends the last
     assert a[0]["prompt"] != b[0]["prompt"] and a[0]["think_s"] == 0 and 0 < a[1]["think_s"] <= 0.2
     log = {"messages": [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"},
                         {"role": "user", "content": "c"}], "turn_ends": [1, 3], "turn_arrivals_s": [0.0, 5.0],
            "expected_turn_output_tokens": [7, 9]}
-    t = client.turns(log, "s", 1000, 2.0, 10**6)                        # a `lab traffic import` record
+    t = open_loop_client.turns(log, "s", 1000, 2.0, 10**6)                        # a `lab traffic import` record
     assert [len(x["messages"]) for x in t] == [1, 3] and [x["out"] for x in t] == [7, 9] and t[1]["think_s"] == 2.0
 
 
@@ -99,7 +99,7 @@ def test_score_limits_attainment_retention_adaptation():
         runs += [_made("fast", "steady", seed, 0.1, only=p, slow_until=5) for p in "ab"]    # slow inside the lead-in
         runs += [_made("slow", "steady", seed, 0.15, only=p) for p in "ab"]
         runs += [_made("fast", "shift", seed, 0.1, slow_until=20), _made("slow", "shift", seed, 0.15)]
-    res = score.score(runs, k=2.0, window_s=10.0)
+    res = plasticity_score.score(runs, k=2.0, window_s=10.0)
     assert res["limits_s"]["a/c/ttft"] == near(0.2) and res["limits_s"]["b/c/e2e"] == near(0.4)
     fast, slow = (next(c for c in res["cells"] if c["arm"] == a) for a in ("fast", "slow"))
     assert fast["repeats"] == 2 and fast["phases"]["a"]["attainment"][0] == near(39 / 40)
@@ -111,8 +111,8 @@ def test_score_limits_attainment_retention_adaptation():
     assert fast["phases"]["a"]["answers_same"][0] == 1.0          # b: answers 5 to 19 differ from the steady run's
     assert fast["phases"]["b"]["answers_same"][0] == near(24 / 39) and fast["phases"]["b"]["answers_prefix"][0] == 3
     assert slow["answers_same"][0] == 1.0 and fast["answers_min"] is None
-    assert "fast" in score.table(res) and "FAIL" not in score.table(res)
-    never = score.score(runs[:4] + [_made("fast", "shift", 1, 0.1, slow_until=40)], window_s=10.0)["cells"][0]
+    assert "fast" in plasticity_score.table(res) and "FAIL" not in plasticity_score.table(res)
+    never = plasticity_score.score(runs[:4] + [_made("fast", "shift", 1, 0.1, slow_until=40)], window_s=10.0)["cells"][0]
     assert never["phases"]["b"]["adapt_s"][0] == 40.0                      # never back: the phase's length
 
 
@@ -141,16 +141,16 @@ def test_generate_run_record_score_on_the_mock(tmp_path):
                                "lead_in_s = 1.5": "lead_in_s = 0.7\nanswers_min = 0.99"})
     lib = tmp_path / "warm" / "library"
     with pytest.raises(ValueError):
-        launch.run(cfg, "mock-warm", tmp_path / "x", 1.5, 25, train=True, library=lib, port=_port())    # a test seed
-    launch.run(cfg, "mock-warm", tmp_path / "warm" / "train", 1.5, 91, train=True, library=lib, port=_port())
+        plasticity_arm_run.run(cfg, "mock-warm", tmp_path / "x", 1.5, 25, train=True, library=lib, port=_port())    # a test seed
+    plasticity_arm_run.run(cfg, "mock-warm", tmp_path / "warm" / "train", 1.5, 91, train=True, library=lib, port=_port())
     assert "agent" in json.loads((lib / "shapes.json").read_text())
     phases = schedule.order(schedule.load(cfg), False, 0)
 
     def arm(name):
         port = _port()
         for p in phases:
-            launch.run(cfg, name, tmp_path / name / f"steady-{p}", 1.5, 25, only=p, library=lib, port=port)
-        return launch.run(cfg, name, tmp_path / name / "shift", 1.5, 25, sessions="trickle", library=lib, port=port)
+            plasticity_arm_run.run(cfg, name, tmp_path / name / f"steady-{p}", 1.5, 25, only=p, library=lib, port=port)
+        return plasticity_arm_run.run(cfg, name, tmp_path / name / "shift", 1.5, 25, sessions="trickle", library=lib, port=port)
     with ThreadPoolExecutor(2) as ex:
         warm, cold = ex.map(arm, ["mock-warm", "mock-cold"])
 
@@ -166,25 +166,25 @@ def test_generate_run_record_score_on_the_mock(tmp_path):
     turns = [x["turn"] for x in rows if x["session"] == r["session"]]
     assert turns == list(range(len(turns)))                       # the resume continues where the session stopped
 
-    res = score.score(score.load(tmp_path), k=2.0, window_s=0.5)
+    res = plasticity_score.score(plasticity_score.load(tmp_path), k=2.0, window_s=0.5)
     by = {c["arm"]: c for c in res["cells"]}
     assert set(by) == {"mock-warm", "mock-cold"} and "trickle" not in by["mock-warm"]["phases"]
     assert by["mock-warm"]["attainment"][0] > by["mock-cold"]["attainment"][0] + 0.1
     assert by["mock-cold"]["adapt_s"][0] > 0 and by["mock-cold"]["retention"][0] < by["mock-warm"]["retention"][0] - 0.05
     assert by["mock-warm"]["answers_same"][0] == 1.0 and by["mock-cold"]["phases"]["chat"]["answers_same"][0] == 1.0
     assert by["mock-cold"]["answers_same"][0] < 0.99             # its answers changed while it adapted to a shift
-    assert [("FAIL" in line) for line in score.table(res).splitlines()[2:]] == [True, False]
-    print(score.table(res))
+    assert [("FAIL" in line) for line in plasticity_score.table(res).splitlines()[2:]] == [True, False]
+    print(plasticity_score.table(res))
 
 
 def test_shed_and_timeout_are_recorded(tmp_path):
     shed = _config(tmp_path, **{"--ttft-s 0.03": "--max-inflight 0"})
-    m = launch.run(shed, "mock-static", tmp_path / "shed", 1.5, 4, only="chat", port=_port())
+    m = plasticity_arm_run.run(shed, "mock-static", tmp_path / "shed", 1.5, 4, only="chat", port=_port())
     with gzip.open(tmp_path / "shed/rows.jsonl.gz", "rt") as f:
         rows = [json.loads(x) for x in f]
     assert m["requests"] == len(rows) > 0 and {r["outcome"] for r in rows} == {"shed"} and rows[0]["http"] == 503
     late = _config(tmp_path, **{"--ttft-s 0.03": "--ttft-s 5", "timeout_s = 20": "timeout_s = 0.2"})
-    launch.run(late, "mock-static", tmp_path / "late", 1.5, 4, only="chat", port=_port())
+    plasticity_arm_run.run(late, "mock-static", tmp_path / "late", 1.5, 4, only="chat", port=_port())
     with gzip.open(tmp_path / "late/rows.jsonl.gz", "rt") as f:
         rows = [json.loads(x) for x in f]
     assert {r["outcome"] for r in rows} == {"timeout"} and all(0.2 <= r["end_s"] - r["send_s"] < 1 for r in rows)

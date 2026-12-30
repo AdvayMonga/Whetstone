@@ -289,7 +289,7 @@ def main(argv: list[str] | None = None) -> int:
     from lab.kernels.eval.kernel_evaluator import seconds
     from openevolve import run_evolution
     from openevolve.config import load_config
-    from lab.kernels.evolve.llm import init_client
+    from lab.kernels.evolve.openevolve_llm import init_client
     config = load_config(a.config)
     config.prompt.system_message = system_message(task) + "\n\n" + setting(task, sets, a.device, tol)
     if "anthropic.com" in (config.llm.api_base or ""):       # Claude refuses a temperature; OpenEvolve always sends one
@@ -311,7 +311,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def usage(log: Path) -> dict:
-    """A run's model cost from the usage log `lab.kernels.evolve.llm.ClaudeCompat` appends to: {usd, model_calls}."""
+    """A run's model cost from the usage log `lab.kernels.evolve.openevolve_llm.ClaudeCompat` appends to: {usd, model_calls}."""
     rows = [json.loads(x) for x in Path(log).read_text().splitlines() if x.strip()] if Path(log).exists() else []
     return {"usd": round(sum(r["usd"] for r in rows), 4), "model_calls": len(rows)}
 

@@ -1,5 +1,5 @@
 # OpenEvolve config for kernel tasks. Models are reached through Anthropic's OpenAI-compatible endpoint with the key
-# from $ANTHROPIC_API_KEY (lab.kernels.evolve.run maps it). A fast model proposes most edits, a strong one the rest.
+# from $ANTHROPIC_API_KEY (lab.kernels.evolve.openevolve_run maps it). A fast model proposes most edits, a strong one the rest.
 max_iterations: 20
 checkpoint_interval: 10
 random_seed: 42

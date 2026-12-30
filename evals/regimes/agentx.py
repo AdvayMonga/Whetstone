@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from evals.loadgen import measure as M
+from evals.loadgen import regime_measure as M
 
 FACT = ("InferenceX's AgentX through AIPerf: recorded coding-agent sessions (long contexts, mostly cached, think time "
         "between turns) replayed closed loop by a number of agent clients for 900 s each; one client count at the "

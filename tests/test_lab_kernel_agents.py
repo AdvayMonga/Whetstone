@@ -39,7 +39,7 @@ def test_the_best_scores_above_one_above_the_best_and_passes_the_full_check(tmp_
 
 
 def test_agents_judge_their_programs_and_the_run_ends_with_a_record(tmp_path, monkeypatch):
-    from lab.kernels.evolve.run import prepare, tolerances
+    from lab.kernels.evolve.openevolve_run import prepare, tolerances
     from lab.kernels.tasks import load, shapes
     from lab.records import ledger
     for k in ("KERNEL_EVAL_CONFIG", "KERNELS_EVAL_LOG"):
@@ -73,7 +73,7 @@ def test_agents_judge_their_programs_and_the_run_ends_with_a_record(tmp_path, mo
 
 def test_no_file_an_arm_can_reach_holds_a_held_out_shape(tmp_path, monkeypatch):
     monkeypatch.setenv("LAB_NO_JAIL", "1")
-    from lab.kernels import ab
+    from lab.kernels import kernel_search_ab
     from lab.kernels.tasks import load
     from lab.kernels.tasks.shapes import seen_only
     t = load("toy_rmsnorm")
@@ -88,14 +88,14 @@ def test_no_file_an_arm_can_reach_holds_a_held_out_shape(tmp_path, monkeypatch):
         given = json.loads(Path(a.shapes).read_text())
         texts = [p.read_text() for p in tmp_path.rglob("*") if p.is_file()]
         found.append((given["heldout"], [h for h in held if any(json.dumps(h) in x for x in texts)]))
-        (out / "best_program.py").write_text((Path(ab.__file__).parent / "evolve/seeds/toy_rmsnorm.py").read_text())
+        (out / "best_program.py").write_text((Path(kernel_search_ab.__file__).parent / "evolve/seeds/toy_rmsnorm.py").read_text())
         return {"ledger": None}
-    saved = dict(ab.ARMS)
-    ab.ARMS["kernels.agents"] = arm
+    saved = dict(kernel_search_ab.ARMS)
+    kernel_search_ab.ARMS["kernels.agents"] = arm
     try:
-        assert ab.main(["--task", t.name, "--out", str(tmp_path / "ab"), "--device", "cpu", "--seeds", "2"], sets=sets) == 0
+        assert kernel_search_ab.main(["--task", t.name, "--out", str(tmp_path / "ab"), "--device", "cpu", "--seeds", "2"], sets=sets) == 0
     finally:
-        ab.ARMS.update(saved)
+        kernel_search_ab.ARMS.update(saved)
     assert found == [([], []), ([], [])]                      # the second seed ran before the first was gated
     rows = json.loads((tmp_path / "ab" / "ab.json").read_text())
     assert len(rows) == 2 and all(r["heldout_speedup"] > 0 and r["gates_passed"] for r in rows)

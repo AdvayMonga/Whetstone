@@ -1,7 +1,7 @@
 """offline: every record at once (MLPerf Offline); output tokens/s, no latency limit."""
 import random
 
-from evals.loadgen import measure as M, workload as W
+from evals.loadgen import regime_measure as M, workload as W
 from evals.loadgen.runner import summarize
 
 FACT = ("every record of every corpus class at once, closed loop with as many clients as records",

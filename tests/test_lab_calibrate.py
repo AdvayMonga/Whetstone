@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from lab.infra.context import calibrate
+from lab.infra.context import ceiling_context
 from evals.targets import target
 from tests.test_validity_ceiling import QWEN3_30B_A3B
 
@@ -24,12 +24,12 @@ def results(regime="single_stream", objective="tpot_p99_s", value=0.02, better="
 
 @pytest.fixture
 def t(monkeypatch):
-    monkeypatch.setattr(calibrate, "model_config", lambda model: QWEN3_30B_A3B)
+    monkeypatch.setattr(ceiling_context, "model_config", lambda model: QWEN3_30B_A3B)
     return target.load()
 
 
 def test_results_get_ceiling_pct_and_shape(t):
-    cal = calibrate.calibrate_results(results(), rows(), t, GPU, "short", "seen")["single_stream"]
+    cal = ceiling_context.calibrate_results(results(), rows(), t, GPU, "short", "seen")["single_stream"]
     assert cal["value"] == 0.02 and cal["ceiling"] < 0.02 and 0 < cal["pct_of_ceiling"] < 100
     assert cal["bound"] == "memory" and cal["peaks_source"] == "spec" and cal["shape"]["prompt_tokens_mean"] == 600
     assert cal["fingerprint"]["gpu"] == "NVIDIA H200" and cal["fingerprint"]["w_dtype"] == "bf16"
@@ -37,15 +37,15 @@ def test_results_get_ceiling_pct_and_shape(t):
 
 
 def test_missing_inputs_are_named_not_guessed(t, monkeypatch):
-    no_gpu = calibrate.calibrate_results(results(), rows(), t, None, "short", "seen")["single_stream"]
+    no_gpu = ceiling_context.calibrate_results(results(), rows(), t, None, "short", "seen")["single_stream"]
     assert no_gpu["ceiling"] is None and "peaks" in no_gpu["ceiling_missing"]
-    no_rows = calibrate.calibrate_results(results(), [], t, GPU, "short", "seen")["single_stream"]
+    no_rows = ceiling_context.calibrate_results(results(), [], t, GPU, "short", "seen")["single_stream"]
     assert no_rows["ceiling"] is None and "prompt token" in no_rows["ceiling_missing"]
-    ratio = calibrate.calibrate_results(results("bursty", "speedup", 1.2, "higher"), rows("bursty"), t, GPU,
+    ratio = ceiling_context.calibrate_results(results("bursty", "speedup", 1.2, "higher"), rows("bursty"), t, GPU,
                                         "short", "seen")["bursty"]
     assert ratio["ceiling"] is None and "no physical bound" in ratio["ceiling_missing"]
-    monkeypatch.setattr(calibrate, "model_config", lambda model: None)
-    assert "model config" in calibrate.calibrate_results(results(), rows(), t, GPU, "short", "seen")["single_stream"]["ceiling_missing"]
+    monkeypatch.setattr(ceiling_context, "model_config", lambda model: None)
+    assert "model config" in ceiling_context.calibrate_results(results(), rows(), t, GPU, "short", "seen")["single_stream"]["ceiling_missing"]
 
 
 def test_nsys_kernel_and_api_time_against_the_window(tmp_path):
@@ -58,15 +58,15 @@ def test_nsys_kernel_and_api_time_against_the_window(tmp_path):
         "Time (%),Total Time (ns),Count,Operation\n100.0,100000000,4,[CUDA memcpy Host-to-Device]\n")
     (tmp_path / "stats_cuda_api_sum.csv").write_text(
         "Time (%),Total Time (ns),Num Calls,Name\n90.0,900000000,36,cudaStreamSynchronize\n")
-    n = calibrate.calibrate_nsys(tmp_path, ranged=True)
+    n = ceiling_context.calibrate_nsys(tmp_path, ranged=True)
     assert n["kernel_s"] == pytest.approx(1.0) and n["launches"] == 400 and n["kernel_share_of_window"] == pytest.approx(0.5)
     assert n["kernels"][0]["name"] == "moe_gemm" and n["kernels"][0]["share_of_kernel_time"] == pytest.approx(0.75)
     assert n["kernels"][0]["share_of_window"] == pytest.approx(0.375) and n["memcpy_s"] == pytest.approx(0.1)
     assert n["cuda_api"] == [{"name": "cudaStreamSynchronize", "total_s": pytest.approx(0.9), "count": 36}]
-    assert calibrate.calibrate_nsys(tmp_path, ranged=True)["window_s"] == 2.0
-    free = calibrate.calibrate_nsys(tmp_path, ranged=False)
+    assert ceiling_context.calibrate_nsys(tmp_path, ranged=True)["window_s"] == 2.0
+    free = ceiling_context.calibrate_nsys(tmp_path, ranged=False)
     assert free["window_s"] is None and free["kernel_share_of_window"] is None and "capture-range" in free["window_missing"]
-    assert calibrate.calibrate_nsys(tmp_path / "bundle", ranged=True) is None
+    assert ceiling_context.calibrate_nsys(tmp_path / "bundle", ranged=True) is None
 
 
 def test_pyspy_samples_per_thread_and_function(tmp_path):
@@ -76,11 +76,11 @@ def test_pyspy_samples_per_thread_and_function(tmp_path):
     (tmp_path / "bundle" / "b1" / "pyspy.speedscope.json").write_text(json.dumps({"shared": {"frames": frames}, "profiles": [
         {"type": "sampled", "name": "Thread 1 \"MainThread\"", "samples": [[0, 1], [0, 1], [0, 2]], "weights": [1, 1, 1]},
         {"type": "sampled", "name": "Thread 2 \"scheduler\"", "samples": [[2]], "weights": [1]}]}))
-    p = calibrate.calibrate_pyspy(tmp_path)
+    p = ceiling_context.calibrate_pyspy(tmp_path)
     assert p["samples"] == 4 and p["threads"][0] == {"name": "Thread 1 \"MainThread\"", "samples": 3, "share": 0.75}
     assert [(f["function"], f["share"]) for f in p["self"]] == [("step", 0.5), ("wait", 0.5)]
     assert p["total"][0]["function"] == "run" and p["total"][0]["share"] == 0.75
-    assert calibrate.calibrate_pyspy(tmp_path / "bundle") is None
+    assert ceiling_context.calibrate_pyspy(tmp_path / "bundle") is None
 
 
 def test_kernel_shares_and_ncu_rates(tmp_path):
@@ -89,28 +89,28 @@ def test_kernel_shares_and_ncu_rates(tmp_path):
     (b / "meta.json").write_text(json.dumps({"window": {"wall_s": 2.0}}))
     (b / "kernels.json").write_text(json.dumps({"kernels": [
         {"name": "decode_attn", "count": 10, "total_us": 1_000_000}, {"name": "gemm", "count": 5, "total_us": 500_000}]}))
-    k = calibrate.calibrate_kernels(b, GPU)
+    k = ceiling_context.calibrate_kernels(b, GPU)
     assert k["kernels"][0]["share_of_window"] == pytest.approx(0.5) and k["kernel_share_total"] == pytest.approx(0.75)
-    assert calibrate.calibrate_kernels(tmp_path, GPU) is None
+    assert ceiling_context.calibrate_kernels(tmp_path, GPU) is None
     csvp = tmp_path / "metrics.csv"
     csvp.write_text('"ID","Kernel Name","gpu__time_duration.sum","dram__bytes.sum.per_second"\n'
                     '"","","us","Tbyte/s"\n"0","gemm","12.5","2.4"\n"1","gemm","12.0","2.0"\n')
-    n = calibrate.calibrate_ncu(csvp, GPU)
+    n = ceiling_context.calibrate_ncu(csvp, GPU)
     assert [round(x["pct_of_bandwidth_peak"]) for x in n["launches"]] == [50, 42] and n["launches"][0]["duration_unit"] == "us"
-    assert calibrate.calibrate_ncu(csvp, None)["launches"][0]["pct_of_bandwidth_peak"] is None
+    assert ceiling_context.calibrate_ncu(csvp, None)["launches"][0]["pct_of_bandwidth_peak"] is None
 
 
 def test_facts_for_the_brief(t):
-    f = calibrate.facts(t, GPU)
+    f = ceiling_context.facts(t, GPU)
     assert f["peaks"]["source"] == "spec" and f["model"]["active_params"] > 2.9e9
     assert 0.001 < f["floors_s"]["decode_step_batch1_ctx1k"] < 0.003
-    assert calibrate.facts(t, None)["peaks"] is None
+    assert ceiling_context.facts(t, None)["peaks"] is None
 
 
 def test_calibration_never_raises_and_invalid_values_say_why(t, monkeypatch):
-    bad = calibrate.calibrate_results([{"regime": "x"}], [], t, GPU, "short", "seen")
+    bad = ceiling_context.calibrate_results([{"regime": "x"}], [], t, GPU, "short", "seen")
     assert "calibration failed" in bad["error"]
-    inv = calibrate.calibrate_results([{**results()[0], "valid": False, "invalid_reasons": ["3 silent drops"]}], rows(),
+    inv = ceiling_context.calibrate_results([{**results()[0], "valid": False, "invalid_reasons": ["3 silent drops"]}], rows(),
                                       t, GPU, "short", "seen")["single_stream"]
     assert inv["value"] is None and "3 silent drops" in inv["value_missing"]
 
@@ -119,16 +119,16 @@ def test_ncu_units_and_odd_cells(tmp_path):
     p = tmp_path / "metrics.csv"
     p.write_text('"ID","Kernel Name","gpu__time_duration.sum","dram__bytes.sum.per_second"\n'
                  '"","","usecond","Gbyte/second"\n"0","gemm","1,250.5","2,400"\n"1","gemm","n/a",""\n')
-    n = calibrate.calibrate_ncu(p, GPU)["launches"]
+    n = ceiling_context.calibrate_ncu(p, GPU)["launches"]
     assert n[0]["duration"] == 1250.5 and round(n[0]["pct_of_bandwidth_peak"]) == 50
     assert n[1]["duration"] is None and n[1]["pct_of_bandwidth_peak"] is None
 
 
 def test_uncached_prompt_tokens_come_from_the_server_or_not_at_all():
     full = [{**r, "cached_tokens": 450} for r in rows()]
-    assert calibrate.shape_from_rows(full).uncached_prompt_tokens_mean == 150
+    assert ceiling_context.shape_from_rows(full).uncached_prompt_tokens_mean == 150
     partial = full[:5] + rows()[5:]
-    assert calibrate.shape_from_rows(partial).uncached_prompt_tokens_mean is None
+    assert ceiling_context.shape_from_rows(partial).uncached_prompt_tokens_mean is None
 
 
 def test_heldout_aggregate_context_uses_the_seen_ceiling_only():

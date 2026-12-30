@@ -15,7 +15,7 @@ from lab.budget import Budget
 from lab.session import Session
 from lab.tools import Toolbox
 from lab.workspace import Workspace
-from evals.loadgen import measure
+from evals.loadgen import regime_measure
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lab_fixtures import make_repo  # noqa: E402
@@ -65,7 +65,7 @@ dir = "{tmp_path / 'no-corpus'}"
 
 
 def _reference(url: str, out: Path, n: int = 40):
-    from lab.gate.correctness import run as crun
+    from lab.gate.correctness import gate_run as crun
     items = [{"id": f"mc-{k}", "task": "mmlu_pro", "gold": "C", "max_tokens": 6,
               "messages": [{"role": "user", "content": f"question {k} pick one"}]} for k in range(n)]
     crun.reference(url, "fake", out, items, Enc(), top_k=3, div_n=8, concurrency=4)
@@ -104,13 +104,13 @@ def lab(tmp_path, monkeypatch):
     tb.serve_jailed = False
     tb.bench_default_regimes = ("single_stream",)
     from evals.loadgen import runner
-    saved, think, lag = dict(measure.TIERS["min"]), measure.ARRIVALS, runner.MAX_CLIENT_LAG_S
+    saved, think, lag = dict(regime_measure.TIERS["min"]), regime_measure.ARRIVALS, runner.MAX_CLIENT_LAG_S
     runner.MAX_CLIENT_LAG_S = 0.05      # a loose lag bound for wiring tests
-    measure.TIERS["min"].update(probe_s=1.0, final_s=1.5)
-    measure.TIERS["full"].update(probe_s=1.0, final_s=1.5)
-    measure.ARRIVALS = fast_arrivals()
+    regime_measure.TIERS["min"].update(probe_s=1.0, final_s=1.5)
+    regime_measure.TIERS["full"].update(probe_s=1.0, final_s=1.5)
+    regime_measure.ARRIVALS = fast_arrivals()
     yield tb, s
-    measure.TIERS["min"].update(saved); measure.TIERS["full"].update(probe_s=60.0, final_s=600.0); measure.ARRIVALS = think
+    regime_measure.TIERS["min"].update(saved); regime_measure.TIERS["full"].update(probe_s=60.0, final_s=600.0); regime_measure.ARRIVALS = think
     runner.MAX_CLIENT_LAG_S = lag
     target._cache.clear()
 
@@ -176,7 +176,7 @@ def test_equiv_judges_against_the_reference(lab):
     from lab.infra.runner import artifacts
     rows = artifacts.load(rec, s.ledger_root)["client_rows"]
     assert len(rows) == 40 and all("text" not in r for r in rows)
-    from lab.gate.correctness.run import TRACE_PREFIX
+    from lab.gate.correctness.gate_run import TRACE_PREFIX
     joined = artifacts.joined(rec, s.ledger_root, prefix=TRACE_PREFIX)
     assert all(j["engine"] for j in joined)                    # every gate request has its engine row
 

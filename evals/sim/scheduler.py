@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from evals.loadgen.client import Row
+from evals.loadgen.timed_chat_request import Row
 
 EOS = -1
 

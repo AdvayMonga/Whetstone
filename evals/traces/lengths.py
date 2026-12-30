@@ -69,7 +69,7 @@ def measure(url: str, model: str, chat_kwargs: dict, corpus_dir: Path = CORPUS_D
             attempts: int = 3, log: Path | None = None) -> Lengths:
     """The served reference's completion tokens for every record and turn prefix, resuming from `log`.
     Raises after every request was tried when any failed `attempts` times."""
-    from evals.loadgen.client import Request, send
+    from evals.loadgen.timed_chat_request import Request, send
     m = load_manifest(corpus_dir)
     traces = _traces(corpus_dir, m)
     log = log or REPO_ROOT / "local" / f"corpus-lengths-{m.corpus_version[:12]}.jsonl"

@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable, Protocol
 
-from . import client
+from . import gate_client
 from .checks import length_ratio
 from .divergence import Position, compare_positions, divergence_summary
 from .flips import flip_test
@@ -61,14 +61,14 @@ def _retrying(fn, *args, **kw):
 
 
 def collect(url: str, model: str, items: list[dict], out: Path, concurrency: int = 128,
-            api: client.Api = client.DEFAULT) -> dict[str, dict]:
+            api: gate_client.Api = gate_client.DEFAULT) -> dict[str, dict]:
     """Greedy answers for every item, resumable; an item that fails after retries is recorded with `error`."""
     done = {r["id"]: r for r in _jsonl_read(out) if not r.get("error")}
     todo = [it for it in items if it["id"] not in done]
 
     def one(it):
         try:
-            g = _retrying(client.generate, url, model, it["messages"], it.get("max_tokens", 2048), api,
+            g = _retrying(gate_client.generate, url, model, it["messages"], it.get("max_tokens", 2048), api,
                           trace_id=f"{TRACE_PREFIX}-{it['id']}")
         except Exception as e:
             g = {"text": "", "completion_tokens": None, "finish_reason": None, "error": f"{type(e).__name__}: {e}"[:200]}
@@ -99,7 +99,7 @@ def sequences(items: list[dict], outputs: dict[str, dict], encoder: Encoder, div
 
 
 def reference(url: str, model: str, out_dir: str | Path, items: list[dict], encoder: Encoder, top_k: int = 20,
-              div_n: int = 400, concurrency: int = 128, api: client.Api = client.DEFAULT) -> dict:
+              div_n: int = 400, concurrency: int = 128, api: gate_client.Api = gate_client.DEFAULT) -> dict:
     out = Path(out_dir); out.mkdir(parents=True, exist_ok=True)
     _jsonl_write(out / "items.jsonl", items)
     outputs = collect(url, model, items, out / "outputs.jsonl", concurrency, api)
@@ -110,7 +110,7 @@ def reference(url: str, model: str, out_dir: str | Path, items: list[dict], enco
     seqs = sequences(items, outputs, encoder, div_n)
 
     def score(s):
-        pos = _retrying(client.score_tokens, url, model, s["ids"], s["start"], top_k, api)
+        pos = _retrying(gate_client.score_tokens, url, model, s["ids"], s["start"], top_k, api)
         return {**s, "ref": [[q.token, q.logprob, {str(k): v for k, v in q.top.items()}] for q in pos]}
 
     with ThreadPoolExecutor(_score_concurrency(concurrency)) as ex:
@@ -128,7 +128,7 @@ def _score_concurrency(concurrency: int) -> int:
     return max(1, concurrency // 4)
 
 
-def _divergence(ref: Path, url: str, model: str, top_k: int, api: client.Api, workers: int) -> tuple:
+def _divergence(ref: Path, url: str, model: str, top_k: int, api: gate_client.Api, workers: int) -> tuple:
     """(summary or None, unscored): the candidate scored teacher-forced on the reference's own sequences."""
     seqs = _jsonl_read(ref / "sequences.jsonl")
     unscored: list[str] = []
@@ -136,8 +136,8 @@ def _divergence(ref: Path, url: str, model: str, top_k: int, api: client.Api, wo
     def comp(s):
         try:
             return compare_positions(_positions(s["ref"]),
-                                     _retrying(client.score_tokens, url, model, s["ids"], s["start"], top_k, api))
-        except client.NoLogprobs:
+                                     _retrying(gate_client.score_tokens, url, model, s["ids"], s["start"], top_k, api))
+        except gate_client.NoLogprobs:
             raise
         except Exception as e:
             unscored.append(f"{s['id']}: {type(e).__name__}: {e}"[:200])
@@ -146,7 +146,7 @@ def _divergence(ref: Path, url: str, model: str, top_k: int, api: client.Api, wo
     try:
         with ThreadPoolExecutor(workers) as ex:
             scored = [c for c in ex.map(comp, seqs) if c is not None]
-    except client.NoLogprobs as e:
+    except gate_client.NoLogprobs as e:
         return None, [str(e)]
     div = divergence_summary(scored) if scored else None
     if div is not None:
@@ -157,7 +157,7 @@ def _divergence(ref: Path, url: str, model: str, top_k: int, api: client.Api, wo
 def candidate(ref_dir: str | Path, url: str, model: str, out_path: str | Path, encoder: Encoder,
               thresholds: Thresholds | None = None, concurrency: int = 128,
               score_item: Callable | None = None, config: dict | None = None,
-              api: client.Api = client.DEFAULT) -> dict:
+              api: gate_client.Api = gate_client.DEFAULT) -> dict:
     from .tasks import score_item as default_score
     score_item = score_item or default_score
     th = thresholds or Thresholds()

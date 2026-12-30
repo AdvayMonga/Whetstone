@@ -1,7 +1,7 @@
 """saturated: closed-loop concurrency sweep; goodput in req/s and the throughput vs speed-per-user curve."""
 import random
 
-from evals.loadgen import measure as M, workload as W
+from evals.loadgen import regime_measure as M, workload as W
 from evals.loadgen.runner import CONVERSATIONAL, INTERACTIVE, summarize
 
 FACT = ("closed loop at doubling concurrency over every corpus class, then bisected between the last "

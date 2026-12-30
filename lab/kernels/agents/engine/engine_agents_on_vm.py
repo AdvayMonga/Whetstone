@@ -3,7 +3,7 @@
 run folder and the ledger go to the store every SAVE_S and at each stage; the VM stops itself at the end, also after a failure and before its deadline (`lab kernels status` deletes
 it). `lab kernels run --task engine:USD` starts it and sends the secrets on stdin (JSON).
 
-  python -m lab.kernels.agents.engine.job --run RUN --task engine:USD --regime R --vm NAME --instance ID --deadline EPOCH
+  python -m lab.kernels.agents.engine.engine_agents_on_vm --run RUN --task engine:USD --regime R --vm NAME --instance ID --deadline EPOCH
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from pathlib import Path
 from evals.targets import target
 from lab.kernels import run as runs
 from lab.kernels.agents.engine import agents, board, finish
-from lab.kernels.run.job import MARGIN_S, Job, detach
+from lab.kernels.run.kernel_search_on_vm import MARGIN_S, Job, detach
 from lab.records import ledger, sync
 from lab.targets import engine
 
@@ -62,7 +62,7 @@ def experiment(run: str, task: str, regime: str, out: Path, scratch: Path, stage
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m lab.kernels.agents.engine.job", description=__doc__.split("\n")[0])
+    ap = argparse.ArgumentParser(prog="python -m lab.kernels.agents.engine.engine_agents_on_vm", description=__doc__.split("\n")[0])
     for name in ("run", "task", "regime", "vm", "instance"):
         ap.add_argument(f"--{name}", required=True)
     ap.add_argument("--deadline", type=float, required=True, help="epoch seconds by which the VM is stopped")

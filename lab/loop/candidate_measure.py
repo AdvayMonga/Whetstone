@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 from evals.targets import target
-from lab.infra.context import calibrate, layers
+from lab.infra.context import ceiling_context, layers
 from lab.loop.types import Calibration, Candidate, Measurement
 from lab.records import ledger
 
@@ -35,7 +35,7 @@ def profile(wk, tree: Path, out: Path, t: target.Target, root: Path) -> dict:
     _drop_links(files)
     blob = ledger.put_blob(files, root)
     return {"bundle": blob, "layers": layers.from_bundle(root / blob, t, r.get("gpu")),
-            "kernels": calibrate.calibrate_kernels(root / blob, r.get("gpu"))}
+            "kernels": ceiling_context.calibrate_kernels(root / blob, r.get("gpu"))}
 
 
 def measured(r: dict, prof: dict, seconds: float) -> Measurement:

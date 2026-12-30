@@ -9,7 +9,7 @@ import shutil
 import time
 from pathlib import Path
 
-from lab.infra.context import calibrate, layers
+from lab.infra.context import ceiling_context, layers
 from lab.infra.runner import profiles, serve
 from evals.targets import target
 from lab.agent import ToolSpec
@@ -69,7 +69,7 @@ def _head(path: Path | None) -> str:
 
 def instrument(kind: str, args: dict) -> dict:
     """One instrument from validated args, as a dict: its binary (None for torch), `wrap(exe, out)` (its command
-    before the engine's), `run(exe)` (lab.profile.profile.run's profiler arguments), `post(exe, out)` -> (argv, stdout
+    before the engine's), `run(exe)` (lab.profile.served_engine_profile.run's profiler arguments), `post(exe, out)` -> (argv, stdout
     file), the `summary` glob and `bundle_only`."""
     workload(args)
     if kind == "profile":
@@ -173,15 +173,15 @@ class ProfTools:
         path = self.s.ledger_root / blob
         try:
             if tool == "profile":
-                cal = calibrate.calibrate_kernels(path, gpu)
+                cal = ceiling_context.calibrate_kernels(path, gpu)
                 if cal is not None:
                     cal["layers"] = layers.from_bundle(path, target.load(), gpu)
                 return cal
             if tool == "kernel":
-                return calibrate.calibrate_ncu(path / "metrics.csv", gpu)
+                return ceiling_context.calibrate_ncu(path / "metrics.csv", gpu)
             if tool == "trace":
-                return calibrate.calibrate_nsys(path, any("cudaProfilerApi" in f for f in _flags(args, "nsys_args", NSYS_FLAGS)))
-            return calibrate.calibrate_pyspy(path)
+                return ceiling_context.calibrate_nsys(path, any("cudaProfilerApi" in f for f in _flags(args, "nsys_args", NSYS_FLAGS)))
+            return ceiling_context.calibrate_pyspy(path)
         except Exception as e:                   # noqa: BLE001
             return {"error": f"calibration failed: {type(e).__name__}: {e}"}
 

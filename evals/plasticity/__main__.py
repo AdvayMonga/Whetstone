@@ -12,7 +12,7 @@ import argparse
 import json
 from pathlib import Path
 
-from . import launch, premise, schedule, score
+from . import plasticity_arm_run, premise, schedule, plasticity_score
 
 CONFIG = Path(__file__).with_name("plasticity.toml")
 
@@ -54,20 +54,20 @@ def main():
         print(json.dumps(schedule.generate(schedule.load(a.config), a.phase_s, a.seed, a.rate, a.shuffled, a.sessions,
                                            a.only), indent=1))
     elif a.cmd == "run":
-        m = launch.run(a.config, a.arm, a.out, a.phase_s, a.seed, a.rate, a.shuffled, a.sessions, a.only, a.train, a.library,
+        m = plasticity_arm_run.run(a.config, a.arm, a.out, a.phase_s, a.seed, a.rate, a.shuffled, a.sessions, a.only, a.train, a.library,
                        args=a.args)
         print(json.dumps({"requests": m["requests"], "headroom": m["headroom"], "out": str(a.out)}))
     elif a.cmd == "premise":
         premise.run(a.config, a.arm, a.out, a.phase_s, a.seed)
-        print(premise.table(score.load(a.out))[0])
+        print(premise.table(plasticity_score.load(a.out))[0])
     else:
         root = a.out if a.cmd == "sweep" else a.dir
         if a.cmd == "sweep":
-            launch.sweep(a.config, root, a.arms and a.arms.split(","))
-        res = score.score(score.load(root), a.k, a.window)
+            plasticity_arm_run.sweep(a.config, root, a.arms and a.arms.split(","))
+        res = plasticity_score.score(plasticity_score.load(root), a.k, a.window)
         out = a.json if a.cmd == "score" and a.json else root / "scores.json"
         out.write_text(json.dumps(res, indent=1))
-        print(score.table(res))
+        print(plasticity_score.table(res))
 
 
 if __name__ == "__main__":

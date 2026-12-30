@@ -9,7 +9,7 @@ import time
 import urllib.parse
 from pathlib import Path
 
-from evals.loadgen.client import _lines
+from evals.loadgen.timed_chat_request import _lines
 
 LAG_OK_S = 0.005        # the client kept its send times when the p99 send lag is within this
 LEAD_S = 0.1            # a request's connection is opened this long before its send time

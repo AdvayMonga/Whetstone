@@ -1,5 +1,5 @@
 """mixed_2: the mixed_2 trace, traffic switching kinds, at a growing multiple of its real rate."""
-from evals.loadgen import measure as M
+from evals.loadgen import regime_measure as M
 
 from . import fact, replay
 

@@ -34,7 +34,7 @@ class Server:
     @contextmanager
     def serve(self, config: Config, work: Path, port: int = 8100):
         """The engine serving `config` until the block ends; yields its URL. Raises ServeError if it never serves."""
-        from evals.baselines.run import gpu_free
+        from evals.baselines.engine_comparison import gpu_free
         work.mkdir(parents=True, exist_ok=True)
         if not gpu_free():
             raise RuntimeError("the GPU is still held by another process")

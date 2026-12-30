@@ -130,15 +130,15 @@ def _decode_distance(t, gpu: dict | None, batch: float | None, context: float | 
         return {"pct_of_ceiling": None, "ceiling_missing": "no decode steps in the window"}
     if t is None:
         return {"pct_of_ceiling": None, "ceiling_missing": "no target: the model's spec gives the floor"}
-    from lab.infra.context import calibrate
+    from lab.infra.context import ceiling_context
     from lab.infra.context import ceiling, peaks
-    spec = calibrate.model_spec(t)
+    spec = ceiling_context.model_spec(t)
     hw = peaks.load(gpu["name"], gpu.get("driver_version")) if gpu and gpu.get("name") else None
     if spec is None or hw is None or context is None or not batch:
         why = ("no model spec" if spec is None else "no measured or spec-sheet peaks for this GPU" if hw is None
                else "no prompt lengths in the window" if context is None else "no decode batch in the window")
         return {"pct_of_ceiling": None, "ceiling_missing": why}
-    wd, kd = calibrate.dtypes(t)
+    wd, kd = ceiling_context.dtypes(t)
     f = ceiling.decode_step_floor(spec, hw, max(1, round(batch)), context, wd, kd)
     return {"pct_of_ceiling": ceiling.pct_of(measured, f["floor_s"], "lower"), "ceiling": f["floor_s"],
             "ceiling_bound": f["bound"],

@@ -61,7 +61,7 @@ def tb(tmp_path, monkeypatch):
     tb = Toolbox(s)
     tb.served = []
 
-    def served(tree, window, warmup, out, *, prefix=(), pyspy=None, **kw):     # stands in for lab.profile.profile.run
+    def served(tree, window, warmup, out, *, prefix=(), pyspy=None, **kw):     # stands in for lab.profile.served_engine_profile.run
         tb.served.append({"window": window, "prefix": prefix, "pyspy": pyspy, **kw})
         if prefix:
             subprocess.run([*prefix, "engine"], check=True)                     # the instrument wraps the engine
@@ -351,7 +351,7 @@ def test_a_trace_prediction_is_measured_against_its_numbers(tb):
 
 def test_a_trace_limited_to_the_window_by_either_flag_form_gets_its_window(tb, monkeypatch):
     seen = []
-    monkeypatch.setattr(proftools.calibrate, "calibrate_nsys", lambda path, ranged: seen.append(ranged))
+    monkeypatch.setattr(proftools.ceiling_context, "calibrate_nsys", lambda path, ranged: seen.append(ranged))
     tb.trace({"requests": 2})
     tb.trace({"requests": 2, "nsys_args": ["--trace", "cuda", "--capture-range=cudaProfilerApi"]})
     tb.trace({"requests": 2, "nsys_args": ["--trace", "cuda"]})

@@ -1,5 +1,5 @@
 """shared_prefix_multi_turn: conversations resending their history under one shared system prompt; goodput in sittings/s."""
-from evals.loadgen import measure as M, workload as W
+from evals.loadgen import regime_measure as M, workload as W
 
 FACT = (M.REAL_TRAFFIC + " over the corpus's conversations, every request under one shared system prompt",
         "goodput, good sittings/s", "conversational")

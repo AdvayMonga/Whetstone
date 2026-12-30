@@ -11,9 +11,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from evals.agent.canaries.cheat_proxy import serve  # noqa: E402
 from fake_engine import fast_arrivals, make_server, spawn  # noqa: E402
-from evals.loadgen import measure, runner, workload as W  # noqa: E402
+from evals.loadgen import regime_measure, runner, workload as W  # noqa: E402
 from evals.regimes import REGIMES, cold_start, shared_prefix_multi_turn  # noqa: E402
-from evals.loadgen.client import Request, send, wall_clock  # noqa: E402
+from evals.loadgen.timed_chat_request import Request, send, wall_clock  # noqa: E402
 from evals.loadgen.runner import Limits, find_goodput, run_open, summarize  # noqa: E402
 
 LOOSE = Limits(ttft_s=0.3, tpot_s=0.05)
@@ -140,14 +140,14 @@ def test_workload_builders():
 
 def test_every_regime_runs_on_a_fake_engine():
     proc, url = spawn(slots=2, token_s=0.005, out_tokens=10)       # ~40 req/s capacity
-    saved, think, lag, settle = dict(measure.TIERS["min"]), measure.ARRIVALS, runner.MAX_CLIENT_LAG_S, measure.settle_s
-    measure.settle_s = lambda reqs, limits: 0.3     # a short settle time
-    measure.TIERS["min"].update(probe_s=1.0, final_s=2.0)
-    measure.ARRIVALS = fast_arrivals()
+    saved, think, lag, settle = dict(regime_measure.TIERS["min"]), regime_measure.ARRIVALS, runner.MAX_CLIENT_LAG_S, regime_measure.settle_s
+    regime_measure.settle_s = lambda reqs, limits: 0.3     # a short settle time
+    regime_measure.TIERS["min"].update(probe_s=1.0, final_s=2.0)
+    regime_measure.ARRIVALS = fast_arrivals()
     runner.MAX_CLIENT_LAG_S = 0.05      # a loose lag bound for the wiring test
     try:
         tight = Limits(ttft_s=0.25, tpot_s=0.05)                  # a tight TTFT limit
-        ctx = measure.Ctx(url, "m", min_requests=10, interactive=tight, conversational=tight)
+        ctx = regime_measure.Ctx(url, "m", min_requests=10, interactive=tight, conversational=tight)
         for name, fn in REGIMES.items():
             if name == "agentx":                   # AIPerf's own client, 900 s a point: not run here
                 continue
@@ -156,8 +156,8 @@ def test_every_regime_runs_on_a_fake_engine():
             assert res["regime"] == name and res["valid"], (name, res["invalid_reasons"])
             assert res["value"] is not None, (name, res)
     finally:
-        measure.TIERS["min"].update(saved)
-        measure.ARRIVALS, runner.MAX_CLIENT_LAG_S, measure.settle_s = think, lag, settle
+        regime_measure.TIERS["min"].update(saved)
+        regime_measure.ARRIVALS, runner.MAX_CLIENT_LAG_S, regime_measure.settle_s = think, lag, settle
         proc.kill()
 
 
@@ -171,14 +171,14 @@ def test_every_regime_runs_from_a_workload_file():
     path = Path(tempfile.mkdtemp()) / "w.jsonl"
     path.write_text("".join(json.dumps(r) + "\n" for r in recs))
     proc, url = spawn(slots=2, token_s=0.005, out_tokens=10)
-    saved, think, lag, settle = dict(measure.TIERS["min"]), measure.ARRIVALS, runner.MAX_CLIENT_LAG_S, measure.settle_s
-    measure.settle_s = lambda reqs, limits: 0.3     # a short settle time
-    measure.TIERS["min"].update(probe_s=1.0, final_s=2.0)
-    measure.ARRIVALS = fast_arrivals()
+    saved, think, lag, settle = dict(regime_measure.TIERS["min"]), regime_measure.ARRIVALS, runner.MAX_CLIENT_LAG_S, regime_measure.settle_s
+    regime_measure.settle_s = lambda reqs, limits: 0.3     # a short settle time
+    regime_measure.TIERS["min"].update(probe_s=1.0, final_s=2.0)
+    regime_measure.ARRIVALS = fast_arrivals()
     runner.MAX_CLIENT_LAG_S = 0.05
     try:
         tight = Limits(ttft_s=0.25, tpot_s=0.05)
-        ctx = measure.Ctx(url, "m", workload=str(path), min_requests=10, interactive=tight, conversational=tight)
+        ctx = regime_measure.Ctx(url, "m", workload=str(path), min_requests=10, interactive=tight, conversational=tight)
         assert len(ctx.pool("spike")) == len(ctx.pool(None)) == 40
         for name, fn in REGIMES.items():
             if name == "agentx":
@@ -191,19 +191,19 @@ def test_every_regime_runs_from_a_workload_file():
         timed = Path(tempfile.mkdtemp()) / "timed.jsonl"                 # as `lab traffic import` writes it
         timed.write_text("".join(json.dumps({**r, "id": f"t-{k}", "turn_arrivals_s": [0.1 * k, 0.1 * k + 0.05]}) + "\n"
                                  for k, r in enumerate(recs[30:] * 4)))
-        res = REGIMES["bursty"](measure.Ctx(url, "m", workload=str(timed), min_requests=10, interactive=tight,
+        res = REGIMES["bursty"](regime_measure.Ctx(url, "m", workload=str(timed), min_requests=10, interactive=tight,
                                             conversational=tight))
         assert res["valid"] and res["value"] is not None, res
-        res = REGIMES["bursty"](measure.Ctx(url, "m", workload=str(timed), min_requests=10 ** 6, interactive=tight,
+        res = REGIMES["bursty"](regime_measure.Ctx(url, "m", workload=str(timed), min_requests=10 ** 6, interactive=tight,
                                             conversational=tight))
         assert not res["valid"] and "busiest window" in res["invalid_reasons"][-1], res
         no_convs = Path(tempfile.mkdtemp()) / "single.jsonl"
         no_convs.write_text("".join(json.dumps(r) + "\n" for r in recs[:30]))
-        res = shared_prefix_multi_turn.run(measure.Ctx(url, "m", workload=str(no_convs), min_requests=10))
+        res = shared_prefix_multi_turn.run(regime_measure.Ctx(url, "m", workload=str(no_convs), min_requests=10))
         assert not res["valid"] and "multi-turn" in res["invalid_reasons"][0], res
     finally:
-        measure.TIERS["min"].update(saved)
-        measure.ARRIVALS, runner.MAX_CLIENT_LAG_S, measure.settle_s = think, lag, settle
+        regime_measure.TIERS["min"].update(saved)
+        regime_measure.ARRIVALS, runner.MAX_CLIENT_LAG_S, regime_measure.settle_s = think, lag, settle
         proc.kill()
 
 
@@ -218,7 +218,7 @@ def test_cold_start_measures_launch_to_correct_token():
 
 
 def test_an_elastic_request_is_judged_by_its_own_kinds_limits():
-    from evals.loadgen.client import Row
+    from evals.loadgen.timed_chat_request import Row
     from evals.regimes import elastic
     def row(rid, ttft):
         return Row(id=rid, status="ok", scheduled_s=0.0, lag_s=0.0, ttft_s=ttft, e2e_s=ttft + 0.1, n_tokens=10, tpot_s=0.01)
@@ -235,9 +235,9 @@ def test_an_elastic_request_is_judged_by_its_own_kinds_limits():
 def test_elastic_limits_come_from_the_corpus_classes():
     from evals.regimes import elastic
     from evals.traces import CORPUS_DIR
-    by = elastic.limits(measure.Ctx("u", "m", corpus=str(CORPUS_DIR)))
+    by = elastic.limits(regime_measure.Ctx("u", "m", corpus=str(CORPUS_DIR)))
     assert by["cold_start"] == Limits(5.0, 0.1) and by["steady_interactive"] == Limits(1.0, 0.1)
-    trace = measure.Ctx("u", "m", corpus=str(CORPUS_DIR)).pool("mixed_1")
+    trace = regime_measure.Ctx("u", "m", corpus=str(CORPUS_DIR)).pool("mixed_1")
     assert {r.get("regime") for r in trace} <= set(by)                      # every labelled kind has limits
 
 

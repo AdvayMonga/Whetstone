@@ -55,7 +55,7 @@ def prepare(repo: Path, origin: str, onto: str, commit: str) -> None:
 
 def parts(provider, instance: str) -> run_turns.Parts:
     """The loop's parts on this VM: the model's pick, WAYS, pull requests on the engine repo, this VM's stop."""
-    from lab.kernels.llm import Claude
+    from lab.kernels.kernel_search_llm import Claude
     return run_turns.Parts(functools.partial(pick, ask=Claude()), functools.partial(turn, ways=WAYS),
                       lambda c, body, branch, onto: push(c, body, engine.repo(), branch, onto),
                       lambda: provider.stop_id(instance), lambda g: way(g.layer) in WAYS)
@@ -80,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
     from lab.budget import gpu_rate
     from lab.infra.cloud import providers
     from lab.infra.runner import worker
-    from lab.kernels.run.job import detach
+    from lab.kernels.run.kernel_search_on_vm import detach
     from lab.goal import Goal
     from lab.records.remote import open_remote
     remote, provider = open_remote(), providers.load(os.environ.get("LAB_VM_PROVIDER", "nebius"))

@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # command -> the module it runs; a dict is a group: `lab kernels agents ...`
 COMMANDS = {
-    "run": "lab.launch_loop_run", "status": "lab.loop.status", "setup": "lab.target_setup", "session": "lab.session", "rehearsal": "lab.rehearsal", "dashboard": "lab.dashboard",
+    "run": "lab.launch_loop_run", "status": "lab.loop.loop_run_status", "setup": "lab.target_setup", "session": "lab.session", "rehearsal": "lab.rehearsal", "dashboard": "lab.dashboard",
     "validate": "lab.gate.validate", "feedback": "evals.agent.feedback",
     "store": "lab.records", "records": "lab.records.ledger", "import-runs": "lab.records.import_runs",
     "workloads": "evals.public",
@@ -27,13 +27,13 @@ COMMANDS = {
     "trace-contract": "lab.infra.runner.trace_contract",
     "correctness": "lab.gate.correctness", "repeat-audit": "lab.gate.repeat_audit",
     "cheat-proxy": "evals.agent.canaries", "canary": "evals.agent.canaries.canary",
-    "compare": {"run": "evals.baselines.run", "report": "evals.baselines.report",
-                "profile": "evals.baselines.profile", "gap": "evals.baselines.gap"},
+    "compare": {"run": "evals.baselines.engine_comparison", "report": "evals.baselines.comparison_report",
+                "profile": "evals.baselines.engine_time_profile", "gap": "evals.baselines.gap"},
     "configs": {"onboard": "lab.configs.onboard", "run": "lab.configs.launch_config_search", "graph": "lab.configs.graph",
                 "export": "lab.configs.export"},
-    "kernels": {"run": "lab.kernels.run", "status": "lab.kernels.run.status",
+    "kernels": {"run": "lab.kernels.run", "status": "lab.kernels.run.kernel_search_status",
                 "agents": "lab.kernels.agents.kernel", "engine": "lab.kernels.agents.engine.agents",
-                "evsearch": "lab.kernels.evsearch", "ab": "lab.kernels.ab",
+                "evsearch": "lab.kernels.evsearch", "ab": "lab.kernels.kernel_search_ab",
                 "evolve": "lab.kernels.evolve", "library": "lab.kernels.library",
                 "archive": "lab.kernels.archive", "ptx": "lab.kernels.library.ptx",
                 "headroom": "lab.kernels.headroom",

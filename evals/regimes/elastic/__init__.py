@@ -1,7 +1,7 @@
 """Elastic regimes: a real 20-minute window whose traffic switches kinds, each request judged by its own kind's limits."""
 from pathlib import Path
 
-from evals.loadgen import measure as M, workload as W
+from evals.loadgen import regime_measure as M, workload as W
 from evals.loadgen.runner import ATTAINMENT, Limits, summarize
 
 

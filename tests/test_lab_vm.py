@@ -133,7 +133,7 @@ def test_run_pushes_runs_in_repo_dir_and_fetches(fake, monkeypatch):
     monkeypatch.setattr(target, "_cache", {})                                # a target loaded earlier ignores it
     vm = labvm.VM(name="t4", remote_dir="~/repo")
     local = fake / "out"
-    assert labvm.run(vm, "python -m lab.profile.profile", fetch_dir="lab/runs", local=local) == 0
+    assert labvm.run(vm, "python -m lab.profile.served_engine_profile", fetch_dir="lab/runs", local=local) == 0
     log = calls(fake)
     rsyncs = [c for c in log if c[0] == "rsync"]
     assert rsyncs[0][-1] == "lab@203.0.113.9:~/repo/" and rsyncs[2][-1] == "lab@203.0.113.9:~/Whetstone/"   # the engine, this environment
@@ -145,7 +145,7 @@ def test_run_pushes_runs_in_repo_dir_and_fetches(fake, monkeypatch):
     assert "(cd ~/repo && xargs -0 rm -f)" in prunes[0] and "~/.whetstone/files-Whetstone.new" in prunes[1]
     cmd = [c for c in sshs if c[-1].startswith("cd ")][-1][-1]
     assert cmd.startswith("cd ~/repo && ENGINE_GIT_SHA=")
-    assert cmd.endswith('PATH="$HOME/Whetstone/bin:$HOME/repo/.venv/bin:$PATH" timeout --signal=TERM --kill-after=60 180m python -m lab.profile.profile')
+    assert cmd.endswith('PATH="$HOME/Whetstone/bin:$HOME/repo/.venv/bin:$PATH" timeout --signal=TERM --kill-after=60 180m python -m lab.profile.served_engine_profile')
     assert any(a.startswith("UserKnownHostsFile=") and a.endswith("t4.known_hosts") for a in sshs[-1])
     assert vm.provider.get("t4").state == "running"                 # the VM stays running afterwards
 

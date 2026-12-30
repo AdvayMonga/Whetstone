@@ -1,3 +1,3 @@
-from lab.kernels.evolve.run import main
+from lab.kernels.evolve.openevolve_run import main
 
 raise SystemExit(main())

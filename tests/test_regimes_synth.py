@@ -60,10 +60,10 @@ def test_a_generated_trace_keeps_the_seen_shapes_and_repeats_no_prompt():
 
 
 def test_regimes_draw_generated_pools_with_synthetic():
-    from evals.loadgen import measure
+    from evals.loadgen import regime_measure
     with tempfile.TemporaryDirectory() as tmp:
         real = _real(Path(tmp) / "real")
-        ctx = measure.Ctx("http://x", "m", corpus=str(real), synthetic=True, seed=3)
+        ctx = regime_measure.Ctx("http://x", "m", corpus=str(real), synthetic=True, seed=3)
         pool = ctx.pool("steady")
         assert len(pool) >= synth.MIN_REQUESTS and all(r["id"].startswith("syn-steady-seen-3-") for r in pool)
         assert len(ctx.pool(None)) > len(pool)                                                # every class

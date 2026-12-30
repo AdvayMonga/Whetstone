@@ -16,15 +16,15 @@ from pathlib import Path
 import torch
 
 from lab.kernels.eval import kernel_evaluator as jail
-from lab.kernels.evolve.run import _shapes, _target_tolerances, load_task, prepare, record, region_args, retime, setting, system_message, task_args, tolerances
+from lab.kernels.evolve.openevolve_run import _shapes, _target_tolerances, load_task, prepare, record, region_args, retime, setting, system_message, task_args, tolerances
 from lab.kernels.library import block as other_implementations
 from lab.kernels import detect
 from lab.kernels.evsearch.diversity import Novelty, Similar
 from lab.kernels.kernel_eval_tiers import Evaluator
-from lab.kernels.llm import Claude
+from lab.kernels.kernel_search_llm import Claude
 from lab.kernels.evsearch.calls import Calls
 from lab.kernels.evsearch.loop import search
-from lab.kernels.evsearch.program import Config
+from lab.kernels.evsearch.search_records import Config
 from lab.kernels.promote import DETECTOR, RETIME, TIMING_SHAPES
 from lab.kernels.promote import exclude as _exclude
 from lab.kernels.promote import stations as _stations
@@ -36,7 +36,7 @@ EFFORT = "high"
 
 def _embedder(root: Path):
     try:
-        from lab.records.search import FastEmbed
+        from lab.records.experiment_search import FastEmbed
         return FastEmbed(root / "index" / "models")
     except Exception:                            # noqa: BLE001
         print("no embedder (fastembed): close ideas are not matched", file=sys.stderr)

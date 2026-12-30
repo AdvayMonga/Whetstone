@@ -8,7 +8,7 @@ import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from .client import Request
+from .timed_chat_request import Request
 
 WORDS = ("river stone lantern harbor meadow copper signal winter garden orbit ledger canyon thread pilot "
          "marble violet engine summit falcon quiet number amber circuit island paper").split()

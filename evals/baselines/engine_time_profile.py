@@ -16,7 +16,7 @@ import threading
 import time
 from pathlib import Path
 
-from evals.baselines import run as R
+from evals.baselines import engine_comparison as R
 
 WARM_S, WINDOW_S = 30.0, 10.0
 NSYS_TRACE = "--trace=cuda,nvtx --cuda-graph-trace=node"          # launch-time flags
@@ -66,7 +66,7 @@ def _server_pid(engine: str, srv) -> int:
 
 def profile(out: Path, engines: list[str], precision: str, points: list[str], plain: bool = False) -> None:
     from evals.targets import target
-    from evals.loadgen import runner, measure
+    from evals.loadgen import runner, regime_measure
     from evals.loadgen.__main__ import _cpus
     spec, t = R.load(), target.load()
     c = spec["common"]
@@ -84,7 +84,7 @@ def profile(out: Path, engines: list[str], precision: str, points: list[str], pl
             with (R.Server(spec, engine, precision, d) if plain else
                   R.Server(spec, engine, precision, d, prefix=launch, mounts=f"-v {root}:{root}:ro -v {d}:/prof ")) as srv:
                 url = f"http://127.0.0.1:{R.PORT}"
-                ctx = measure.Ctx.from_target(t, url, client_procs=8, client_cpus=_cpus(c["client_cpus"]))
+                ctx = regime_measure.Ctx.from_target(t, url, client_procs=8, client_cpus=_cpus(c["client_cpus"]))
                 for point in points:
                     if (d / f"{point}.json").exists():
                         continue

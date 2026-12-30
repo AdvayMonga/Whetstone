@@ -104,7 +104,7 @@ def test_the_reference_answer_is_what_a_server_returns_as_content():
 
 
 def test_divergence_sequences_score_the_generated_ids_when_kept():
-    from lab.gate.correctness.run import sequences
+    from lab.gate.correctness.gate_run import sequences
 
     class Enc:
         def chat_ids(self, messages): return [100, 101]

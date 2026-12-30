@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
 if TYPE_CHECKING:
-    from lab.kernels.evsearch.program import Program
+    from lab.kernels.evsearch.search_records import Program
 
 TIMED, COUNTERS, PRECHECK, CHECK, WINNER = 2, 3, 5, 8, 9   # the jailed evaluator's stages
 EXAM = "full exam"

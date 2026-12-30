@@ -1,4 +1,4 @@
-"""lab.profile.profile serves an engine whose every Python process joins the window, opens it from outside, and writes
+"""lab.profile.served_engine_profile serves an engine whose every Python process joins the window, opens it from outside, and writes
 the bundle."""
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from evals.targets import target
-from lab.profile import bundle, profile
+from lab.profile import bundle, served_engine_profile
 
 ROOT = Path(__file__).resolve().parents[1]
 FAKE = ROOT / "tests" / "fake_engine.py"
@@ -46,18 +46,18 @@ def served(tmp_path, monkeypatch):
         eng = dataclasses.replace(t.engine, launch=f"python {script} --port {{port}} --token-s 0", env={},
                                   stats="/scheduler/stats", telemetry_env={}, startup_timeout_s=30)
         monkeypatch.setattr(target, "load", lambda *a: dataclasses.replace(t, engine=eng))
-    monkeypatch.setattr(profile.engine, "python", lambda: sys.executable)
+    monkeypatch.setattr(served_engine_profile.engine, "python", lambda: sys.executable)
     launch()
     return launch
 
 
 def chats(n, max_tokens=4):
-    return [profile.Request(f"r{i}", [{"role": "user", "content": f"hi {i}"}], max_tokens, ignore_eos=True)
+    return [served_engine_profile.Request(f"r{i}", [{"role": "user", "content": f"hi {i}"}], max_tokens, ignore_eos=True)
             for i in range(n)]
 
 
 def run(tmp_path, window, **kw):
-    return profile.run(ROOT, window, chats(2), tmp_path / "bundles", source={"kind": "test"}, jailed=False,
+    return served_engine_profile.run(ROOT, window, chats(2), tmp_path / "bundles", source={"kind": "test"}, jailed=False,
                        harness=ROOT, **kw)
 
 
@@ -130,13 +130,13 @@ def test_processes_kernel_tables_merge_by_name():
 
 
 def test_synthetic_requests_are_token_ids_and_the_warmup_is_the_next_seeds():
-    window, warm, source = profile.workload(3, 8, seed=4, prompt_len=5)
+    window, warm, source = served_engine_profile.workload(3, 8, seed=4, prompt_len=5)
     assert [len(r.prompt_ids) for r in window] == [5] * 3 and len(warm) == 3 and window[0].ignore_eos
     assert window[0].prompt_ids != warm[0].prompt_ids and source == {"kind": "synthetic", "prompt_len": 5, "seed": 4}
-    assert profile.workload(3, 8, seed=4, prompt_len=5)[0][0].prompt_ids == window[0].prompt_ids
+    assert served_engine_profile.workload(3, 8, seed=4, prompt_len=5)[0][0].prompt_ids == window[0].prompt_ids
 
 
 def test_the_counter_delta_is_every_number_both_ends_hold():
     start = {"a": 1, "b": "x", "c": {"d": 2, "e": True}, "f": 3}
     end = {"a": 4, "b": "y", "c": {"d": 7, "e": False}, "g": 1}
-    assert profile.delta(start, end) == {"a": 3, "c": {"d": 5}}
+    assert served_engine_profile.delta(start, end) == {"a": 3, "c": {"d": 5}}

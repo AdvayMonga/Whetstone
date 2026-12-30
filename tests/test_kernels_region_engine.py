@@ -137,7 +137,7 @@ def test_a_region_loads_from_the_engine_its_eval_config_carries_where_no_target_
 
 
 def test_a_regions_code_is_its_stations_and_what_they_reach_in_the_engines_package(tmp_path, monkeypatch):
-    from lab.kernels.evolve.run import setting
+    from lab.kernels.evolve.openevolve_run import setting
     from lab.kernels.tasks import regions
     pkg = tmp_path / "code_eng"
     pkg.mkdir()
@@ -337,7 +337,7 @@ def _engine_repo(tmp, monkeypatch):
 def test_a_region_ships_as_an_override_module(tmp_path, monkeypatch):
     import pytest
     from lab.kernels.eval import ship as ship_mod
-    from lab.kernels.evolve.run import initial_program
+    from lab.kernels.evolve.openevolve_run import initial_program
     regions, repo, git = _engine_repo(tmp_path, monkeypatch)
     h = held(tmp_path, regions)
     t = regions.from_engine("norm", "add", shared_weights=str(h.path))
@@ -371,7 +371,7 @@ def test_a_region_ships_as_an_override_module(tmp_path, monkeypatch):
 def test_a_region_overlapping_an_override_already_shipped_is_refused(tmp_path, monkeypatch):
     import pytest
     from lab.kernels.eval import ship as ship_mod
-    from lab.kernels.evolve.run import initial_program
+    from lab.kernels.evolve.openevolve_run import initial_program
     regions, repo, git = _engine_repo(tmp_path, monkeypatch)
     h = held(tmp_path, regions)
     ok = {"metrics": {"correct": 1.0}, "artifacts": {"gates": json.dumps(
@@ -390,7 +390,7 @@ def test_a_region_the_engine_ships_starts_from_and_is_timed_against_the_shipped_
     import importlib
     import pytest
     from lab.kernels.eval import ship as ship_mod
-    from lab.kernels.evolve.run import initial_program
+    from lab.kernels.evolve.openevolve_run import initial_program
     for m in [m for m in sys.modules if m.startswith("fake_engine")]:      # another test's fake engine
         monkeypatch.delitem(sys.modules, m)
     regions, repo, git = _engine_repo(tmp_path, monkeypatch)
@@ -417,7 +417,7 @@ def test_a_region_the_engine_ships_starts_from_and_is_timed_against_the_shipped_
 def test_the_search_cli_takes_a_region_with_its_samples_and_holder(tmp_path, monkeypatch):
     import argparse
     import pytest
-    from lab.kernels.evolve import run
+    from lab.kernels.evolve import openevolve_run
     from lab.kernels.evsearch import __main__ as cli
     regions = engine(tmp_path, monkeypatch)
     h = held(tmp_path, regions)
@@ -435,13 +435,13 @@ def test_the_search_cli_takes_a_region_with_its_samples_and_holder(tmp_path, mon
     assert cfg["shared_weights"] == str(h.path.resolve()) and cfg["seen"] == [[4, 64], [16, 64], [64, 64]]   # split
     assert "_CONST['w.mm_scale'] = None" in (out / "initial_program.py").read_text()
     gates = []
-    monkeypatch.setattr(run, "judge_jailed", lambda cfg, *a, **k: gates.append(cfg) or {"metrics": {}})
-    run.main(["gate", "--task", "region:norm:add", "--samples", str(caps), "--shared-weights", str(h.path),
+    monkeypatch.setattr(openevolve_run, "judge_jailed", lambda cfg, *a, **k: gates.append(cfg) or {"metrics": {}})
+    openevolve_run.main(["gate", "--task", "region:norm:add", "--samples", str(caps), "--shared-weights", str(h.path),
               "--program", str(out / "initial_program.py"), "--device", "cpu"])
     assert gates[0]["heldout"] == [[32, 64]] and gates[0]["samples"] == cfg["samples"]
     assert gates[0]["shared_weights"] == cfg["shared_weights"]
     with pytest.raises(argparse.ArgumentTypeError):
-        run.task_name("region:norm")
+        openevolve_run.task_name("region:norm")
 
 
 def test_a_region_judged_on_a_remote_worker_is_described_here_from_its_shapes_file(tmp_path, monkeypatch):

@@ -9,7 +9,7 @@ Contaminated, NotReady and ValueError are re-raised on the controller. measure, 
   equiv    serve `tree`, the correctness gate against `reference`   -> the gate's result; outputs in out
   evaluate serve `tree`, lab/engine_evaluator.py on a task's goal          -> {passed, gates, value, regime, gpu}
   reference  continue the correctness reference in `prior`           -> {complete}; the reference dir in out
-  profile  lab.profile.profile under torch, nsys, ncu or py-spy on `tree`   -> {returncode, output, ...}; files in out
+  profile  lab.profile.served_engine_profile under torch, nsys, ncu or py-spy on `tree`   -> {returncode, output, ...}; files in out
   ab       serve `base` and `change` in turn, A B B A, at one fixed load    -> {runs, ratios, delta_pct, ci95}
   live_ab  serve `tree` once; two live settings in turn, A B B A, at one fixed load   -> as ab
 
@@ -133,7 +133,7 @@ def job_measure(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
 def job_equiv(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     """`args`: concurrency, jailed, profile (None = general). The gate's outputs land in `out` as equiv.json and
     equiv.outputs.jsonl; answers already in `prior`'s equiv.outputs.jsonl are reused, not asked again."""
-    from lab.gate.correctness import client, run as crun
+    from lab.gate.correctness import gate_client, gate_run as crun
     from lab.gate.correctness.gate import Thresholds
     from lab.infra.sandbox import build
     from lab.infra.runner import profiles
@@ -144,7 +144,7 @@ def job_equiv(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     with engine.using(build.python_for(inputs["tree"])), container.quiet(args.get("workbench")) as killed, \
             serve.Served(inputs["tree"], t.engine, log=out / ENGINE_LOG, jailed=args["jailed"], artifacts=out,
                          env_extra=profiles.env(t, args.get("profile"))) as srv:
-        api = client.Api(t.engine.api, t.chat_kwargs)
+        api = gate_client.Api(t.engine.api, t.chat_kwargs)
         res = crun.candidate(inputs["reference"], srv.url, t.model, out / "equiv.json", enc,
                              Thresholds(max_kl=t.max_kl, min_length_ratio=t.min_length_ratio),
                              concurrency=args["concurrency"], api=api)
@@ -170,30 +170,30 @@ def job_evaluate(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
 
 def job_ab(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     """`args`: pairs, concurrency, requests, seed, jailed, workbench. `base` (A) and `change` (B) served one at a time
-    in `evals.loadgen.ab.order`, each at the same fixed load: {runs, ratios, geomean, median, ci95, delta_pct}."""
-    from evals.loadgen import ab, measure
+    in `evals.loadgen.paired_load_ab.order`, each at the same fixed load: {runs, ratios, geomean, median, ci95, delta_pct}."""
+    from evals.loadgen import paired_load_ab, regime_measure
     from lab.infra.sandbox import build
     from lab.profile import gpu
     t = target.load()
     runs = []
     with container.quiet(args.get("workbench")) as killed:
-        for i, arm in enumerate(ab.order(args["pairs"])):
+        for i, arm in enumerate(paired_load_ab.order(args["pairs"])):
             tree = inputs["base" if arm == "A" else "change"]
             with engine.using(build.python_for(tree)), \
                     serve.Served(tree, t.engine, log=out / f"engine-{i}.log", jailed=args["jailed"]) as srv:
-                ctx = measure.Ctx.from_target(t, srv.url, seed=args["seed"])
-                got = ab.fixed_load(ctx, args["concurrency"], args["requests"])
+                ctx = regime_measure.Ctx.from_target(t, srv.url, seed=args["seed"])
+                got = paired_load_ab.fixed_load(ctx, args["concurrency"], args["requests"])
                 srv.exclusive()
             runs.append({"pair": i // 2, "arm": arm, "ready_s": srv.ready_s, **got})
             live.emit("ab", pair=i // 2, arm=arm, tok_per_s=got["output_tok_per_s"])
-    return {"runs": runs, **ab.compare(runs), "gpu": gpu.query(), "killed": killed}
+    return {"runs": runs, **paired_load_ab.compare(runs), "gpu": gpu.query(), "killed": killed}
 
 
 def job_live_ab(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     """`args`: a, b (each arm's live scheduler settings), pairs, concurrency, requests, seed, jailed, workbench.
     `tree` served once; each run sets its arm's settings on the running engine, then the fixed load: job_ab's result."""
     import urllib.request
-    from evals.loadgen import ab, measure
+    from evals.loadgen import paired_load_ab, regime_measure
     from lab.infra.sandbox import build
     from lab.profile import gpu
     t = target.load()
@@ -203,23 +203,23 @@ def job_live_ab(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     with container.quiet(args.get("workbench")) as killed, engine.using(build.python_for(inputs["tree"])), \
             serve.Served(inputs["tree"], t.engine, log=out / "engine.log", jailed=args["jailed"],
                          env_extra={"LIVE_SETTINGS": "1"}) as srv:
-        ctx = measure.Ctx.from_target(t, srv.url, seed=args["seed"])
-        for i, arm in enumerate(ab.order(args["pairs"])):
+        ctx = regime_measure.Ctx.from_target(t, srv.url, seed=args["seed"])
+        for i, arm in enumerate(paired_load_ab.order(args["pairs"])):
             req = urllib.request.Request(srv.url + "/scheduler/settings", json.dumps(args[arm.lower()]).encode(),
                                          {"Content-Type": "application/json"})
             now = json.load(urllib.request.urlopen(req, timeout=30))
-            got = ab.fixed_load(ctx, args["concurrency"], args["requests"], i * args["requests"])
+            got = paired_load_ab.fixed_load(ctx, args["concurrency"], args["requests"], i * args["requests"])
             runs.append({"pair": i // 2, "arm": arm, "settings": now, **got})
             live.emit("ab", pair=i // 2, arm=arm, tok_per_s=got["output_tok_per_s"])
         srv.exclusive()
-    return {"runs": runs, **ab.compare(runs), "ready_s": srv.ready_s, "gpu": gpu.query(), "killed": killed}
+    return {"runs": runs, **paired_load_ab.compare(runs), "ready_s": srv.ready_s, "gpu": gpu.query(), "killed": killed}
 
 
 def job_step_ab(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     """`args`: candidate (a region override module's source), corpus_class, concurrency, seconds, seed, jailed,
     workbench, replay_every (optional). `tree` served once with step A/B on (lab/kernels/eval/stepab.py) under the
     load: the score, the replayed steps' score, and the client's summary."""
-    from evals.loadgen import ab, measure
+    from evals.loadgen import paired_load_ab, regime_measure
     from evals.loadgen.runner import summarize
     from lab.infra.sandbox import build
     from lab.kernels.eval import stepab
@@ -228,9 +228,9 @@ def job_step_ab(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     with container.quiet(args.get("workbench")) as killed:
         with engine.using(build.python_for(tree)), \
                 serve.Served(tree, t.engine, log=out / "engine.log", jailed=args["jailed"], env_extra=env) as srv:
-            ctx = measure.Ctx.from_target(t, srv.url, seed=args["seed"])
+            ctx = regime_measure.Ctx.from_target(t, srv.url, seed=args["seed"])
             pool = ctx.pool(args["corpus_class"])
-            reqs = ab.requests(pool, max(len(pool), 4 * args["concurrency"]), args["seed"])
+            reqs = paired_load_ab.requests(pool, max(len(pool), 4 * args["concurrency"]), args["seed"])
             rows, elapsed = ctx.run_closed(reqs, args["concurrency"], args["seconds"])
             srv.exclusive()
     rows_ab = stepab.read(Path(env["STEP_AB_LOG"]))
@@ -263,7 +263,7 @@ def job_profile(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
 
 
 def _profile(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
-    """Serve the tree under lab.profile.profile with the instrument before it (GpuBusy before, Contaminated after),
+    """Serve the tree under lab.profile.served_engine_profile with the instrument before it (GpuBusy before, Contaminated after),
     then the instrument's report step."""
     from lab.profile import gpu
     from lab.infra.runner import profiles

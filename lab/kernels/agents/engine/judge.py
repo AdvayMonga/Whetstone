@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Callable
 
 from lab.kernels.eval import ncu
-from lab.kernels.agents.engine.program import unpack
+from lab.kernels.agents.engine.model_dir_program import unpack
 from lab.kernels.kernel_eval_tiers import CHECK, COUNTERS, PRECHECK, TIMED, WINNER
 
 BUILT = "engine"                                 # a built program's binary, beside its `kernels`

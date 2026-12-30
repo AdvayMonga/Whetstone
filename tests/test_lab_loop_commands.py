@@ -6,7 +6,7 @@ import json
 
 from lab.infra.cloud import vm as labvm
 from lab.infra.cloud.providers import ProviderError
-from lab.loop import loop_run_on_vm, run_turns, record, status
+from lab.loop import loop_run_on_vm, run_turns, record, loop_run_status
 from lab.loop.run_prerequisites import setup
 from lab.records.remote import DirRemote
 
@@ -67,37 +67,37 @@ def _status(tmp_path, monkeypatch, state, vm_state):
 
 def test_status_reads_the_newest_run_and_leaves_a_running_vm(tmp_path, monkeypatch):
     remote, v, deleted = _status(tmp_path, monkeypatch, "running", "running")
-    lines = status.status(remote, v)
+    lines = loop_run_status.status(remote, v)
     assert lines[0].startswith("run-1: running, turn, turn 2, 1 win(s), $12.50") and deleted == []
-    assert status.billing(v) == "billing: VM lab-gpu is running; `lab vm stop` deletes it"
-    assert status.status(remote, v, "run-9") == ["run-9 is not in the store"]
+    assert loop_run_status.billing(v) == "billing: VM lab-gpu is running; `lab vm stop` deletes it"
+    assert loop_run_status.status(remote, v, "run-9") == ["run-9 is not in the store"]
 
 
 def test_status_deletes_the_vm_of_a_run_that_ended_or_lost_it_and_prints_the_report(tmp_path, monkeypatch):
     remote, v, deleted = _status(tmp_path, monkeypatch, "done", "stopped")
     record._put(remote, f"{record.PREFIX}/run-1/report.md", "# run-1\n\nturn 1: win\n")
-    lines = status.status(remote, v)
+    lines = loop_run_status.status(remote, v)
     assert "turn 1: win" in lines[1] and lines[-1] == "  lab-gpu deleted" and deleted == ["lab-gpu"]
-    assert status.billing(v) == "billing: nothing"
+    assert loop_run_status.billing(v) == "billing: nothing"
     remote, v, deleted = _status(tmp_path / "b", monkeypatch, "running", "stopped")
-    lines = status.status(remote, v)
+    lines = loop_run_status.status(remote, v)
     assert "its VM is stopped: the run ended without finishing" in lines[1] and deleted == ["lab-gpu"]
     remote, v, deleted = _status(tmp_path / "c", monkeypatch, "failed", None)
-    assert len(status.status(remote, v)) == 1 and deleted == []
+    assert len(loop_run_status.status(remote, v)) == 1 and deleted == []
 
 
 def test_status_leaves_a_vm_the_run_was_not_on(tmp_path, monkeypatch):
     remote, v, deleted = _status(tmp_path, monkeypatch, "done", "running")
     other = labvm.VM(name="kgen-vm", provider=v.provider)
-    assert not status.tidy(other, record.status(remote, "run-1")) and deleted == []
-    assert not status.tidy(v, {"state": "done"}) and deleted == []        # a status without its VM
+    assert not loop_run_status.tidy(other, record.status(remote, "run-1")) and deleted == []
+    assert not loop_run_status.tidy(v, {"state": "done"}) and deleted == []        # a status without its VM
 
 
 def _job(tmp_path, monkeypatch, run, prepared=None):
     remote, p, prepared = DirRemote(tmp_path / "store"), FakeProvider(), [] if prepared is None else prepared
     monkeypatch.setattr("lab.records.remote.open_remote", lambda: remote)
     monkeypatch.setattr("lab.infra.cloud.providers.load", lambda name: p)
-    monkeypatch.setattr("lab.kernels.run.job.detach", lambda log: False)
+    monkeypatch.setattr("lab.kernels.run.kernel_search_on_vm.detach", lambda log: False)
     monkeypatch.setattr(loop_run_on_vm.engine, "ENV_ROOT", tmp_path)
     monkeypatch.setattr(loop_run_on_vm.engine, "repo", lambda: tmp_path)
     monkeypatch.setattr(loop_run_on_vm.engine, "python", lambda: "python")
@@ -142,7 +142,7 @@ def test_a_job_that_cannot_start_its_loop_records_the_failure_and_stops_the_vm(t
 
 def test_no_way_is_wired_so_no_gap_is_open(monkeypatch):
     from lab.loop.types import Gap
-    monkeypatch.setattr("lab.kernels.llm.Claude", lambda: None)
+    monkeypatch.setattr("lab.kernels.kernel_search_llm.Claude", lambda: None)
     assert loop_run_on_vm.WAYS == {} and not loop_run_on_vm.parts(FakeProvider(), "ci-1").wired(Gap("kernels", 1, None, 1))
 
 

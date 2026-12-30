@@ -358,9 +358,9 @@ def summary(rows: list[dict]) -> dict:
 
 
 def run(names: list[str], arms: str, out: Path, extra: list[str]) -> dict:
-    """Each definition through lab.kernels.ab's arms, then each arm's winner through `score`.
+    """Each definition through lab.kernels.kernel_search_ab's arms, then each arm's winner through `score`.
     Writes <out>/flashinfer_bench.json."""
-    from lab.kernels import ab
+    from lab.kernels import kernel_search_ab
     from lab.kernels.tasks import load
     out = Path(out)
     fetch([n.removeprefix("fib:") for n in names])
@@ -369,7 +369,7 @@ def run(names: list[str], arms: str, out: Path, extra: list[str]) -> dict:
         d = out / name.replace(":", "-")
         d.mkdir(parents=True, exist_ok=True)
         (d / "shapes.json").unlink(missing_ok=True)      # an earlier run's: it held the held-out workloads
-        ab.main(["--task", name, "--out", str(d), "--arms", arms, *extra], sets=shape_sets(load(name)))
+        kernel_search_ab.main(["--task", name, "--out", str(d), "--arms", arms, *extra], sets=shape_sets(load(name)))
         for r in json.loads((d / "ab.json").read_text()):
             arm_dir = d / f"{r['arm']}-{r['seed']}"
             s = score(name, arm_dir / "best_program.py", arm_dir / "official")
@@ -398,7 +398,7 @@ def main(argv: list[str] | None = None) -> int:
     sc.add_argument("--definition", required=True)
     sc.add_argument("--program", required=True)
     sc.add_argument("--out", required=True)
-    rn = sub.add_parser("run", help="definitions through lab.kernels.ab's arms, then score (GPU, model calls)")
+    rn = sub.add_parser("run", help="definitions through lab.kernels.kernel_search_ab's arms, then score (GPU, model calls)")
     rn.add_argument("--definitions", required=True, help="comma-separated fib:NAME")
     rn.add_argument("--arms", default="kernels.agents")
     rn.add_argument("--out", required=True)
