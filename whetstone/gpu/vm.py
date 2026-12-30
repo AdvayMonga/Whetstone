@@ -134,8 +134,8 @@ def disarm(vm: VM) -> None:
 
 def watchdog(deadline: float) -> int:
     """Sleep until `deadline` (epoch seconds), then delete the VM if it is still running."""
+    vm = VM()      # before the wait: the provider's code is loaded now, not read from disk at the deadline
     time.sleep(max(0.0, deadline - time.time()))
-    vm = VM()
     record = vm.provider.get(vm.name)
     if record is not None and record.state == "running":
         print(f"[whetstone.gpu.vm watchdog] deadline reached: deleting {vm.name}", file=sys.stderr)
