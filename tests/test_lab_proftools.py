@@ -12,13 +12,14 @@ from pathlib import Path
 
 import pytest
 
-from lab.profile import gpu
+from whetstone.gpu import nvidia_smi
 from lab.agent_tools import proftools
 from lab.infra.runner import serve
 from whetstone.records import ledger
 from lab.agent_tools import tools as labtools
 from lab.budget import Budget, BudgetExceeded
-from lab.infra.sandbox import container, jail
+from whetstone.sandbox import container
+from whetstone.sandbox import jail
 from lab.session import Session
 from lab.agent_tools.tools import GPU_TOOLS, Toolbox
 from lab.workspace import Workspace
@@ -272,7 +273,7 @@ def test_profiler_tools_run_a_launch_profile_only_when_the_file_has_it(tb, monke
 def test_every_instrument_is_refused_on_a_busy_gpu_and_contaminated_by_a_sharer(tb, monkeypatch, tool, args):
     other = {"pid": 4242, "used_mib": 9000, "name": "python"}
     monkeypatch.setattr(serve, "POLL_S", 0.01)
-    monkeypatch.setattr(gpu, "compute_apps", lambda: [other])
+    monkeypatch.setattr(nvidia_smi, "compute_apps", lambda: [other])
 
     def busy(tree, window, warmup, out, **_):
         serve.Watch()                                        # as Served: raises GpuBusy before the launch
@@ -281,7 +282,7 @@ def test_every_instrument_is_refused_on_a_busy_gpu_and_contaminated_by_a_sharer(
     rec = last(tb, kind="profile")["result"]
     assert rec["verdict"] == "refused" and rec["gpu_processes"] == [other] and calls(tb) == []
     held = []
-    monkeypatch.setattr(gpu, "compute_apps", lambda: list(held))
+    monkeypatch.setattr(nvidia_smi, "compute_apps", lambda: list(held))
 
     def runner(tree, window, warmup, out, **_):                # as Served: the jail's own pid is 1; 4242 arrives mid-run
         w = serve.Watch()
@@ -313,7 +314,7 @@ def test_a_watch_never_counts_the_jobs_own_exiting_process_as_another(monkeypatc
     def apps():                                     # free at the start, then the job's own pid 7 on the GPU
         n["apps"] += 1
         return [] if n["apps"] == 1 else [{"pid": 7, "used_mib": 1, "name": "engine"}]
-    monkeypatch.setattr(gpu, "compute_apps", apps)
+    monkeypatch.setattr(nvidia_smi, "compute_apps", apps)
     own = iter([{7}, {7}])
     w = serve.Watch()
     w.start(lambda: next(own, set()))               # the jail tears down: its pids are gone, the GPU still lists 7

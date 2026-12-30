@@ -19,7 +19,7 @@ from pathlib import Path
 
 from evals.targets import target_spec
 from evals.targets import engine_paths
-from lab.profile import gpu
+from whetstone.gpu import nvidia_smi
 from lab.infra.sandbox import grader
 
 TELEMETRY_SUBDIR = "lab-telemetry"        # the engine's telemetry dir inside the served tree
@@ -68,7 +68,7 @@ class Watch:
     every holder outside the job's own pids each POLL_S; `stop()` returns them. Inactive without nvidia-smi."""
 
     def __init__(self):
-        busy = gpu.compute_apps()
+        busy = nvidia_smi.compute_apps()
         if busy:
             raise GpuBusy(busy)
         self.on = busy is not None
@@ -85,7 +85,7 @@ class Watch:
     def _run(self, pids) -> None:
         while True:
             self._own |= pids()
-            apps = gpu.compute_apps() or []
+            apps = nvidia_smi.compute_apps() or []
             if apps:
                 self._own |= pids()                          # a process the job starts meanwhile is its own
             for a in apps:
@@ -118,7 +118,7 @@ class Served:
         self.telemetry_dir = self.tree.resolve() / TELEMETRY_SUBDIR if self.artifacts and server.telemetry_env else None
         if self.telemetry_dir:
             self.env_extra.update({k: v.replace("{dir}", str(self.telemetry_dir)) for k, v in server.telemetry_env.items()})
-        self.sampler: gpu.DeviceSampler | None = None
+        self.sampler: nvidia_smi.DeviceSampler | None = None
         self.log_offset = 0
         self.proc: subprocess.Popen | None = None
         self.tmp: Path | None = None
@@ -138,7 +138,7 @@ class Served:
         argv = [*self.prefix, *argv_for(self.server, self.port)]
         self.log_offset = self.log.stat().st_size if self.log and self.log.exists() else 0
         if self.artifacts:
-            self.sampler = gpu.DeviceSampler(self.artifacts / "device")
+            self.sampler = nvidia_smi.DeviceSampler(self.artifacts / "device")
             self.sampler.start()
         if self.telemetry_dir:
             shutil.rmtree(self.telemetry_dir, ignore_errors=True)
@@ -151,7 +151,7 @@ class Served:
         else:
             self.proc = subprocess.Popen(argv, cwd=self.tree, env={**os.environ, **self.env_extra}, stdout=out,
                                          stderr=out, start_new_session=True)
-            self.pids = lambda: gpu.descendants(self.proc.pid)
+            self.pids = lambda: nvidia_smi.descendants(self.proc.pid)
         self.watch.start(self.pids)
         try:
             self._wait_ready()

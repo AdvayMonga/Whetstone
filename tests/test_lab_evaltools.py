@@ -146,7 +146,7 @@ def test_ab_serves_the_base_and_the_workspace_in_pairs_and_records_the_ratio(lab
 
 def test_bench_keeps_passive_data_as_blobs(lab):
     from lab.infra.runner import artifacts
-    from lab.profile import gpu
+    from whetstone.gpu import nvidia_smi
     tb, s = lab
     tb.bench({"regimes": ["single_stream"]})
     rec = next(ledger.records(s.ledger_root, kind="bench"))
@@ -154,7 +154,7 @@ def test_bench_keeps_passive_data_as_blobs(lab):
     assert set(a) == {"device", "telemetry", "client_rows", "serve_log"}
     assert all((s.ledger_root / p).exists() for p in a.values())
     back = artifacts.load(rec, s.ledger_root)
-    assert back["device"]["available"] == gpu.available()
+    assert back["device"]["available"] == nvidia_smi.available()
     rows = back["client_rows"]
     assert len(rows) == rec["result"]["regimes"][0]["summary"]["n"] and {r["regime"] for r in rows} == {"single_stream"}
     assert "text" not in rows[0]
@@ -292,7 +292,7 @@ def test_tools_refuse_cleanly_when_the_engine_does_not_start(lab, monkeypatch):
 
 def test_the_workbench_is_quieted_for_a_measurement_and_what_was_killed_is_a_fact(lab, monkeypatch):
     from contextlib import contextmanager
-    from lab.infra.sandbox import container
+    from whetstone.sandbox import container
     tb, s = lab
     s.workbench = "lab-workbench-r1-s1"
     asked = []
@@ -312,9 +312,9 @@ AGENT_PROC = {"pid": 4242, "used_mib": 9000, "name": "python"}
 
 
 def test_nothing_is_measured_while_another_process_holds_the_gpu(lab, monkeypatch):
-    from lab.profile import gpu
+    from whetstone.gpu import nvidia_smi
     tb, s = lab
-    monkeypatch.setattr(gpu, "compute_apps", lambda: [AGENT_PROC])
+    monkeypatch.setattr(nvidia_smi, "compute_apps", lambda: [AGENT_PROC])
     out = tb.bench({"regimes": ["single_stream"]})
     assert out.startswith("bench refused: the GPU was in use") and "pid 4242" in out
     rec = list(ledger.records(s.ledger_root, kind="bench"))[-1]["result"]
@@ -323,11 +323,11 @@ def test_nothing_is_measured_while_another_process_holds_the_gpu(lab, monkeypatc
 
 
 def test_a_measurement_shared_with_another_gpu_process_is_contaminated_and_never_cached(lab, monkeypatch):
-    from lab.profile import gpu
+    from whetstone.gpu import nvidia_smi
     tb, s = lab
     calls = []
     monkeypatch.setattr(serve, "POLL_S", 0.05)
-    monkeypatch.setattr(gpu, "compute_apps", lambda: calls.append(1) or ([] if len(calls) == 1 else [AGENT_PROC]))
+    monkeypatch.setattr(nvidia_smi, "compute_apps", lambda: calls.append(1) or ([] if len(calls) == 1 else [AGENT_PROC]))
     out = tb.bench({"regimes": ["single_stream"]})
     assert out.startswith("bench contaminated: another process held the GPU")
     rec = list(ledger.records(s.ledger_root, kind="bench"))[-1]["result"]
@@ -340,11 +340,11 @@ def test_a_measurement_shared_with_another_gpu_process_is_contaminated_and_never
 
 def test_the_engines_own_gpu_processes_are_not_foreign(lab, monkeypatch):
     import time
-    from lab.profile import gpu
+    from whetstone.gpu import nvidia_smi
     tb, s = lab
     srv = serve.Served(tb._pristine(), target_spec.load().engine, jailed=False)
     monkeypatch.setattr(serve, "POLL_S", 0.05)
-    monkeypatch.setattr(gpu, "compute_apps", lambda: [] if srv.proc is None else
+    monkeypatch.setattr(nvidia_smi, "compute_apps", lambda: [] if srv.proc is None else
                         [{"pid": srv.proc.pid, "used_mib": 1, "name": "engine"}])
     with srv:
         time.sleep(0.3)

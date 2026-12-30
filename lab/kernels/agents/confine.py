@@ -9,7 +9,7 @@ import threading
 import time
 from pathlib import Path
 
-from lab.infra.sandbox import jail
+from whetstone.sandbox import jail
 
 TOOLS = ["Read", "Grep", "Edit", "Write", "Bash"]
 ASKED, ANSWERED = ".asked", ".answered"

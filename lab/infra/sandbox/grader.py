@@ -16,8 +16,9 @@ from pathlib import Path
 
 from evals.targets import target_spec
 from evals.targets import engine_paths
-from lab.profile import gpu
-from lab.infra.sandbox import container, jail
+from whetstone.gpu import nvidia_smi
+from whetstone.sandbox import container
+from whetstone.sandbox import jail
 from lab.infra.sandbox.surfaces import ALWAYS_DENY, HIDDEN, deps_only, may_write
 
 IGNORED = ("*/__pycache__/*", "__pycache__/*", "*.pyc", ".pytest_cache/*", "*/.pytest_cache/*",
@@ -246,7 +247,7 @@ def jailed_popen(tree: Path, argv: list[str], *, env_extra: dict | None = None, 
     wrapped, env, tmp, name = _jail_argv(tree, argv, env_extra, (), local_binding, tag=".serve", read=read, port=port)
     proc = subprocess.Popen(wrapped, cwd=tree, env=env, stdout=stdout, stderr=stderr, start_new_session=True)
     if name is None:
-        return proc, tmp, lambda: None, lambda: gpu.descendants(proc.pid)
+        return proc, tmp, lambda: None, lambda: nvidia_smi.descendants(proc.pid)
     bridge = container.Bridge(port, tmp / container.BRIDGE) if port else None
 
     def stop() -> None:
@@ -268,7 +269,7 @@ def jailed(tree: Path, argv: list[str], *, timeout_s: float, env_extra: dict | N
         if on_start is None:
             return subprocess.run(wrapped, cwd=tree, env=env, capture_output=True, text=True, timeout=timeout_s)
         proc = subprocess.Popen(wrapped, cwd=tree, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        from lab.profile.gpu import descendants         # the `gpu` argument shadows the module here
+        from whetstone.gpu.nvidia_smi import descendants         # the `gpu` argument shadows the module here
         on_start((lambda: container.pids(name)) if name else (lambda: descendants(proc.pid)))
         try:
             out, err = proc.communicate(timeout=timeout_s)

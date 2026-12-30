@@ -20,7 +20,7 @@ from lab.configs.tree import Branch, Node, Tree
 from lab.engine_evaluator import TOL
 from lab.loop import record as R
 from lab.loop.run_turns import Plan
-from lab.profile import gpu
+from whetstone.gpu import nvidia_smi
 from whetstone.records import ledger
 from whetstone.records.remote import Remote
 from evals.targets import engine_paths
@@ -121,7 +121,7 @@ def run(p: Plan, task: Task, parts: Parts, remote: Remote, work: Path, root: Pat
     try:
         R.record(remote, p.run, state, root)
         cal = calibrate(task, parts, work / "calibrate")
-        g = gpu.query()                             # the machine every value of this run was measured on
+        g = nvidia_smi.query()                             # the machine every value of this run was measured on
         main = space.branch(task.base)
         tree.add(Node(0, None, main, task.base, None, True, cal.value, 0.0, cal.hours))
         records.append(ledger.append({

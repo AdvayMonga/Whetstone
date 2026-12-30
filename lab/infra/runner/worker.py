@@ -38,7 +38,7 @@ from evals.targets import target_spec
 from evals.targets import engine_paths
 from lab import live
 from lab.infra.runner import serve
-from lab.infra.sandbox import container
+from whetstone.sandbox import container
 
 RESULT = "_result.json"
 ENGINE_LOG = "engine.log"          # the served engine's log, in every job's out dir
@@ -122,9 +122,9 @@ def job_measure(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
                 for r in got + (rows or [])[k:]:
                     r["profile"] = prof
                 results += got
-        from lab.profile import gpu
+        from whetstone.gpu import nvidia_smi
         return {"results": results, "ready_s": ready[None], "profiles_ready_s": {p: s for p, s in ready.items() if p},
-                "profiles_failed": failed, "gpu": gpu.query(), "killed": killed}
+                "profiles_failed": failed, "gpu": nvidia_smi.query(), "killed": killed}
     finally:
         if rows is not None:
             artifacts.write_rows(out, rows)
@@ -158,14 +158,14 @@ def job_evaluate(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     from lab.engine_evaluator import Evaluator
     from lab.goal import Goal
     from lab.infra.sandbox import build
-    from lab.profile import gpu
+    from whetstone.gpu import nvidia_smi
     t = target_spec.load()
     goal = Goal.load(engine_paths.ENV_ROOT / args["task"], engine_paths.ENV_ROOT)
     with engine_paths.using(build.python_for(inputs["tree"])), container.quiet(args.get("workbench")) as killed, \
             serve.Served(inputs["tree"], t.engine, log=out / ENGINE_LOG, jailed=args["jailed"]) as srv:
         res = Evaluator(goal, t, t.engine.api).evaluate(srv.url, 1, args.get("base_score"), out)
         srv.exclusive()
-    return {**res, "gpu": gpu.query(), "killed": killed}
+    return {**res, "gpu": nvidia_smi.query(), "killed": killed}
 
 
 def job_ab(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
@@ -173,7 +173,7 @@ def job_ab(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     in `evals.loadgen.paired_load_ab.order`, each at the same fixed load: {runs, ratios, geomean, median, ci95, delta_pct}."""
     from evals.loadgen import paired_load_ab, regime_measure
     from lab.infra.sandbox import build
-    from lab.profile import gpu
+    from whetstone.gpu import nvidia_smi
     t = target_spec.load()
     runs = []
     with container.quiet(args.get("workbench")) as killed:
@@ -186,7 +186,7 @@ def job_ab(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
                 srv.exclusive()
             runs.append({"pair": i // 2, "arm": arm, "ready_s": srv.ready_s, **got})
             live.emit("ab", pair=i // 2, arm=arm, tok_per_s=got["output_tok_per_s"])
-    return {"runs": runs, **paired_load_ab.compare(runs), "gpu": gpu.query(), "killed": killed}
+    return {"runs": runs, **paired_load_ab.compare(runs), "gpu": nvidia_smi.query(), "killed": killed}
 
 
 def job_live_ab(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
@@ -195,7 +195,7 @@ def job_live_ab(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     import urllib.request
     from evals.loadgen import paired_load_ab, regime_measure
     from lab.infra.sandbox import build
-    from lab.profile import gpu
+    from whetstone.gpu import nvidia_smi
     t = target_spec.load()
     runs = []
     if args["a"].keys() != args["b"].keys():        # a setting only one arm sets would stay on for the other
@@ -212,7 +212,7 @@ def job_live_ab(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
             runs.append({"pair": i // 2, "arm": arm, "settings": now, **got})
             live.emit("ab", pair=i // 2, arm=arm, tok_per_s=got["output_tok_per_s"])
         srv.exclusive()
-    return {"runs": runs, **paired_load_ab.compare(runs), "ready_s": srv.ready_s, "gpu": gpu.query(), "killed": killed}
+    return {"runs": runs, **paired_load_ab.compare(runs), "ready_s": srv.ready_s, "gpu": nvidia_smi.query(), "killed": killed}
 
 
 def job_step_ab(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
@@ -265,7 +265,7 @@ def job_profile(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
 def _profile(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
     """Serve the tree under lab.profile.served_engine_profile with the instrument before it (GpuBusy before, Contaminated after),
     then the instrument's report step."""
-    from lab.profile import gpu
+    from whetstone.gpu import nvidia_smi
     from lab.infra.runner import profiles
     from lab.agent_tools import proftools
     from lab.agent_tools import tools as T
@@ -322,7 +322,7 @@ def _profile(inputs: dict, out: Path, args: dict, hooks: dict) -> dict:
         _leave_samples(out / "files" / "captures")
     found = sorted(work.glob(ins["summary"])) if ins["summary"] else []
     return {"returncode": code, "instrument": exe, "argv": commands, "output": log[-3000:],
-            "head": proftools._head(found[-1] if found else None), "gpu": gpu.query()}
+            "head": proftools._head(found[-1] if found else None), "gpu": nvidia_smi.query()}
 
 
 def _leave_samples(captures: Path) -> None:

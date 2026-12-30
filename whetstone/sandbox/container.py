@@ -161,9 +161,9 @@ def running(name: str) -> bool:
 
 
 def _kill_gpu_holders(name: str) -> list[dict]:
-    from lab.profile import gpu
+    from whetstone.gpu import nvidia_smi
     mine = pids(name)
-    hit = [a for a in (gpu.compute_apps() or []) if a["pid"] in mine]
+    hit = [a for a in (nvidia_smi.compute_apps() or []) if a["pid"] in mine]
     for a in hit:
         try:
             os.kill(a["pid"], signal.SIGKILL)
@@ -205,13 +205,13 @@ def quiet(name: str | None):
     if not name or _docker() is None or not running(name):
         yield []
         return
-    from lab.profile import gpu
+    from whetstone.gpu import nvidia_smi
     killed = _kill_gpu_holders(name)
     with paused(name):
         killed += _kill_gpu_holders(name)            # holders that appeared before the pause
         deadline = time.monotonic() + 15
         while killed and time.monotonic() < deadline and any(
-                a["pid"] in {k["pid"] for k in killed} for a in gpu.compute_apps() or []):
+                a["pid"] in {k["pid"] for k in killed} for a in nvidia_smi.compute_apps() or []):
             time.sleep(0.2)                          # until the driver has released their memory
         yield killed
 

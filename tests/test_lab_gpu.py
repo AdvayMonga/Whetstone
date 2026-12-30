@@ -1,4 +1,4 @@
-"""lab.profile.gpu against a fake nvidia-smi: field fallbacks, unsupported fields as None, epoch column on the samples."""
+"""whetstone.gpu.nvidia_smi against a fake nvidia-smi: field fallbacks, unsupported fields as None, epoch column on the samples."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from datetime import datetime
 
 import pytest
 
-from lab.profile import gpu
+from whetstone.gpu import nvidia_smi
 
 FAKE = """#!{python}
 import sys, time
@@ -39,34 +39,34 @@ def fake_smi(tmp_path, monkeypatch):
         p.write_text(FAKE.format(python=sys.executable, bad=set(bad)))
         p.chmod(p.stat().st_mode | stat.S_IEXEC)
         monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
-        gpu.supported.cache_clear()
+        nvidia_smi.supported.cache_clear()
     yield install
-    gpu.supported.cache_clear()
+    nvidia_smi.supported.cache_clear()
 
 
 def test_no_nvidia_smi_is_none(monkeypatch):
-    monkeypatch.setattr(gpu.shutil, "which", lambda _: None)
-    assert gpu.query() is None and gpu.reasons_field() is None
-    assert gpu.Sampler("x.csv").start() is False
+    monkeypatch.setattr(nvidia_smi.shutil, "which", lambda _: None)
+    assert nvidia_smi.query() is None and nvidia_smi.reasons_field() is None
+    assert nvidia_smi.Sampler("x.csv").start() is False
 
 
 def test_query_falls_back_to_the_older_throttle_field(fake_smi):
     fake_smi()
-    q = gpu.query()
+    q = nvidia_smi.query()
     assert q["clocks_event_reasons.active"] == "0x0000000000000004" and q["name"] == "1"
     assert q["clocks.applications.graphics"] == "1" and q["clocks.applications.memory"] is None
 
 
 def test_query_without_any_reasons_field_reports_none(fake_smi):
-    fake_smi(bad=gpu.REASONS + ("clocks.applications.graphics",))
-    q = gpu.query()
+    fake_smi(bad=nvidia_smi.REASONS + ("clocks.applications.graphics",))
+    q = nvidia_smi.query()
     assert q["clocks_event_reasons.active"] is None and q["clocks.applications.graphics"] is None
     assert q["clocks.sm"] == "1"
 
 
 def test_sampler_writes_epoch_seconds(fake_smi, tmp_path):
     fake_smi()
-    s = gpu.Sampler(tmp_path / "gpu.csv")
+    s = nvidia_smi.Sampler(tmp_path / "gpu.csv")
     assert s.start()
     time.sleep(0.3)
     s.stop()
@@ -78,16 +78,16 @@ def test_sampler_writes_epoch_seconds(fake_smi, tmp_path):
 
 
 def test_unparseable_timestamp_leaves_epoch_empty():
-    out = gpu.add_epoch("timestamp, x\nnot a time, 1\n")
+    out = nvidia_smi.add_epoch("timestamp, x\nnot a time, 1\n")
     assert out.splitlines() == ["epoch_s,timestamp,x", ",not a time,1"]
 
 
 def test_compute_apps_parses_pids_memory_and_names(monkeypatch):
     import subprocess
-    monkeypatch.setattr(gpu, "available", lambda: True)
-    monkeypatch.setattr(gpu.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(
+    monkeypatch.setattr(nvidia_smi, "available", lambda: True)
+    monkeypatch.setattr(nvidia_smi.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(
         a[0], 0, "123, 4000, python\n456, [N/A], /usr/bin/vllm, worker\n", ""))
-    assert gpu.compute_apps() == [{"pid": 123, "used_mib": 4000, "name": "python"},
+    assert nvidia_smi.compute_apps() == [{"pid": 123, "used_mib": 4000, "name": "python"},
                                   {"pid": 456, "used_mib": None, "name": "/usr/bin/vllm, worker"}]
 
 
@@ -96,7 +96,7 @@ def test_descendants_include_children():
     import subprocess
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(5)"])
     try:
-        assert {os.getpid(), child.pid} <= gpu.descendants(os.getpid())
+        assert {os.getpid(), child.pid} <= nvidia_smi.descendants(os.getpid())
     finally:
         child.kill()
 
@@ -110,13 +110,13 @@ def _device_dir(tmp_path, source, fields, lines):
 
 
 def test_read_samples_parses_dcgm_lines_and_drops_headers(tmp_path):
-    d = _device_dir(tmp_path, "dcgm", list(gpu.DCGM_FIELDS.values()), [
+    d = _device_dir(tmp_path, "dcgm", list(nvidia_smi.DCGM_FIELDS.values()), [
         (1.0, "#Entity         SMACT        SMOCC        TENSO        DRAMA        PCITX   PCIRX   POWER   SMCLK  MMCLK  DVCCTR"),
         (1.0, "ID                                                                                    W"),
         (1.1, "GPU 0           0.039        0.010        0.008        N/A          1328024 4133503 75.507  345    3201   1"),
         (1.2, "GPU 0           0.9"),
         (1.3, "GPU 0  0.1  0.1  0.1  0.1  1  1  70.0  345  3201  04")])                       # a cut-off row
-    rows = list(gpu.read_samples(d))
+    rows = list(nvidia_smi.read_samples(d))
     assert len(rows) == 3 and rows[2]["throttle_reasons"] == 4
     assert rows[0] == {"epoch_s": 1.1, "source": "dcgm", "sm_active": 0.039, "sm_occupancy": 0.01, "tensor_active": 0.008,
                        "dram_active": None, "pcie_tx_bytes": 1328024.0, "pcie_rx_bytes": 4133503.0, "power_w": 75.507,
@@ -125,13 +125,13 @@ def test_read_samples_parses_dcgm_lines_and_drops_headers(tmp_path):
 
 
 def test_read_samples_names_nvidia_smi_fields_like_dcgm(tmp_path):
-    fields = [*gpu.SAMPLE, gpu.REASONS[0]]
+    fields = [*nvidia_smi.SAMPLE, nvidia_smi.REASONS[0]]
     d = _device_dir(tmp_path, "nvidia-smi", fields, [
         (1.0, "timestamp, utilization.gpu [%], utilization.memory [%], clocks.sm [MHz], clocks.mem [MHz], power.draw [W], "
               "temperature.gpu, memory.used [MiB], clocks_event_reasons.active"),
         (1.1, "2026/10/27 10:00:00.100, 90, 40, 1980, 3201, 650.5, 61, 120000, 0x0000000000000004"),
         (1.2, "2026/10/27 10:00:00.200, 91, [N/A], 1980, 3201, 651.0, 61, 120000, 0x0000000000000000")])
-    rows = list(gpu.read_samples(d))
+    rows = list(nvidia_smi.read_samples(d))
     assert [r["epoch_s"] for r in rows] == [1.1, 1.2]
     assert rows[0] == {"epoch_s": 1.1, "source": "nvidia-smi", "timestamp": "2026/10/27 10:00:00.100", "utilization_gpu": 90.0,
                        "utilization_memory": 40.0, "sm_clock_mhz": 1980.0, "mem_clock_mhz": 3201.0, "power_w": 650.5,
@@ -142,4 +142,4 @@ def test_read_samples_names_nvidia_smi_fields_like_dcgm(tmp_path):
 def test_read_samples_without_a_source_is_empty(tmp_path):
     import json
     (tmp_path / "meta.json").write_text(json.dumps({"available": False}))
-    assert list(gpu.read_samples(tmp_path)) == []
+    assert list(nvidia_smi.read_samples(tmp_path)) == []
