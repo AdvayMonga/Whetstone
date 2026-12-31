@@ -44,7 +44,7 @@ def test_a_remote_workbench_is_launched_over_ssh_with_the_proxy_tunnelled_and_ar
         prefix = ["ssh", "-i", "key", "root@203.0.113.5"]
 
         def workbench(self, name, session, workspace, version):
-            return {"argv": ["docker", "run", "-i", "--name", name, "lab-jail", "sh", "-c", 'exec "$0" "$@"', "/c/claude"],
+            return {"argv": ["docker", "run", "-i", "--name", name, "whetstone-jail", "sh", "-c", 'exec "$0" "$@"', "/c/claude"],
                     "sock": f"/tmp/lab-proxy-{session}/proxy.sock"}
 
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-secret-key")
@@ -67,5 +67,5 @@ def test_a_remote_workbench_is_launched_over_ssh_with_the_proxy_tunnelled_and_ar
     first, launch = out.stdout.splitlines()
     assert first == "rm -f /tmp/lab-proxy-scratch/proxy.sock"           # the stale socket is removed
     remote_argv = shlex.split(launch)
-    assert remote_argv == ["docker", "run", "-i", "--name", "lab-workbench-r1-s1", "lab-jail", "sh", "-c",
+    assert remote_argv == ["docker", "run", "-i", "--name", "lab-workbench-r1-s1", "whetstone-jail", "sh", "-c",
                            'exec "$0" "$@"', "/c/claude", "--output-format", "stream-json", "it's \"quoted\" $HOME"]

@@ -15,7 +15,7 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
-IMAGE = os.environ.get("LAB_JAIL_IMAGE", "lab-jail")
+IMAGE = os.environ.get("WHETSTONE_JAIL_IMAGE", "whetstone-jail")
 DOCKERFILE = Path(__file__).parent / "jail.Dockerfile"
 BACKLOG = 4096               # socat's listen backlog
 JAIL_UID = 10001             # the jail's user when the lab runs as root; otherwise the lab's own uid
@@ -217,7 +217,7 @@ def quiet(name: str | None):
 
 
 def new_name() -> str:
-    return f"lab-jail-{uuid.uuid4().hex[:12]}"
+    return f"whetstone-jail-{uuid.uuid4().hex[:12]}"
 
 
 def pids(name: str) -> set[int]:

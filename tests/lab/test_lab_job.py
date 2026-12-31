@@ -133,7 +133,7 @@ def test_a_sandboxed_job_runs_in_the_jail_without_network_or_secrets(repo, fake)
     assert "base-setup.sh --sandbox org/model-a" in setup
     assert run.startswith("cd ~/myrepo && timeout --signal=TERM --kill-after=60 120m docker run --rm ")
     assert "--network none" in run and '--tmpfs "$HOME/.whetstone"' in run and '-v "$HOME:$HOME:ro"' in run
-    assert '-v "$HOME/myrepo:$HOME/myrepo"' in run and run.endswith("lab-jail bash -lc 'python untrusted.py'")
+    assert '-v "$HOME/myrepo:$HOME/myrepo"' in run and run.endswith("whetstone-jail bash -lc 'python untrusted.py'")
     out = next((repo / "local" / "runs").iterdir())
     assert json.loads((out / "manifest.json").read_text())["sandbox"] is True
 

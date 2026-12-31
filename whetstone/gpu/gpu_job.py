@@ -104,7 +104,7 @@ def shell(vm: gpu_vm.VM, command: str, sandbox: bool = False) -> str:
     return (f'cd {vm.remote_dir} && docker run --rm --init --gpus all --network none --cap-drop ALL '
             f'--security-opt no-new-privileges --shm-size 16g --user "$(id -u):$(id -g)" -e HOME="$HOME" '
             f'-v "$HOME:$HOME:ro" -v "{tree}:{tree}" --tmpfs "{state}" '
-            f'-v "$(readlink -f /usr/local/cuda):/usr/local/cuda:ro" -w "{tree}" lab-jail bash -lc {shlex.quote(command)}')
+            f'-v "$(readlink -f /usr/local/cuda):/usr/local/cuda:ro" -w "{tree}" whetstone-jail bash -lc {shlex.quote(command)}')
 
 
 def setup(vm: gpu_vm.VM, record: Record, root: Path, spec: dict, minutes: int, sandbox: bool = False) -> int:

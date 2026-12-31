@@ -69,7 +69,7 @@ def test_linux_defaults_to_the_container_jail(monkeypatch):
 
 
 live = pytest.mark.skipif(not (jail.backend() == "container" and container.available()),
-                          reason="needs the container jail: Linux, docker and the lab-jail image")
+                          reason="needs the container jail: Linux, docker and the whetstone-jail image")
 
 PROBE = textwrap.dedent("""
     import os, socket, sys
