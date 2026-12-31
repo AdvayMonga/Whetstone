@@ -254,6 +254,8 @@ def _judge(task: Task, program: Path, seen: list, heldout: list, weights: dict |
                  "error_vs_reference": json.dumps(error, indent=1), "baseline": task.entry or "reference"}
     if held:                                     # a fact for the researcher; never part of the score
         metrics["heldout_speedup"], metrics["heldout_raw_speedup"] = held[1], held[2]
+        if score:
+            metrics["heldout_vs_seen"] = held[1] / score     # below 1: slower on shapes the search never saw
         artifacts["heldout_timings"] = json.dumps(held[0], indent=1)
     return {"metrics": metrics, "artifacts": artifacts}
 
