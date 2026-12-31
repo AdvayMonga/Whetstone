@@ -16,7 +16,7 @@ from whetstone.gpu import providers
 from whetstone.gpu.providers import Provider, ProviderError, Record, env_field
 
 ROOT = Path(__file__).resolve().parents[2]    # where `python -m whetstone.gpu.vm` resolves
-KNOWN_HOSTS_DIR = Path.home() / ".cache" / "inference-server-lab"
+KNOWN_HOSTS_DIR = Path.home() / ".cache" / "whetstone"
 POLL_S = 5.0             # between state and ssh probes
 LOST_WAIT_S = 60.0       # after ssh drops: seconds to wait for the provider to report the VM stopped
 START_TIMEOUT_S = 900.0
@@ -29,7 +29,7 @@ STATE = "~/.whetstone"    # on the VM: what each push carried, and `whetstone gp
 @dataclass(frozen=True)
 class VM:
     """Read from env at construction. The provider supplies the GPU type, the image and the login user."""
-    name: str = env_field("WHETSTONE_VM", "lab-gpu")
+    name: str = env_field("WHETSTONE_VM", "whetstone-gpu")
     keyfile: str = env_field("WHETSTONE_VM_KEYFILE", "~/.ssh/lab_ed25519.pub")   # must be passphrase-free
     remote_dir: str = "~"                                                  # the tree pushed to it
     provider: Provider = field(default_factory=lambda: providers.load(os.environ.get("WHETSTONE_VM_PROVIDER", "nebius")))

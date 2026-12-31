@@ -6,7 +6,7 @@
     whetstone.stop()                                                # after keep=True
     whetstone.job("bench", detach=True)                             # returns at once; r.exit is None until collected
     whetstone.collect()                                             # the ended detached runs, as Results
-    whetstone.vms()                                                 # every lab VM in the cloud project
+    whetstone.vms()                                                 # every whetstone VM in the cloud project
     whetstone.stop(all=True)                                        # the repo's VM and its own-VM runs'
 """
 from __future__ import annotations
@@ -84,9 +84,9 @@ def stop(*, repo: str | Path = ".", name: str | None = None, all: bool = False) 
 
 
 def vms() -> list[dict]:
-    """Every lab VM in the cloud project: {name, state, type, spot, minutes_left (of VMs armed from this machine)}."""
+    """Every whetstone VM in the cloud project: {name, state, type, spot, minutes_left (of VMs armed from this machine)}."""
     from whetstone.gpu import gpu_job as _job, vm as _vm
     vm = _job.machine({"name": "x"})
     return [{"name": r.name, "state": r.state, "type": r.type, "spot": r.spot,
              "minutes_left": round(_vm.left_s(dataclasses.replace(vm, name=r.name)) / 60)}
-            for r in vm.provider.all() if r.name.startswith("lab-")]
+            for r in vm.provider.all() if r.name.startswith("whetstone-")]
