@@ -222,6 +222,8 @@ def test_noise_rule_and_physics_alarm():
     assert same["metrics"]["raw_speedup"] > 0 and "beyond_noise" in json.loads(same["artifacts"]["timings"])[0]
     held = judge(t, SEED, list(t.seen_default), list(t.heldout_default), None, "cpu", None, 2, iters=3)
     assert held["metrics"]["heldout_speedup"] > 0 and len(json.loads(held["artifacts"]["heldout_timings"])) == 2
+    assert held["metrics"]["heldout_vs_seen"] == held["metrics"]["heldout_speedup"] / held["metrics"]["speedup"]
+    assert "heldout_vs_seen" not in same["metrics"]
     err = json.loads(same["artifacts"]["error_vs_reference"])["candidate"]
     assert err["max_abs"]["float32"] is not None and err["cases"] > 0
     from lab.infra.context.peaks import Peaks

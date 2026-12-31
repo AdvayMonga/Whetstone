@@ -135,7 +135,8 @@ def main(argv: list[str] | None = None, sets: dict | None = None) -> int:
             c = _cost(d)
             m = (g.get("metrics") or {})
             rows.append({"arm": arm, "seed": seed, "seen_score": m.get("combined_score"),
-                         "heldout_speedup": m.get("heldout_speedup"), "gates_passed": g["passed"],
+                         "heldout_speedup": m.get("heldout_speedup"), "heldout_vs_seen": m.get("heldout_vs_seen"),
+                         "gates_passed": g["passed"],
                          "usd": c.get("usd"), "model_calls": c.get("model_calls"), "evals": c.get("evals"),
                          "ledger": res.get("ledger")})
             (out / "ab.json").write_text(json.dumps(rows, indent=1))
