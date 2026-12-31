@@ -21,7 +21,7 @@ for m in "$@"; do
 done
 
 if [ "$sandbox" = 1 ]; then
-  echo "== jail: docker + NVIDIA Container Toolkit + the lab-jail image"
+  echo "== jail: docker + NVIDIA Container Toolkit + the whetstone-jail image"
   command -v docker >/dev/null || { $SUDO apt-get update -qq >/dev/null; $SUDO apt-get install -y -qq docker.io >/dev/null; }
   if ! command -v nvidia-ctk >/dev/null; then
     curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey \
@@ -34,7 +34,7 @@ if [ "$sandbox" = 1 ]; then
   fi
   [ "$(id -u)" = 0 ] || $SUDO usermod -aG docker "$USER"   # takes effect at the next login: the job's
   jail=$here; [ -f "$jail/jail.Dockerfile" ] || jail=$here/../sandbox     # copied beside this script, or this tree's
-  $SUDO docker build -q -t lab-jail -f "$jail/jail.Dockerfile" "$jail" >/dev/null
-  $SUDO docker run --rm --gpus all --network none lab-jail nvidia-smi -L
+  $SUDO docker build -q -t whetstone-jail -f "$jail/jail.Dockerfile" "$jail" >/dev/null
+  $SUDO docker run --rm --gpus all --network none whetstone-jail nvidia-smi -L
 fi
 echo "base setup done"

@@ -137,7 +137,7 @@ def build(tree: Path, venv: Path) -> None:
     if not t.build:
         raise BuildFailed("the dependency files changed, and the target has no `build` command to install them")
     if not container.available():
-        raise BuildFailed("a dependency build needs the container jail (docker and the lab-jail image)")
+        raise BuildFailed("a dependency build needs the container jail (docker and the whetstone-jail image)")
     uv = shutil.which("uv") or str(Path.home() / ".local" / "bin" / "uv")
     interpreter = Path(engine_paths.python()).resolve()
     venv.parent.mkdir(parents=True, exist_ok=True)

@@ -6,7 +6,7 @@ here=$(cd "$(dirname "$0")" && pwd)           # this environment's lab/infra/clo
 cd "${1:-$HOME/inference-server}"            # the engine tree: its venv is the one every GPU command runs with
 SUDO=$([ "$(id -u)" = 0 ] && echo "" || echo sudo)
 
-bash "$here/../../../whetstone/gpu/base-setup.sh" --sandbox           # the GPU, uv, docker with the GPU runtime, the lab-jail image
+bash "$here/../../../whetstone/gpu/base-setup.sh" --sandbox           # the GPU, uv, docker with the GPU runtime, the whetstone-jail image
 
 echo "== venv"
 # Triton builds its launcher against Python.h at first kernel launch.
@@ -81,9 +81,9 @@ $SUDO iptables -C DOCKER-USER -d 169.254.169.254 -j DROP 2>/dev/null || $SUDO ip
 for ip in $(getent ahostsv4 metadata.nebius.internal 2>/dev/null | awk '{print $1}' | sort -u); do   # the VM's account
   $SUDO iptables -C DOCKER-USER -d "$ip" -j DROP 2>/dev/null || $SUDO iptables -I DOCKER-USER -d "$ip" -j DROP
 done
-$SUDO docker run --rm lab-jail python3 -c "import socket; socket.create_connection(('169.254.169.254', 80), timeout=3)" \
+$SUDO docker run --rm whetstone-jail python3 -c "import socket; socket.create_connection(('169.254.169.254', 80), timeout=3)" \
   2>/dev/null && echo "workbench: METADATA REACHABLE" || echo "workbench: metadata blocked"
-$SUDO docker run --rm lab-jail python3 -c "import socket; socket.create_connection(('pypi.org', 443), timeout=10)" \
+$SUDO docker run --rm whetstone-jail python3 -c "import socket; socket.create_connection(('pypi.org', 443), timeout=10)" \
   2>/dev/null && echo "workbench: internet ok (DNS and egress)" || echo "workbench: NO INTERNET (DNS or egress)"
 
 echo "== counters: open GPU performance counters to non-admin users (the jails run as one)"
@@ -107,7 +107,7 @@ if [ "$(restrict)" = "1" ]; then
     for m in $extra; do $SUDO modprobe "$m" || true; done
     $SUDO systemctl start nvidia-persistenced >/dev/null 2>&1 || true
     nvidia-smi -L >/dev/null 2>&1 || { echo "counters: the GPU did not come back after the driver reload: reboot the VM"; exit 1; }
-    $SUDO docker run --rm --gpus all --network none lab-jail nvidia-smi -L >/dev/null 2>&1 \
+    $SUDO docker run --rm --gpus all --network none whetstone-jail nvidia-smi -L >/dev/null 2>&1 \
       && .venv/bin/python -c "import torch; assert torch.cuda.is_available()" \
       && echo "counters: driver reloaded; the jail and torch still see the GPU" \
       || { echo "counters: after the driver reload the jail or torch lost the GPU: reboot the VM"; exit 1; }
