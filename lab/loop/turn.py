@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable
 
-from lab.budget import Budget
+from whetstone.agents.budget import Budget
 from lab.loop.types import Candidate, Gap
 
 Way = Callable[[Gap, Candidate, Path, Budget], "Candidate | None"]

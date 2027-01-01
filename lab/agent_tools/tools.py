@@ -15,7 +15,8 @@ from whetstone.records import ledger
 from evals.targets import target_spec
 from evals.targets import engine_paths
 from lab.agent import ToolSpec
-from lab.budget import Budget, BudgetExceeded, gpu_rate
+from whetstone.agents.budget import Budget, BudgetExceeded
+from lab.budget import gpu_rate
 from lab.agent_tools.evaltools import AB_CONCURRENCY, AB_PAIRS, AB_REQUESTS, BENCH_TIER, EvalTools
 from lab.agent_tools.proftools import ProfTools
 from lab.infra.sandbox import grader

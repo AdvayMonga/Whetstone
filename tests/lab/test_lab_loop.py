@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from lab.budget import Budget
+from whetstone.agents.budget import Budget
 from lab.goal import Goal
 from lab.loop import run_calibration as C
 from lab.loop import run_turns, record

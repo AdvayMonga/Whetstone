@@ -10,7 +10,7 @@ from typing import Callable
 
 from evals.baselines import autotune as autotune_grid
 from evals.regimes import saturated
-from lab.budget import Budget
+from whetstone.agents.budget import Budget
 from lab.configs import branch_score as S
 from lab.configs.server import ServeError
 from lab.configs.propose import Proposer

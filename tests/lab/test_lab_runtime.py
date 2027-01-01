@@ -204,7 +204,7 @@ def test_cli_parses(monkeypatch, cfg):
 def test_heldout_results_go_through_the_aggregate_only_writer(cfg):
     from lab.agent_tools.tools import Toolbox
     snap = type("Snap", (), {"id": "x", "blob": "blobs/a", "patch": "blobs/b"})()
-    from lab.budget import Budget
+    from whetstone.agents.budget import Budget
     sess = type("S", (), {"run_id": "r", "session_id": "s", "ledger_root": cfg.ledger_root, "budget": Budget(1.0)})()
     tb = Toolbox(sess)
     m = {"ttft_p50_ms": {"base": 800, "new": 700, "delta_pct": -12.5, "band_pct": 3, "verdict": "win"}}
@@ -318,7 +318,7 @@ def _unreflected(cfg, n_session):
 
 
 def test_a_session_left_unreflected_gets_one_reflection_only_call(cfg):
-    from lab.budget import Budget
+    from whetstone.agents.budget import Budget
 
     def script(n, ws: Path):
         if n == 1:

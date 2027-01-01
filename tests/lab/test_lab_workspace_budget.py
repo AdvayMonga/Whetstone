@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from whetstone.records import ledger
-from lab.budget import Budget, BudgetExceeded
+from whetstone.agents.budget import Budget, BudgetExceeded
 from lab.workspace import Workspace
 from tests.lab_fixtures import make_repo
 

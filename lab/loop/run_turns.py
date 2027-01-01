@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Callable
 
 from evals.targets import target_spec
-from lab.budget import Budget
+from whetstone.agents.budget import Budget
 from lab.goal import Goal
 from lab.loop import record as R
 from lab.loop.run_calibration import calibrate
