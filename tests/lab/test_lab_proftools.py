@@ -17,7 +17,7 @@ from lab.agent_tools import proftools
 from lab.infra.runner import serve
 from whetstone.records import ledger
 from lab.agent_tools import tools as labtools
-from lab.budget import Budget, BudgetExceeded
+from whetstone.agents.budget import Budget, BudgetExceeded
 from whetstone.sandbox import container
 from whetstone.sandbox import jail
 from lab.session import Session

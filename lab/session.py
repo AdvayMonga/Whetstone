@@ -19,7 +19,7 @@ from lab.infra.runner import worker
 from whetstone.records import ledger
 from evals.targets import target_spec
 from evals.targets import engine_paths
-from lab.budget import Budget, BudgetExceeded
+from whetstone.agents.budget import Budget, BudgetExceeded
 from lab.agent_tools.evaltools import BENCH_TIER
 from lab.gate.correctness.gate import Thresholds
 from lab.infra.sandbox import grader

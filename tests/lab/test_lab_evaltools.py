@@ -11,7 +11,7 @@ import pytest
 from whetstone.records import ledger
 from lab.infra.runner import serve
 from evals.targets import target_spec
-from lab.budget import Budget
+from whetstone.agents.budget import Budget
 from lab.session import Session
 from lab.agent_tools.tools import Toolbox
 from lab.workspace import Workspace

@@ -5,7 +5,7 @@ import json
 from dataclasses import asdict
 from typing import Callable
 
-from lab.budget import Budget
+from whetstone.agents.budget import Budget
 from lab.loop.types import Gap, Measurement
 
 SYSTEM = "You are given an inference engine's measured gaps. Reply with the `layer` of the one gap to work on next, and nothing else."

@@ -6,7 +6,7 @@ The platform for AI research and autoresearch loops: GPU VMs, sandboxes, the run
   - `gpu/`: cloud providers, one VM's lifecycle, a repo's jobs on it (`whetstone gpu`), nvidia-smi state
   - `sandbox/`: the OS jail and the Linux containers untrusted code runs in
   - `records/`: the append-only ledger, its remote store and the sync
-  - `agents/`: the metering API proxy and the progress log
+  - `agents/`: the metering API proxy, the dollar budget and the progress log
 - **`lab/`** — the inference optimization system: the agent loop and its tools, the kernel search, the config search, the correctness gate
 - **`evals/`** — the benchmarking suite: the real-trace corpus, the load regimes, the engine comparison, the target specs, and the evals of the optimizing agent
 - **`tests/`** — one directory per package: `tests/whetstone`, `tests/lab`, `tests/evals`
